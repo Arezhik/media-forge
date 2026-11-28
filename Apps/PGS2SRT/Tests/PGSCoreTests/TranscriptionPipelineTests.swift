@@ -1,3 +1,4 @@
+import MediaCore
 import XCTest
 import PGSCore
 
@@ -153,6 +154,44 @@ final class TranscriptionPipelineTests: XCTestCase {
         }
     }
 
+    func testRetryFoundTextIsKeptAndStillEmptyStaysAMarker() async throws {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("pgs-retry-log-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            DebugLog.shared.reset()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        DebugLog.shared.configure(appName: "PGS2SRT", directory: directory, homeDirectory: "/Users/ada")
+
+        let pipeline = TranscriptionPipeline(maxConcurrent: 1)
+        let cues = [
+            sampleCue(width: 10, start: 0),
+            sampleCue(width: 11, start: 90_000),
+            sampleCue(width: 12, start: 180_000),
+            sampleCue(width: 13, start: 270_000)
+        ]
+        let result = try await pipeline.transcribe(cues: cues, recognizer: RetryOutcomeRecognizer())
+        XCTAssertEqual(result.cues.map(\.text), [
+            "Hello",
+            "[OCR failed: no text recognized]",
+            "[OCR failed: no text recognized]",
+            "[OCR failed: no text recognized]"
+        ])
+        XCTAssertEqual(result.cues.count, 4)
+        XCTAssertEqual(result.failures.map(\.message), [
+            "no text recognized",
+            "no text recognized",
+            "no text recognized"
+        ])
+
+        let log = DebugLog.shared.recentText()
+        XCTAssertTrue(log.contains("Cue 1 retry: found text"))
+        XCTAssertTrue(log.contains("Cue 2 retry: still empty"))
+        XCTAssertTrue(log.contains("Cue 3 retry: still empty"))
+        XCTAssertFalse(log.contains("Cue 4 retry"))
+        XCTAssertFalse(log.contains("Hello"))
+    }
+
     func testEmptyBatchAndDecodedSup() async throws {
         let pipeline = TranscriptionPipeline()
         let empty = try await pipeline.transcribe(cues: [], recognizer: FixedTextRecognizer(text: "nope"))
@@ -205,6 +244,20 @@ private func sampleCue(width: Int, start: UInt32) -> SubtitleCue {
         forced: false,
         endReason: .clearingDisplaySet
     )
+}
+
+/// Width picks the outcome. Widths 11 and 12 are two consecutive empty reveals.
+private struct RetryOutcomeRecognizer: SubtitleRecognizing {
+    func recognize(image: SubtitleImage, languages: [String]) async throws -> OCRResult {
+        switch image.width {
+        case 10:
+            return OCRResult(text: "Hello", retry: .foundText)
+        case 11, 12:
+            return OCRResult(text: "", retry: .stillEmpty)
+        default:
+            return OCRResult(text: "", retry: .notAttempted)
+        }
+    }
 }
 
 private struct FixedTextRecognizer: SubtitleRecognizing {

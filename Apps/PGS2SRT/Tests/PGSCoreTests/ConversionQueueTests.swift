@@ -344,6 +344,9 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertEqual(ConversionPreferences.default.language, "en-US")
         XCTAssertEqual(ConversionPreferences.default.concurrency, 4)
         XCTAssertEqual(ConversionPreferences.default.saveTiming, .immediately)
+        XCTAssertTrue(ConversionPreferences.defaultRetryIfNoText)
+        XCTAssertTrue(ConversionPreferences.default.retryIfNoText)
+        XCTAssertEqual(ConversionPreferenceKey.retryIfNoText, "retryIfNoText")
         let suite = "pgs2srt.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
@@ -376,6 +379,22 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertTrue(repaired.chooseMKVTrack)
         XCTAssertEqual(repaired.saveTiming, .afterReview)
         XCTAssertEqual(defaults.integer(forKey: ConversionPreferenceKey.concurrency), 1)
+
+        defaults.removeObject(forKey: ConversionPreferenceKey.retryIfNoText)
+        XCTAssertNil(defaults.object(forKey: ConversionPreferenceKey.retryIfNoText))
+        XCTAssertTrue(ConversionPreferenceStore.load(from: defaults).retryIfNoText)
+
+        var off = ConversionPreferenceStore.load(from: defaults)
+        off.retryIfNoText = false
+        ConversionPreferenceStore.save(off, to: defaults)
+        XCTAssertFalse(ConversionPreferenceStore.load(from: defaults).retryIfNoText)
+        XCTAssertEqual(defaults.object(forKey: ConversionPreferenceKey.retryIfNoText) as? Bool, false)
+
+        var on = ConversionPreferenceStore.load(from: defaults)
+        on.retryIfNoText = true
+        ConversionPreferenceStore.save(on, to: defaults)
+        XCTAssertTrue(ConversionPreferenceStore.load(from: defaults).retryIfNoText)
+        XCTAssertEqual(defaults.object(forKey: ConversionPreferenceKey.retryIfNoText) as? Bool, true)
     }
 
     func testCancelDuringDecodeWritesNothing() async throws {
