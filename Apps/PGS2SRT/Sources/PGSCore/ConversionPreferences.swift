@@ -43,6 +43,8 @@ public struct ConversionPreferences: Equatable, Sendable {
     public var saveTiming: SaveTiming
     /// When the finish notification is allowed. The window summary is always shown.
     public var batchNotification: BatchNotificationPolicy
+    /// When on, cues read below 60% confidence are marked to check. The `.srt` is unchanged.
+    public var flagLowConfidence: Bool
 
     public static let defaultLanguage = "en-US"
     public static let defaultConcurrency = 4
@@ -57,7 +59,8 @@ public struct ConversionPreferences: Equatable, Sendable {
         experimentalItalics: Bool,
         chooseMKVTrack: Bool = false,
         saveTiming: SaveTiming = .immediately,
-        batchNotification: BatchNotificationPolicy = .whenBatchFinishes
+        batchNotification: BatchNotificationPolicy = .whenBatchFinishes,
+        flagLowConfidence: Bool = true
     ) {
         self.placement = placement
         self.language = language
@@ -67,6 +70,7 @@ public struct ConversionPreferences: Equatable, Sendable {
         self.chooseMKVTrack = chooseMKVTrack
         self.saveTiming = saveTiming
         self.batchNotification = batchNotification
+        self.flagLowConfidence = flagLowConfidence
     }
 
     public static let `default` = ConversionPreferences(
@@ -77,7 +81,8 @@ public struct ConversionPreferences: Equatable, Sendable {
         experimentalItalics: false,
         chooseMKVTrack: false,
         saveTiming: .immediately,
-        batchNotification: .whenBatchFinishes
+        batchNotification: .whenBatchFinishes,
+        flagLowConfidence: true
     )
 
     /// Language, concurrency, and folder text the queue can use without further checks.
@@ -104,6 +109,7 @@ public enum ConversionPreferenceKey {
     public static let chooseMKVTrack = "chooseMKVTrack"
     public static let saveTiming = "saveTiming"
     public static let batchNotification = "batchNotification"
+    public static let flagLowConfidence = "flagLowConfidence"
 
     public static let placementNextToSource = "nextToSource"
     public static let placementFolder = "folder"
@@ -137,6 +143,7 @@ public enum ConversionPreferenceStore {
         defaults.set(preferences.chooseMKVTrack, forKey: ConversionPreferenceKey.chooseMKVTrack)
         defaults.set(preferences.saveTiming.rawValue, forKey: ConversionPreferenceKey.saveTiming)
         defaults.set(preferences.batchNotification.rawValue, forKey: ConversionPreferenceKey.batchNotification)
+        defaults.set(preferences.flagLowConfidence, forKey: ConversionPreferenceKey.flagLowConfidence)
     }
 
     private static func read(from defaults: UserDefaults) -> ConversionPreferences {
@@ -163,6 +170,13 @@ public enum ConversionPreferenceStore {
         let batchNotification = BatchNotificationPolicy(
             rawValue: defaults.string(forKey: ConversionPreferenceKey.batchNotification) ?? ""
         ) ?? .whenBatchFinishes
+        // Missing key stays on. `bool(forKey:)` would treat that as off.
+        let flagLowConfidence: Bool
+        if defaults.object(forKey: ConversionPreferenceKey.flagLowConfidence) == nil {
+            flagLowConfidence = true
+        } else {
+            flagLowConfidence = defaults.bool(forKey: ConversionPreferenceKey.flagLowConfidence)
+        }
         return ConversionPreferences(
             placement: placement,
             language: language,
@@ -171,7 +185,8 @@ public enum ConversionPreferenceStore {
             experimentalItalics: italics,
             chooseMKVTrack: chooseMKVTrack,
             saveTiming: saveTiming,
-            batchNotification: batchNotification
+            batchNotification: batchNotification,
+            flagLowConfidence: flagLowConfidence
         )
     }
 }
@@ -197,6 +212,7 @@ extension ConversionPreferences {
         }
         let italics = experimentalItalics ? "on" : "off"
         let choose = chooseMKVTrack ? "on" : "off"
+        let flag = flagLowConfidence ? "on" : "off"
         let when = saveTiming == .afterReview ? "hold for review" : "save right away"
         let notifications: String
         switch batchNotification {
@@ -207,6 +223,6 @@ extension ConversionPreferences {
         case .never:
             notifications = "off"
         }
-        return "language \(language), save \(place), if the .srt exists \(existing), \(concurrency) pictures at a time, italics \(italics), choose MKV track \(choose), after conversion \(when), notifications \(notifications)"
+        return "language \(language), save \(place), if the .srt exists \(existing), \(concurrency) pictures at a time, italics \(italics), choose MKV track \(choose), after conversion \(when), notifications \(notifications), flag lines below 60% \(flag)"
     }
 }

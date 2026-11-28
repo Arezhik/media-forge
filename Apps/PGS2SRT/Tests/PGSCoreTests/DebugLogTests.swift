@@ -7,7 +7,7 @@ final class DebugLogTests: XCTestCase {
     func testLogDescriptionNamesTheChoices() {
         XCTAssertEqual(
             ConversionPreferences.default.logDescription,
-            "language en-US, save next to the source file, if the .srt exists overwrite, 4 pictures at a time, italics off, choose MKV track off, after conversion save right away, notifications when a batch finishes"
+            "language en-US, save next to the source file, if the .srt exists overwrite, 4 pictures at a time, italics off, choose MKV track off, after conversion save right away, notifications when a batch finishes, flag lines below 60% on"
         )
         let settings = ConversionPreferences(
             placement: .folder("/Users/ada/Subs"),
@@ -19,7 +19,7 @@ final class DebugLogTests: XCTestCase {
         )
         XCTAssertEqual(
             settings.logDescription,
-            "language en-US, save folder /Users/ada/Subs, if the .srt exists add a number, 4 pictures at a time, italics on, choose MKV track on, after conversion save right away, notifications when a batch finishes"
+            "language en-US, save folder /Users/ada/Subs, if the .srt exists add a number, 4 pictures at a time, italics on, choose MKV track on, after conversion save right away, notifications when a batch finishes, flag lines below 60% on"
         )
         let emptyFolder = ConversionPreferences(
             placement: .folder(""),
@@ -33,7 +33,7 @@ final class DebugLogTests: XCTestCase {
         )
         XCTAssertEqual(
             emptyFolder.logDescription,
-            "language ja-JP, save a folder that has not been chosen, if the .srt exists skip, 2 pictures at a time, italics off, choose MKV track off, after conversion hold for review, notifications off"
+            "language ja-JP, save a folder that has not been chosen, if the .srt exists skip, 2 pictures at a time, italics off, choose MKV track off, after conversion hold for review, notifications off, flag lines below 60% on"
         )
     }
 
