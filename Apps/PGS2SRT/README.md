@@ -32,7 +32,7 @@ The app declares itself as a reader of `.sup` files, `.mkv` files, and folders.
 
 ### Settings
 
-Choose **PGS2SRT → Settings…** (or the Settings… button). Settings has three panes: General, Recognition, and Notifications. The window opens on the pane you used last. The choices are remembered on this Mac.
+Choose **PGS2SRT → Settings…** (or the Settings… button). Settings has three panes: General, Recognition, and Notifications. The window opens on the pane you used last. The choices are remembered on this Mac. Recognition also has "Retry if no text is found" (on by default): a picture with no text on the first pass is read once more, enlarged, before it becomes [OCR failed].
 
 - **Save .srt files.** Next to the source file, or in one folder you choose. The folder row appears only when you choose a folder.
 - **If the .srt already exists.** A pop-up: Overwrite it, add a number (`Movie 2.srt`, `Movie 3.srt`, …), or skip that file. Overwrite is the default, and it asks before replacing a file that is already there. Replace erases that file. Skip leaves it alone. Apply to all uses that answer for the rest of the files you just dropped, so a folder does not ask once per file. Add a number and Skip do not ask. Two files in one batch that would both be named `Movie.srt` get separate names, so one does not erase the other.

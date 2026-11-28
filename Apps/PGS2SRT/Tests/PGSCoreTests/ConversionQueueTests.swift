@@ -33,6 +33,7 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertEqual(work.languages, ["en-US"])
         XCTAssertEqual(work.maxConcurrent, 4)
         XCTAssertFalse(work.italics)
+        XCTAssertTrue(work.retryIfNoText)
     }
 
     func testDecoderErrorsStayReadableAndDoNotWrite() async {
@@ -92,6 +93,7 @@ final class ConversionQueueTests: XCTestCase {
         preferences.experimentalItalics = true
         preferences.language = " fr-FR "
         preferences.concurrency = 2
+        preferences.retryIfNoText = false
         let script = Script(bytes: [
             "/films/Movie.sup": makeShow(pts: 90_000, palette: [.limitedWhite(1)], objects: [singlePixelObject()])
                 + makeClear(pts: 180_000)
@@ -110,6 +112,7 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertEqual(work.languages, ["fr-FR"])
         XCTAssertEqual(work.maxConcurrent, 2)
         XCTAssertTrue(work.italics)
+        XCTAssertFalse(work.retryIfNoText)
         XCTAssertTrue(script.writes[0].1.contains("<i>Hello</i>"))
     }
 

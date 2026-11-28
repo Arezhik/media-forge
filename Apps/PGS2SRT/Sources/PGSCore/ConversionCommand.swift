@@ -9,13 +9,23 @@ public struct ConversionCommand: Equatable, Sendable {
     public var jobs: Int
     /// Experimental. Wrap leaning lines in `<i>`. Off unless `--italics` is passed.
     public var italics: Bool
+    /// When false, an empty first pass is not read again. On unless `--no-retry` is passed.
+    public var retryIfNoText: Bool
 
-    public init(inputPath: String, outputPath: String, languages: [String], jobs: Int, italics: Bool) {
+    public init(
+        inputPath: String,
+        outputPath: String,
+        languages: [String],
+        jobs: Int,
+        italics: Bool,
+        retryIfNoText: Bool = true
+    ) {
         self.inputPath = inputPath
         self.outputPath = outputPath
         self.languages = languages
         self.jobs = jobs
         self.italics = italics
+        self.retryIfNoText = retryIfNoText
     }
 
     public enum ParseOutcome: Equatable, Sendable {
@@ -27,7 +37,7 @@ public struct ConversionCommand: Equatable, Sendable {
     pgs2srt — read a Blu-ray PGS .sup file and write an .srt subtitle file
 
     Usage:
-      pgs2srt <input.sup> [output.srt] [--lang <tag>]... [--jobs <n>] [--italics]
+      pgs2srt <input.sup> [output.srt] [--lang <tag>]... [--jobs <n>] [--italics] [--no-retry]
 
     The .srt file is written next to the .sup file when you leave out output.srt.
     Text recognition uses Apple Vision and only runs on a Mac.
@@ -38,6 +48,8 @@ public struct ConversionCommand: Equatable, Sendable {
       --jobs <n>     How many subtitle pictures to read at the same time. Default: 4
       --italics      Experimental. Wrap a line that leans to the right in <i> tags.
                      Off by default. Upright Blu-ray type was often marked by mistake.
+      --no-retry     Do not read a picture again when the first pass finds no text.
+                     A second pass is on by default.
       -h, --help     Show this help
     """
 
@@ -52,11 +64,14 @@ public struct ConversionCommand: Equatable, Sendable {
         var languages: [String] = []
         var jobs = 4
         var italics = false
+        var retryIfNoText = true
         var index = 0
         while index < args.count {
             let argument = args[index]
             if argument == "--italics" {
                 italics = true
+            } else if argument == "--no-retry" {
+                retryIfNoText = false
             } else if argument == "--lang" {
                 index += 1
                 guard index < args.count else { throw ConversionCommandError.missingLanguage }
@@ -89,7 +104,8 @@ public struct ConversionCommand: Equatable, Sendable {
                 outputPath: outputPath,
                 languages: languages,
                 jobs: jobs,
-                italics: italics
+                italics: italics,
+                retryIfNoText: retryIfNoText
             )
         )
     }

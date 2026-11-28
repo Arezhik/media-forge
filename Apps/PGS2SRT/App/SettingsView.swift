@@ -172,6 +172,9 @@ private struct RecognitionSettings: View {
     @AppStorage(ConversionPreferenceKey.language) private var language = ConversionPreferences.defaultLanguage
     @AppStorage(ConversionPreferenceKey.concurrency) private var concurrency = ConversionPreferences.defaultConcurrency
     @AppStorage(ConversionPreferenceKey.italics) private var experimentalItalics = false
+    @AppStorage(ConversionPreferenceKey.retryIfNoText) private var retryIfNoText = ConversionPreferences.defaultRetryIfNoText
+
+    private static let retryIfNoTextHelp = "If the first pass finds no text and the picture has visible pixels, retry once. If it’s still empty, the cue stays [OCR failed]. Normal conversions take no extra pass."
 
     var body: some View {
         Form {
@@ -198,6 +201,19 @@ private struct RecognitionSettings: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                Toggle(isOn: $retryIfNoText) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Retry if no text is found")
+                        Text(Self.retryIfNoTextHelp)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .accessibilityIdentifier("retryIfNoTextToggle")
+                .accessibilityHint(Self.retryIfNoTextHelp)
             } header: {
                 Text("Text")
             }
@@ -228,6 +244,7 @@ private struct RecognitionSettings: View {
         .onChange(of: language) { _ in push() }
         .onChange(of: concurrency) { _ in push() }
         .onChange(of: experimentalItalics) { _ in push() }
+        .onChange(of: retryIfNoText) { _ in push() }
     }
 
     private var languageOptions: [(label: String, tag: String)] {
@@ -243,6 +260,7 @@ private struct RecognitionSettings: View {
         preferences.language = language
         preferences.concurrency = concurrency
         preferences.experimentalItalics = experimentalItalics
+        preferences.retryIfNoText = retryIfNoText
         model.updatePreferences(preferences)
     }
 }
