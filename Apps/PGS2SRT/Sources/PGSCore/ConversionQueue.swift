@@ -1255,7 +1255,7 @@ public final class ConversionQueue {
             }
             try Task.checkCancellation()
             let packed = try await offMain {
-                ReviewArchive.pack(result)
+                ReviewArchive.pack(result, flagLowConfidence: preferences.flagLowConfidence)
             }
             spilledDirectory = packed.pictureDirectory
             let timing = preferences.saveTiming

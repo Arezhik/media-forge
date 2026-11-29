@@ -175,6 +175,7 @@ private struct RecognitionSettings: View {
     @AppStorage(ConversionPreferenceKey.retryIfNoText) private var retryIfNoText = ConversionPreferences.defaultRetryIfNoText
 
     private static let retryIfNoTextHelp = "If the first pass finds no text and the picture has visible pixels, retry once. If it’s still empty, the cue stays [OCR failed]. Normal conversions take no extra pass."
+    @AppStorage(ConversionPreferenceKey.flagLowConfidence) private var flagLowConfidence = true
 
     var body: some View {
         Form {
@@ -214,6 +215,18 @@ private struct RecognitionSettings: View {
                 .controlSize(.mini)
                 .accessibilityIdentifier("retryIfNoTextToggle")
                 .accessibilityHint(Self.retryIfNoTextHelp)
+                Toggle(isOn: $flagLowConfidence) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Flag lines below 60% confidence")
+                        Text("Shown as “to check” in Review.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .accessibilityIdentifier("flagLowConfidenceToggle")
             } header: {
                 Text("Text")
             }
@@ -245,6 +258,7 @@ private struct RecognitionSettings: View {
         .onChange(of: concurrency) { _ in push() }
         .onChange(of: experimentalItalics) { _ in push() }
         .onChange(of: retryIfNoText) { _ in push() }
+        .onChange(of: flagLowConfidence) { _ in push() }
     }
 
     private var languageOptions: [(label: String, tag: String)] {
@@ -261,6 +275,7 @@ private struct RecognitionSettings: View {
         preferences.concurrency = concurrency
         preferences.experimentalItalics = experimentalItalics
         preferences.retryIfNoText = retryIfNoText
+        preferences.flagLowConfidence = flagLowConfidence
         model.updatePreferences(preferences)
     }
 }

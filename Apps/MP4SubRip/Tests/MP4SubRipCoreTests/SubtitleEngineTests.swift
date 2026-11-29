@@ -17,6 +17,20 @@ final class SubtitleEngineTests: XCTestCase {
         XCTAssertEqual(text, "1\n00:00:01,000 --> 00:00:02,500\nHello\n")
     }
 
+    func testAlwaysIncludeLanguageCodeNamesASingleEnglishTrack() async throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let movie = try touchMovie(in: directory, name: "Movie.mp4")
+        let engine = SubtitleEngine(reader: scripted(
+            tracks: [text(1, "eng")],
+            cues: [1: [cue("Hello", start: 1000, end: 2500)]]
+        ))
+        let off = try await engine.extract(file: movie, alwaysIncludeLanguageCode: false, conflict: .overwrite)
+        XCTAssertEqual(off.written.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["Movie.srt"])
+        let on = try await engine.extract(file: movie, alwaysIncludeLanguageCode: true, conflict: .overwrite)
+        XCTAssertEqual(on.written.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["Movie.eng.srt"])
+    }
+
     func testSeveralLanguagesAndABitmapTrack() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

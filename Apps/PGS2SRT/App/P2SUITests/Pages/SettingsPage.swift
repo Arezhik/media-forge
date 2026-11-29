@@ -93,6 +93,25 @@ final class SettingsPage: MediaTesting.SettingsPage {
         XCTAssertTrue(popup.uiLabelAndValue.contains("English"), "Language picker showed \(popup.uiLabelAndValue)", file: file, line: line)
     }
 
+    func requireFlagLowConfidence(isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let toggle = switchControl("flagLowConfidenceToggle", fallback: "Flag lines below 60% confidence")
+        toggle.requireExists(timeout: UITestTimeout.standard, message: "The low-confidence switch never showed up", file: file, line: line)
+        toggle.waitUntilSwitch(
+            isOn: isOn,
+            message: "The low-confidence switch did not become \(isOn ? "on" : "off")",
+            file: file,
+            line: line
+        )
+    }
+
+    func clickFlagLowConfidence() {
+        clickSwitch(
+            "flagLowConfidenceToggle",
+            fallback: "Flag lines below 60% confidence",
+            message: "The low-confidence switch never showed up"
+        )
+    }
+
     func requireItalics(isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
         let toggle = switchControl("italicsToggle", fallback: "Detect italics")
         toggle.requireExists(timeout: UITestTimeout.standard, message: "The italics switch never showed up", file: file, line: line)

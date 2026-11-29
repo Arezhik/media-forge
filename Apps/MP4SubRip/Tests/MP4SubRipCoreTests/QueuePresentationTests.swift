@@ -116,6 +116,14 @@ final class QueuePresentationTests: XCTestCase {
         }
         XCTAssertEqual(only, "Dune.srt")
         XCTAssertEqual(none, 0)
+        guard case let .files(named, extraNamed, _) = OutputColumnBuilder.make(
+            for: single,
+            alwaysIncludeLanguageCode: true
+        ) else {
+            return XCTFail("expected a language-coded name")
+        }
+        XCTAssertEqual(named, "Dune.eng.srt")
+        XCTAssertEqual(extraNamed, 0)
 
         XCTAssertEqual(OutputColumnBuilder.make(for: QueueItem(path: "/a.mp4", status: .noSubtitles)), .dash)
         XCTAssertEqual(OutputColumnBuilder.make(for: QueueItem(path: "/a.mp4", status: .imageSubsOnly)), .needsOCR)

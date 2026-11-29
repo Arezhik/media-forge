@@ -26,6 +26,11 @@ final class SettingsEssentialsUITests: BaseUITest {
             settings.chooseExistingFile("Skip that file")
         }
 
+        XCTContext.runActivity(named: "Concurrency and language-code toggle") { _ in
+            settings.requireExtractionControls()
+            settings.turnOnAlwaysIncludeLanguageCode()
+        }
+
         XCTContext.runActivity(named: "ffmpeg row settles") { _ in
             settings.requireFFmpegSettled()
         }

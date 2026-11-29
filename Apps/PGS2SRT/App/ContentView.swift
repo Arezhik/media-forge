@@ -728,6 +728,9 @@ private struct TrackSubrow: View {
     }
 
     private var statusText: String {
+        if let summary, case .toCheck = summary.badge, isDone || isAwaitingReview {
+            return summary.statusText
+        }
         if case .awaitingReview = track.status {
             return "Ready to review · not saved yet"
         }
@@ -735,6 +738,11 @@ private struct TrackSubrow: View {
             return summary.statusText
         }
         return TrackStatusText.line(track.status)
+    }
+
+    private var isAwaitingReview: Bool {
+        if case .awaitingReview = track.status { return true }
+        return false
     }
 
     @ViewBuilder
