@@ -6,6 +6,11 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-28 (build 17)
+### Added
+- Settings has a Concurrency stepper from 2 to 8. Parallel mode extracts that many files at once. The choice is remembered, shown in the debug-log header, and used on the next run (#29).
+- Settings has an Always include language code toggle, off by default. On, a single extractable track is named Movie.eng.srt instead of Movie.srt. The choice is remembered, shown in the debug-log header, and used on the next run (#29).
+
 ## [1.0.0] - 2026-11-26 (build 16)
 ### Changed
 - First 1.0.0 release. The app is in active use. No feature changes in this version bump.

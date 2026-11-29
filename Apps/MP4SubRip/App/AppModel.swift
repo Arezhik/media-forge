@@ -72,6 +72,10 @@ final class AppModel: ObservableObject {
 
     /// One at a Time or Parallel. Disabled while `commands.flags.isRunning` is true.
     @Published private(set) var extractionMode: ExtractionMode = .oneAtATime
+    /// Parallel slot count from Settings, already clamped to 2...8.
+    @Published private(set) var parallelConcurrency: Int = ParallelConcurrency.minimum
+    /// When on, a single extractable track is named `Movie.eng.srt`.
+    @Published private(set) var alwaysIncludeLanguageCode = false
     /// Bottom bar, toolbar subtitle, and Dock badge. Not `CommandFlags`: menus
     /// must not rebuild on a progress tick (PGS2SRT #35).
     @Published private(set) var runPresentation: RunPresentation = .idle
@@ -93,6 +97,11 @@ final class AppModel: ObservableObject {
         self.defaults = defaults
         UITestingLaunch.prepare()
         extractionMode = ExtractionMode.load(defaults)
+        parallelConcurrency = ParallelConcurrency.load(
+            defaults,
+            activeProcessorCount: ProcessInfo.processInfo.activeProcessorCount
+        )
+        alwaysIncludeLanguageCode = LanguageCodeNaming.load(defaults)
         // Save to reads `outputChoice`, so the UI-test folder has to land in
         // defaults before that value is loaded. Input is imported at the end.
         applyUITestingOutputFolder()
@@ -365,7 +374,10 @@ final class AppModel: ObservableObject {
 
     /// How many files this mode starts at once. Read again each time a slot frees.
     private var slotLimit: Int {
-        extractionMode.slotCount(activeProcessorCount: ProcessInfo.processInfo.activeProcessorCount)
+        extractionMode.slotCount(
+            activeProcessorCount: ProcessInfo.processInfo.activeProcessorCount,
+            concurrency: parallelConcurrency
+        )
     }
 
     /// Starts Pending rows until every slot is taken, or the run has nothing left.
@@ -427,6 +439,7 @@ final class AppModel: ObservableObject {
             let outcome = try await SubtitleEngine().extract(
                 file: URL(fileURLWithPath: path),
                 outputDirectory: request.directory,
+                alwaysIncludeLanguageCode: request.alwaysIncludeLanguageCode,
                 conflict: request.conflict,
                 reservation: request.reservation,
                 progress: { completed, total in
@@ -507,17 +520,31 @@ final class AppModel: ObservableObject {
         default:
             conflict = .skip
         }
+        let languageCode = alwaysIncludeLanguageCode
         guard outputChoice.placement == SettingsKey.placementFolder else {
-            return ExtractionRequest(directory: nil, conflict: conflict, missingFolder: false, reservation: reservation)
+            return ExtractionRequest(
+                directory: nil,
+                conflict: conflict,
+                missingFolder: false,
+                reservation: reservation,
+                alwaysIncludeLanguageCode: languageCode
+            )
         }
         if outputChoice.folderPath.isEmpty {
-            return ExtractionRequest(directory: nil, conflict: conflict, missingFolder: true, reservation: reservation)
+            return ExtractionRequest(
+                directory: nil,
+                conflict: conflict,
+                missingFolder: true,
+                reservation: reservation,
+                alwaysIncludeLanguageCode: languageCode
+            )
         }
         return ExtractionRequest(
             directory: outputDirectory(),
             conflict: conflict,
             missingFolder: false,
-            reservation: reservation
+            reservation: reservation,
+            alwaysIncludeLanguageCode: languageCode
         )
     }
 
@@ -996,6 +1023,21 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func setParallelConcurrency(_ value: Int) {
+        let next = ParallelConcurrency.clamped(value)
+        guard next != parallelConcurrency else { return }
+        parallelConcurrency = next
+        ParallelConcurrency.save(next, to: defaults)
+        logSettings()
+    }
+
+    func setAlwaysIncludeLanguageCode(_ enabled: Bool) {
+        guard enabled != alwaysIncludeLanguageCode else { return }
+        alwaysIncludeLanguageCode = enabled
+        LanguageCodeNaming.save(enabled, to: defaults)
+        logSettings()
+    }
+
     func setExtractionMode(_ mode: ExtractionMode) {
         // `isRunning` is this latch. Cleanup after Stop may still hold a task.
         guard !accepting else { return }
@@ -1136,6 +1178,7 @@ private struct ExtractionRequest: Sendable {
     var conflict: OutputConflictPolicy
     var missingFolder: Bool
     var reservation: OutputReservation?
+    var alwaysIncludeLanguageCode: Bool
 }
 
 /// The bit of an extraction result that can cross back to the main actor.

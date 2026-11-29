@@ -2,6 +2,21 @@ import XCTest
 @testable import MP4SubRipCore
 
 final class SubtitleNamingTests: XCTestCase {
+    func testAlwaysIncludeLanguageOnASingleEnglishTrack() {
+        let on = SubtitleFileNames.names(
+            baseName: "Movie",
+            tracks: [text(1, "eng")],
+            alwaysIncludeLanguageCode: true
+        )
+        XCTAssertEqual(on, [1: "Movie.eng.srt"])
+        let off = SubtitleFileNames.names(
+            baseName: "Movie",
+            tracks: [text(1, "eng")],
+            alwaysIncludeLanguageCode: false
+        )
+        XCTAssertEqual(off, [1: "Movie.srt"])
+    }
+
     func testOneTrackOmitsTheLanguage() {
         let names = SubtitleFileNames.names(
             baseName: "Movie",

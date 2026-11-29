@@ -437,7 +437,7 @@ public enum OutputColumn: Equatable, Sendable {
 public enum OutputColumnBuilder {
     public static let needsOCRText = "Use PGS2SRT (needs OCR)"
 
-    public static func make(for item: QueueItem) -> OutputColumn {
+    public static func make(for item: QueueItem, alwaysIncludeLanguageCode: Bool = false) -> OutputColumn {
         switch item.status {
         case .imageSubsOnly:
             return .needsOCR
@@ -446,7 +446,7 @@ public enum OutputColumnBuilder {
         case .done, .skippedExists:
             return files(names: names(from: item.status.outputPaths), helpLines: item.status.outputPaths, item: item)
         case .waiting, .working:
-            let predicted = predictedNames(item)
+            let predicted = predictedNames(item, alwaysIncludeLanguageCode: alwaysIncludeLanguageCode)
             return files(names: predicted, helpLines: predicted, item: item)
         }
     }
@@ -467,11 +467,11 @@ public enum OutputColumnBuilder {
         paths.map { URL(fileURLWithPath: $0).lastPathComponent }
     }
 
-    private static func predictedNames(_ item: QueueItem) -> [String] {
+    private static func predictedNames(_ item: QueueItem, alwaysIncludeLanguageCode: Bool) -> [String] {
         let map = SubtitleFileNames.names(
             baseName: SubtitleFileNames.baseName(forFile: item.path),
             tracks: item.tracks,
-            alwaysIncludeLanguageCode: false
+            alwaysIncludeLanguageCode: alwaysIncludeLanguageCode
         )
         return item.tracks.filter(\.isExtractable).compactMap { map[$0.id] }
     }
