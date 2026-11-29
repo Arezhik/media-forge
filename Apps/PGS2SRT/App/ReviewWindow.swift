@@ -148,6 +148,14 @@ final class ReviewFileModel: ObservableObject {
         }
     }
 
+    /// Ids and dirty flag only. Called from event handlers, not the view body.
+    func logScopeDiagBoundary() {
+        ScopeDiagLog.record(.selection(count: selection.count, ids: Array(selection)))
+        ScopeDiagLog.record(.dirty(document.hasUnsavedEdits))
+        let rows = visibleCues()
+        ScopeDiagLog.record(.visibleRows(count: rows.count, ids: rows.map(\.id)))
+    }
+
     func problemScopeCount() -> Int {
         if scope == .problems, let sticky = listFilter.stickyProblemIDs {
             let alive = Set(document.cues.map(\.id))
@@ -186,6 +194,7 @@ final class ReviewFileModel: ObservableObject {
                 stickyCount: sticky
             )
         }
+        defer { logScopeDiagBoundary() }
         guard published else { return }
         listFilter = filter
         if IssueDiagnosticLog.enabled {
@@ -256,6 +265,8 @@ final class ReviewFileModel: ObservableObject {
         var document = document
         guard document.endTextCoalescing() else {
             IssueDiagnosticLog.recordCoalesce(phase: "before", published: false)
+            ScopeDiagLog.record(.endCoalescingPublish(published: false, revision: revision))
+            logScopeDiagBoundary()
             return
         }
         IssueDiagnosticLog.recordCoalesce(phase: "before", published: true)
@@ -263,6 +274,8 @@ final class ReviewFileModel: ObservableObject {
         revision += 1
         onChange()
         IssueDiagnosticLog.recordCoalesce(phase: "after", published: true)
+        ScopeDiagLog.record(.endCoalescingPublish(published: true, revision: revision))
+        logScopeDiagBoundary()
     }
 
     func setTiming(id: UUID, startPTS: UInt32, endPTS: UInt32, field: DiagnosticTimeField) {
@@ -283,6 +296,7 @@ final class ReviewFileModel: ObservableObject {
         revision += 1
         onChange()
         IssueDiagnosticLog.recordTimeCommit(field: field, phase: "after", changed: true)
+        logScopeDiagBoundary()
     }
 
     func deleteSelection() {
@@ -535,6 +549,8 @@ private struct ReviewEditor: View {
         }
         .onChange(of: scope) { newValue in
             let echoing = newValue == file.scope
+            ScopeDiagLog.record(.pickerOnChange(from: file.scope, to: newValue, echo: echoing))
+            file.logScopeDiagBoundary()
             if IssueDiagnosticLog.enabled {
                 IssueDiagnosticLog.recordScopeIntent(
                     source: echoing ? .echo : .picker,
@@ -545,6 +561,11 @@ private struct ReviewEditor: View {
                 )
             }
             Task { @MainActor in
+                ScopeDiagLog.record(.deferredSetScope(
+                    requested: newValue,
+                    model: file.scope,
+                    echo: echoing
+                ))
                 file.setScope(newValue, source: echoing ? .echo : .pickerApply)
             }
         }
@@ -554,6 +575,7 @@ private struct ReviewEditor: View {
             }
         }
         .onChange(of: selection) { newValue in
+            ScopeDiagLog.record(.selection(count: newValue.count, ids: Array(newValue)))
             IssueDiagnosticLog.recordSelection(phase: "intent", count: newValue.count)
             Task { @MainActor in
                 guard file.selection != newValue else { return }
@@ -609,9 +631,18 @@ private struct ReviewEditor: View {
             canStepProblem: !document.problemCues.isEmpty,
             nextFile: { goToNextFile() },
             canNextFile: model.nextReviewFile(after: file.itemID) != nil,
-            showAll: { file.setScope(.all, source: .command) },
-            showProblems: { file.setScope(.problems, source: .command) },
-            showEdited: { file.setScope(.edited, source: .command) },
+            showAll: {
+                ScopeDiagLog.record(.keyboardScope(.all))
+                file.setScope(.all, source: .command)
+            },
+            showProblems: {
+                ScopeDiagLog.record(.keyboardScope(.problems))
+                file.setScope(.problems, source: .command)
+            },
+            showEdited: {
+                ScopeDiagLog.record(.keyboardScope(.edited))
+                file.setScope(.edited, source: .command)
+            },
             togglePictures: { file.showPicturesInList.toggle() },
             showPictures: file.showPicturesInList,
             findNext: { file.find(step: 1) },
@@ -1035,7 +1066,10 @@ private struct CueDetail: View {
                             onDeleteCue: { file.deleteSelection() },
                             onUndo: { file.undo() },
                             onRedo: { file.redo() },
-                            onFocus: { editorActive = $0 },
+                            onFocus: { active in
+                                ScopeDiagLog.record(.focus(target: .text, active: active, cueID: cue.id))
+                                editorActive = active
+                            },
                             onEndCoalescing: { file.endCoalescing() }
                         )
                         .frame(minHeight: 64, maxHeight: 96)
@@ -1049,13 +1083,13 @@ private struct CueDetail: View {
                     }
                 }
                 HStack(alignment: .top, spacing: 16) {
-                    CueTimeField(title: "Start", pts: cue.startPTS, field: .start) { next in
+                    CueTimeField(title: "Start", pts: cue.startPTS, field: .start, cueID: cue.id) { next in
                         file.setTiming(id: cue.id, startPTS: next, endPTS: max(next, cue.endPTS), field: .start)
                     }
-                    CueTimeField(title: "End", pts: cue.endPTS, field: .end) { next in
+                    CueTimeField(title: "End", pts: cue.endPTS, field: .end, cueID: cue.id) { next in
                         file.setTiming(id: cue.id, startPTS: min(cue.startPTS, next), endPTS: next, field: .end)
                     }
-                    CueDurationField(title: "Duration", duration: cue.durationPTS) { next in
+                    CueDurationField(title: "Duration", duration: cue.durationPTS, cueID: cue.id) { next in
                         file.setTiming(
                             id: cue.id,
                             startPTS: cue.startPTS,
@@ -1329,6 +1363,7 @@ private struct CueTimeField: View {
     var title: String
     var pts: UInt32
     var field: DiagnosticTimeField
+    var cueID: UUID
     var onCommit: (UInt32) -> Void
     @State private var draft = ""
     @FocusState private var focused: Bool
@@ -1340,7 +1375,7 @@ private struct CueTimeField: View {
             HStack(spacing: 4) {
                 TextField(title, text: $draft)
                     .focused($focused)
-                    .onSubmit { commit() }
+                    .onSubmit { commit(trigger: .returnKey) }
                     .frame(width: 120)
                 Stepper(title, onIncrement: { nudge(1) }, onDecrement: { nudge(-1) })
                     .labelsHidden()
@@ -1352,14 +1387,18 @@ private struct CueTimeField: View {
             if !focused { draft = SRTWriter.timestamp(pts: newValue) }
         }
         .onChange(of: focused) { isFocused in
+            ScopeDiagLog.record(.focus(target: .time, active: isFocused, cueID: cueID))
             IssueDiagnosticLog.noteTimeField(field, focused: isFocused)
             guard !isFocused else { return }
             guard let next = Self.parsed(draft) else {
                 draft = SRTWriter.timestamp(pts: pts)
+                ScopeDiagLog.record(.timeCommit(field: field, trigger: .blur, changed: false, cueID: cueID))
                 return
             }
             draft = SRTWriter.timestamp(pts: next)
-            guard next != pts else { return }
+            let changed = next != pts
+            ScopeDiagLog.record(.timeCommit(field: field, trigger: .blur, changed: changed, cueID: cueID))
+            guard changed else { return }
             Task { @MainActor in
                 onCommit(next)
             }
@@ -1369,6 +1408,7 @@ private struct CueTimeField: View {
     private func nudge(_ steps: Int) {
         let next = CueClock.nudging(pts, bySteps: steps)
         draft = SRTWriter.timestamp(pts: next)
+        ScopeDiagLog.record(.timeCommit(field: field, trigger: .stepper, changed: next != pts, cueID: cueID))
         onCommit(next)
     }
 
@@ -1376,19 +1416,23 @@ private struct CueTimeField: View {
         CueClock.parse(draft)
     }
 
-    private func commit() {
+    private func commit(trigger: ScopeDiag.TimeTrigger) {
         guard let parsed = CueClock.parse(draft) else {
             draft = SRTWriter.timestamp(pts: pts)
+            ScopeDiagLog.record(.timeCommit(field: field, trigger: trigger, changed: false, cueID: cueID))
             return
         }
         draft = SRTWriter.timestamp(pts: parsed)
-        if parsed != pts { onCommit(parsed) }
+        let changed = parsed != pts
+        ScopeDiagLog.record(.timeCommit(field: field, trigger: trigger, changed: changed, cueID: cueID))
+        if changed { onCommit(parsed) }
     }
 }
 
 private struct CueDurationField: View {
     var title: String
     var duration: UInt32
+    var cueID: UUID
     var onCommit: (UInt32) -> Void
     @State private var draft = ""
     @FocusState private var focused: Bool
@@ -1400,7 +1444,7 @@ private struct CueDurationField: View {
             HStack(spacing: 4) {
                 TextField(title, text: $draft)
                     .focused($focused)
-                    .onSubmit { commit() }
+                    .onSubmit { commit(trigger: .returnKey) }
                     .frame(width: 90)
                 Stepper(title, onIncrement: { nudge(1) }, onDecrement: { nudge(-1) })
                     .labelsHidden()
@@ -1411,14 +1455,18 @@ private struct CueDurationField: View {
             if !focused { draft = Self.label(newValue) }
         }
         .onChange(of: focused) { isFocused in
+            ScopeDiagLog.record(.focus(target: .time, active: isFocused, cueID: cueID))
             IssueDiagnosticLog.noteTimeField(.duration, focused: isFocused)
             guard !isFocused else { return }
             guard let next = Self.parse(draft) else {
                 draft = Self.label(duration)
+                ScopeDiagLog.record(.timeCommit(field: .duration, trigger: .blur, changed: false, cueID: cueID))
                 return
             }
             draft = Self.label(next)
-            guard next != duration else { return }
+            let changed = next != duration
+            ScopeDiagLog.record(.timeCommit(field: .duration, trigger: .blur, changed: changed, cueID: cueID))
+            guard changed else { return }
             Task { @MainActor in
                 onCommit(next)
             }
@@ -1428,16 +1476,20 @@ private struct CueDurationField: View {
     private func nudge(_ steps: Int) {
         let next = CueClock.nudging(duration, bySteps: steps)
         draft = Self.label(next)
+        ScopeDiagLog.record(.timeCommit(field: .duration, trigger: .stepper, changed: next != duration, cueID: cueID))
         onCommit(next)
     }
 
-    private func commit() {
+    private func commit(trigger: ScopeDiag.TimeTrigger) {
         guard let parsed = Self.parse(draft) else {
             draft = Self.label(duration)
+            ScopeDiagLog.record(.timeCommit(field: .duration, trigger: trigger, changed: false, cueID: cueID))
             return
         }
         draft = Self.label(parsed)
-        if parsed != duration { onCommit(parsed) }
+        let changed = parsed != duration
+        ScopeDiagLog.record(.timeCommit(field: .duration, trigger: trigger, changed: changed, cueID: cueID))
+        if changed { onCommit(parsed) }
     }
 
     private static func label(_ pts: UInt32) -> String {
@@ -1582,6 +1634,11 @@ private struct ReviewWindowInstaller: NSViewRepresentable {
         }
         // Same rule as install(): leave the edited dot alone when it already matches.
         if willWrite, let window {
+            ScopeDiagLog.record(.documentEditedWrite(
+                previous: window.isDocumentEdited,
+                requested: isDocumentEdited,
+                wrote: true
+            ))
             window.isDocumentEdited = isDocumentEdited
         }
         view.install()

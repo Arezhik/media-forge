@@ -25,6 +25,7 @@
 		91E9A2598BF627C798A4084C /* EmptyMKVFailureUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EC26318EDBCE3018366A19E /* EmptyMKVFailureUITests.swift */; };
 		94F4A9837F19A92CFC7B6385 /* VisionOCR in Frameworks */ = {isa = PBXBuildFile; productRef = A365E27F7A9106C982DAB80C /* VisionOCR */; };
 		95A8FDF8E2E8F5FB5DC954CB /* UITestingLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F630CEFE46790BBB409D33F /* UITestingLaunch.swift */; };
+		963B145EE5FB6B3EA813F8A2 /* ScopeDiagLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 720FD79E65846B72D23CFF5C /* ScopeDiagLog.swift */; };
 		9C0689497DD08460BC1155E1 /* BatchFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB1C784460C23E4247C5E337 /* BatchFeedback.swift */; };
 		AAFAE1218132559B23634E7B /* PGSCore in Frameworks */ = {isa = PBXBuildFile; productRef = 9E4CAFC4DD918D94C19BB38E /* PGSCore */; };
 		AEA904C862F53F39AF3D16D2 /* PGS2SRTCLI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 661BD66372C350983C3B59AF /* PGS2SRTCLI.swift */; };
@@ -65,6 +66,7 @@
 		6BA2AF6045D61B8F6C7A401F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6EA3E8EBFC8C4512B11CD65C /* PGS2SRTUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PGS2SRTUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		6FC288A509FA2473CA630C83 /* ReviewWindowDelegateProxy.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ReviewWindowDelegateProxy.h; sourceTree = "<group>"; };
+		720FD79E65846B72D23CFF5C /* ScopeDiagLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScopeDiagLog.swift; sourceTree = "<group>"; };
 		88FCCF7582A151BFF36FE4CE /* PGS2SRT.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PGS2SRT.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8EC26318EDBCE3018366A19E /* EmptyMKVFailureUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyMKVFailureUITests.swift; sourceTree = "<group>"; };
 		8F630CEFE46790BBB409D33F /* UITestingLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestingLaunch.swift; sourceTree = "<group>"; };
@@ -169,6 +171,7 @@
 				62768C56DABA94C28D080050 /* PGS2SRT-Bridging-Header.h */,
 				14BBC33ADB45DD9569486789 /* PGS2SRTApp.swift */,
 				CD0B66D179ABB3841EC90534 /* ReviewWindow.swift */,
+				720FD79E65846B72D23CFF5C /* ScopeDiagLog.swift */,
 				53426FD9A8516E79D50009F8 /* SettingsView.swift */,
 				8F630CEFE46790BBB409D33F /* UITestingLaunch.swift */,
 			);
@@ -385,6 +388,7 @@
 				C61915848D5B358A3F139864 /* PGS2SRTApp.swift in Sources */,
 				BFCF8EE42578FCC9C3C07557 /* ReviewWindow.swift in Sources */,
 				E26BD97F94B6A533C302637B /* ReviewWindowDelegateProxy.m in Sources */,
+				963B145EE5FB6B3EA813F8A2 /* ScopeDiagLog.swift in Sources */,
 				64C3066E2213D86925850965 /* SettingsView.swift in Sources */,
 				95A8FDF8E2E8F5FB5DC954CB /* UITestingLaunch.swift in Sources */,
 			);
@@ -441,7 +445,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -457,7 +461,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.1.1;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pgs2srt.PGS2SRT;
 				PRODUCT_NAME = PGS2SRT;
@@ -582,7 +586,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -598,7 +602,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.1.1;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pgs2srt.PGS2SRT;
 				PRODUCT_NAME = PGS2SRT;
@@ -676,7 +680,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -684,7 +688,7 @@
 					"@executable_path",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.1.1;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pgs2srt.pgs2srt;
 				PRODUCT_NAME = pgs2srt;
@@ -706,7 +710,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -714,7 +718,7 @@
 					"@executable_path",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.1.1;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pgs2srt.pgs2srt;
 				PRODUCT_NAME = pgs2srt;

@@ -104,7 +104,9 @@ struct CueTextEditor: NSViewRepresentable {
         }
 
         func textDidEndEditing(_ notification: Notification) {
+            ScopeDiagLog.record(.textDidEndEditing(cueID: parent.cueID))
             parent.onFocus(false)
+            ScopeDiagLog.record(.onEndCoalescing(cueID: parent.cueID))
             parent.onEndCoalescing()
             IssueDiagnosticLog.noteTextEditing(false)
         }
