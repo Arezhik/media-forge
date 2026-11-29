@@ -8,15 +8,40 @@ import MP4SubRipCore
 
 /// The few values the menus depend on. `update` assigns only when a value changes,
 /// because `@Published` notifies on every assignment, even an equal one.
+/// Menus observe this object, not the queue rows or `runPresentation`.
 @MainActor
 final class CommandState: ObservableObject {
     @Published private(set) var flags = CommandFlags()
+    /// Rows exist. Select All uses this. It is not a progress value.
+    @Published private(set) var hasRows = false
+    /// A text field in the queue window is editing. Delete and Select All stay with the field.
+    @Published private(set) var textFieldFocused = false
+    private weak var model: AppModel?
+
+    func attach(_ model: AppModel) {
+        self.model = model
+    }
 
     func update(from items: [QueueItem], isRunning: Bool, hasLiveTask: Bool, selection: Set<UUID>) {
         let next = CommandFlags.from(items, isRunning: isRunning, hasLiveTask: hasLiveTask, selection: selection)
         if next != flags {
             flags = next
         }
+        let rows = !items.isEmpty
+        if rows != hasRows {
+            hasRows = rows
+        }
+    }
+
+    func setTextFieldFocused(_ focused: Bool) {
+        guard textFieldFocused != focused else { return }
+        textFieldFocused = focused
+    }
+
+    /// Menu click. A focused text field keeps Delete, Select All, and Space.
+    func perform(_ command: MenuCommand) {
+        guard MenuCommandCatalog.performsQueueAction(command, textFieldFocused: textFieldFocused) else { return }
+        model?.applyMenuCommand(command)
     }
 }
 
@@ -64,7 +89,8 @@ final class AppModel: ObservableObject {
     private var accepting = false
     /// Cancelled during this run. They stay Pending and wait for the next Extract.
     private var held: Set<UUID> = []
-    private var selection: Set<UUID> = []
+    /// The table selection. Published so Select All can push it back to the window.
+    @Published private(set) var selectionIDs: Set<UUID> = []
     private var scopedOutput: URL?
     @Published private(set) var highlightedIDs: Set<UUID> = []
     private var highlightGeneration: [UUID: Int] = [:]
@@ -95,6 +121,7 @@ final class AppModel: ObservableObject {
 
     init(defaults: UserDefaults = UITestingLaunch.defaults) {
         self.defaults = defaults
+        commands.attach(self)
         UITestingLaunch.prepare()
         extractionMode = ExtractionMode.load(defaults)
         parallelConcurrency = ParallelConcurrency.load(
@@ -408,7 +435,7 @@ final class AppModel: ObservableObject {
     }
 
     private func publishCommands() {
-        commands.update(from: items, isRunning: accepting, hasLiveTask: !tasks.isEmpty, selection: selection)
+        commands.update(from: items, isRunning: accepting, hasLiveTask: !tasks.isEmpty, selection: selectionIDs)
     }
 
     /// False means this row was not started, so the caller should try the next one.
@@ -599,9 +626,13 @@ final class AppModel: ObservableObject {
     func setSelection(_ ids: Set<UUID>) {
         let existing = Set(items.map(\.id))
         let next = ids.intersection(existing)
-        guard next != selection else { return }
-        selection = next
+        guard next != selectionIDs else { return }
+        selectionIDs = next
         publishCommands()
+    }
+
+    func selectAll() {
+        setSelection(Set(items.map(\.id)))
     }
 
     func cancel(id: UUID) {
@@ -628,7 +659,7 @@ final class AppModel: ObservableObject {
     }
 
     func removeSelection() {
-        remove(ids: selection)
+        remove(ids: selectionIDs)
     }
 
     /// Removes the rows only. Output files on disk are never touched.
@@ -646,7 +677,7 @@ final class AppModel: ObservableObject {
         }
         runIDs.removeAll { victimIDs.contains($0) }
         items = QueueHousekeeping.removing(items, ids: victimIDs)
-        selection.subtract(victimIDs)
+        selectionIDs.subtract(victimIDs)
         DebugLog.shared.record(.queue, "Removed \(victims.count) from the queue")
         if accepting {
             fillFreeSlots()
@@ -674,7 +705,7 @@ final class AppModel: ObservableObject {
             return
         }
         let kept = Set(items.map(\.id))
-        selection = selection.intersection(kept)
+        selectionIDs = selectionIDs.intersection(kept)
         let line = includingFailed ? "Cleared all finished (\(removed))" : "Cleared processed (\(removed))"
         DebugLog.shared.record(.queue, line)
         if runPhase == .finished || runPhase == .stopped {
@@ -728,7 +759,7 @@ final class AppModel: ObservableObject {
     }
 
     func retrySelection() {
-        retry(ids: selection)
+        retry(ids: selectionIDs)
     }
 
     func dismissBanner(at index: Int) {
@@ -738,10 +769,56 @@ final class AppModel: ObservableObject {
 
     // MARK: Finder
 
-    func revealSelection() { reveal(ids: selection) }
-    func showVideoSelection() { showVideo(ids: selection) }
-    func openSubtitleSelection() { openSubtitle(ids: selection) }
-    func showErrorSelection() { showError(ids: selection) }
+    func revealSelection() { reveal(ids: selectionIDs) }
+    func showVideoSelection() { showVideo(ids: selectionIDs) }
+    func openSubtitleSelection() { openSubtitle(ids: selectionIDs) }
+    func showErrorSelection() { showError(ids: selectionIDs) }
+
+    /// Space. Previews the selected videos. Does nothing when the selection is empty.
+    func quickLookSelection() {
+        let paths = items.filter { selectionIDs.contains($0.id) }.map(\.path)
+        guard !paths.isEmpty else { return }
+        DebugLog.shared.record(.lifecycle, "Quick Look \(paths.count)")
+        SubtitleQuickLook.shared.present(paths: paths)
+    }
+
+    /// Menu bar and context menu share this. `ids` nil uses the current selection.
+    /// A context menu passes the rows that were right-clicked.
+    func applyMenuCommand(_ command: MenuCommand, ids: Set<UUID>? = nil) {
+        let ids = ids ?? selectionIDs
+        switch command {
+        case .addFiles:
+            showOpenPanel()
+        case .chooseOutput:
+            chooseOutputFolder()
+        case .extract:
+            extractSubtitles()
+        case .stop:
+            stopExtraction()
+        case .cancelAll:
+            cancelAll()
+        case .clearProcessed:
+            clearProcessed(includingFailed: false)
+        case .clearAllFinished:
+            clearProcessed(includingFailed: true)
+        case .selectAll:
+            selectAll()
+        case .remove:
+            remove(ids: ids)
+        case .retry:
+            retry(ids: ids)
+        case .revealOutput:
+            reveal(ids: ids)
+        case .showVideo:
+            showVideo(ids: ids)
+        case .openSubtitle:
+            openSubtitle(ids: ids)
+        case .showError:
+            showError(ids: ids)
+        case .quickLook:
+            quickLookSelection()
+        }
+    }
 
     /// Show in Finder for this run's saved and skipped-existing outputs.
     /// Nothing left on disk shows the missing-file alert and does not open Finder.

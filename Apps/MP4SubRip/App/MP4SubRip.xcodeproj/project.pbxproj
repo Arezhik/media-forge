@@ -26,8 +26,10 @@
 		A4DFE28EF4ED0D85FBE25AAF /* QueueRowComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCDEF2F97EAF6B13C98D9026 /* QueueRowComponent.swift */; };
 		B03720F58E12F0BD5004D6C8 /* DebugLogSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9456220548F18AF182996979 /* DebugLogSupport.swift */; };
 		C673FEBB728E5B26C4897001 /* SettingsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46F8BB6DF829707BD6D18D99 /* SettingsPage.swift */; };
+		D00B7363F1FAC70C800A4300 /* SubtitleQuickLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68505109804F0BF778F7340 /* SubtitleQuickLook.swift */; };
 		E71559FD6EAD6E845D9AE183 /* MP4SubRipCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5C6A8FC626F65C192C9CD94E /* MP4SubRipCore */; };
 		EB1B02E406225B1E2713C383 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24255DE297AE82DC80E922F2 /* AppModel.swift */; };
+		ED324A8129A835D8AC50E4DF /* MenuBarUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 202D94A0A87D3A6518A90A0C /* MenuBarUITests.swift */; };
 		EE061C823D992D6141032E6A /* UnsupportedFileUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 333232E6821E3A78448FBA63 /* UnsupportedFileUITests.swift */; };
 		F1848E6E5715D6AEABE5F7C1 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 084F56A8F03FBA28B2193E86 /* ContentView.swift */; };
 		F8A00FE46CBC7E0CF2256B29 /* DummyMP4QueueUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9857DE462970D5CFBD476AF0 /* DummyMP4QueueUITests.swift */; };
@@ -47,6 +49,7 @@
 		05B82AD68FAC7C6DB19DF330 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		084F56A8F03FBA28B2193E86 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		1EDF7F1C67101F6E78909643 /* WindowEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowEvents.swift; sourceTree = "<group>"; };
+		202D94A0A87D3A6518A90A0C /* MenuBarUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarUITests.swift; sourceTree = "<group>"; };
 		24255DE297AE82DC80E922F2 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		25B71B55D7416847084B6BD2 /* ModePickerComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModePickerComponent.swift; sourceTree = "<group>"; };
 		2C8E79A162DABDEB49E42893 /* BaseUITest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaseUITest.swift; sourceTree = "<group>"; };
@@ -64,6 +67,7 @@
 		AC68C7D2A959F4F949F46154 /* MP4SubRipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MP4SubRipApp.swift; sourceTree = "<group>"; };
 		ACE73ACD94D5B8833412F665 /* UITestingLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestingLaunch.swift; sourceTree = "<group>"; };
 		AE613AFBC70440AE80065227 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		C68505109804F0BF778F7340 /* SubtitleQuickLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubtitleQuickLook.swift; sourceTree = "<group>"; };
 		CAC7522D2E62AAF6AA33F9E1 /* MediaForge */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaForge; path = ../../../Packages/MediaForge; sourceTree = SOURCE_ROOT; };
 		D397C16711F3A92675B5A372 /* MP4SubRipUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MP4SubRipUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DCDEF2F97EAF6B13C98D9026 /* QueueRowComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueRowComponent.swift; sourceTree = "<group>"; };
@@ -109,6 +113,7 @@
 				9857DE462970D5CFBD476AF0 /* DummyMP4QueueUITests.swift */,
 				9E72C78D9FEE71BF8E1100CE /* ExtractionModeUITests.swift */,
 				A77EA6FD4DACAA51FA1AD91A /* MainWindowSmokeUITests.swift */,
+				202D94A0A87D3A6518A90A0C /* MenuBarUITests.swift */,
 				8BD28C9E00D86EA93198430E /* SettingsEssentialsUITests.swift */,
 				333232E6821E3A78448FBA63 /* UnsupportedFileUITests.swift */,
 			);
@@ -174,6 +179,7 @@
 				939F0297BED8320C0C920EF9 /* Info.plist */,
 				AC68C7D2A959F4F949F46154 /* MP4SubRipApp.swift */,
 				AE613AFBC70440AE80065227 /* SettingsView.swift */,
+				C68505109804F0BF778F7340 /* SubtitleQuickLook.swift */,
 				ACE73ACD94D5B8833412F665 /* UITestingLaunch.swift */,
 				1EDF7F1C67101F6E78909643 /* WindowEvents.swift */,
 			);
@@ -298,6 +304,7 @@
 				B03720F58E12F0BD5004D6C8 /* DebugLogSupport.swift in Sources */,
 				7255EE65D5F132DDCCBF73CE /* MP4SubRipApp.swift in Sources */,
 				4148A100B04AA2A23CD3C680 /* SettingsView.swift in Sources */,
+				D00B7363F1FAC70C800A4300 /* SubtitleQuickLook.swift in Sources */,
 				5E150D6CF09B76D39A86E072 /* UITestingLaunch.swift in Sources */,
 				46D82E39AC672F759807363E /* WindowEvents.swift in Sources */,
 			);
@@ -312,6 +319,7 @@
 				9BEE2503EEAE968C71F5D8BF /* ExtractionModeUITests.swift in Sources */,
 				456B6D16E1CA9B3BEDECAE91 /* MainWindowPage.swift in Sources */,
 				45170268B66607ECDE39F1F2 /* MainWindowSmokeUITests.swift in Sources */,
+				ED324A8129A835D8AC50E4DF /* MenuBarUITests.swift in Sources */,
 				1C49DC3FF54D482C799D9D7D /* ModePickerComponent.swift in Sources */,
 				A4DFE28EF4ED0D85FBE25AAF /* QueueRowComponent.swift in Sources */,
 				488DE3D1F25DEE9C867530D6 /* SaveToComponent.swift in Sources */,

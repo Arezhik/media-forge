@@ -1,6 +1,7 @@
 import AppKit
 import MediaCore
 import MP4SubRipCore
+import Quartz
 
 /// Receives files opened from the Dock or from Finder's Open With.
 /// Copied from PGS2SRT (App/AppModel.swift, PR #14 for issues #10 and #11).
@@ -68,6 +69,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         DebugLog.shared.record(.lifecycle, "Quit")
+    }
+
+    /// Quick Look walks the responder chain, then the application delegate.
+    /// The macOS SDK declares these on the delegate, so they must be overrides.
+    @objc override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        !SubtitleQuickLook.shared.isEmpty
+    }
+
+    @objc override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = SubtitleQuickLook.shared
+    }
+
+    @objc override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = nil
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

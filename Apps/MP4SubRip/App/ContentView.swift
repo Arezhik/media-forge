@@ -40,18 +40,35 @@ struct ContentView: View {
         }
         .toolbar { toolbar }
         .navigationSubtitle(model.runPresentation.toolbarSubtitle)
+        // Commands read this focused value. Settings does not publish one.
+        .focusedSceneValue(\.queueCommands, model.commands)
         .background {
             QueueWindowMarker().allowsHitTesting(false)
             WindowEvents(name: "Queue").allowsHitTesting(false)
-            QueueKeyReader(optionHeld: $optionHeld) {
-                model.removeSelection()
-            }
+            QueueKeyReader(optionHeld: $optionHeld, onTextField: { focused in
+                model.commands.setTextFieldFocused(focused)
+            }, onCommand: { command in
+                let context = MenuContext(
+                    hasFocusedQueue: true,
+                    textFieldFocused: false,
+                    hasRows: !model.items.isEmpty,
+                    flags: model.commands.flags
+                )
+                guard MenuCommandCatalog.isEnabled(command, in: context) else { return false }
+                model.applyMenuCommand(command)
+                return true
+            })
             .allowsHitTesting(false)
         }
         .onChange(of: selection) {
             let ids = selection
             DispatchQueue.main.async {
                 model.setSelection(ids)
+            }
+        }
+        .onChange(of: model.selectionIDs) {
+            if selection != model.selectionIDs {
+                selection = model.selectionIDs
             }
         }
         .onAppear { modeSelection = model.extractionMode }
@@ -105,7 +122,7 @@ struct ContentView: View {
                 Button("Extract Subtitles") { model.extractSubtitles() }
                     .buttonStyle(.borderedProminent)
                     .disabled(!model.commands.flags.canExtract)
-                    .help("Extract Subtitles (⌘↩)")
+                    .help("Extract Subtitles (⌘↩ or ⌘R)")
                     .accessibilityIdentifier("primaryAction")
             }
         }
@@ -689,62 +706,50 @@ private struct QueueSelectionMenu: View {
     let ids: Set<QueueItem.ID>
 
     var body: some View {
-        let actions = RowActionSet.forSelection(model.items, ids: ids)
-        if actions.retry {
-            Button("Retry") { model.retry(ids: ids) }
-        }
-        if actions.showError {
-            Button("Show Error…") { model.showError(ids: ids) }
-        }
-        if (actions.retry || actions.showError) && (actions.reveal || actions.showVideo || actions.openSubtitle || actions.remove) {
-            Divider()
-        }
-        if actions.reveal {
-            Button("Reveal Output in Finder") { model.reveal(ids: ids) }
-        }
-        if actions.showVideo {
-            Button("Show Video in Finder") { model.showVideo(ids: ids) }
-        }
-        if actions.openSubtitle {
-            Button("Open Subtitle") { model.openSubtitle(ids: ids) }
-        }
-        if actions.remove && (actions.reveal || actions.showVideo || actions.openSubtitle || actions.retry || actions.showError) {
-            Divider()
-        }
-        if actions.remove {
-            Button("Remove from Queue") { model.remove(ids: ids) }
+        let commands = MenuCommandCatalog.contextCommands(RowActionSet.forSelection(model.items, ids: ids))
+        ForEach(commands, id: \.self) { command in
+            Button(MenuCommandCatalog.contextTitle(command)) {
+                model.applyMenuCommand(command, ids: ids)
+            }
         }
     }
 }
 
-/// Option swaps Clear Processed to Clear All Finished. Delete removes the selection
-/// when this window is key and a text field is not editing.
+/// Option swaps Clear Processed to Clear All Finished.
+/// Delete, Select All, and Space stay with a text field. ⌘R extracts.
+/// The menu shows those shortcuts; this monitor runs first so a text field is not also a row action.
 private struct QueueKeyReader: NSViewRepresentable {
     @Binding var optionHeld: Bool
-    var onRemove: () -> Void
+    var onTextField: (Bool) -> Void
+    var onCommand: (MenuCommand) -> Bool
 
     func makeNSView(context: Context) -> QueueKeyView {
         let view = QueueKeyView()
-        view.onOption = { held in
-            if optionHeld != held { optionHeld = held }
-        }
-        view.onRemove = onRemove
+        bind(view)
         return view
     }
 
     func updateNSView(_ nsView: QueueKeyView, context: Context) {
-        nsView.onOption = { held in
+        bind(nsView)
+    }
+
+    private func bind(_ view: QueueKeyView) {
+        view.onOption = { held in
             if optionHeld != held { optionHeld = held }
         }
-        nsView.onRemove = onRemove
+        view.onTextField = onTextField
+        view.onCommand = onCommand
     }
 }
 
 private final class QueueKeyView: NSView {
     var onOption: (Bool) -> Void = { _ in }
-    var onRemove: () -> Void = {}
+    var onTextField: (Bool) -> Void = { _ in }
+    var onCommand: (MenuCommand) -> Bool = { _ in false }
     private var flagsMonitor: Any?
     private var keyMonitor: Any?
+    private var editingObservers: [NSObjectProtocol] = []
+    private var lastEditing: Bool?
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -752,26 +757,106 @@ private final class QueueKeyView: NSView {
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             let held = event.modifierFlags.contains(.option)
             DispatchQueue.main.async { self?.onOption(held) }
+            self?.publishEditing(self?.window?.firstResponder is NSTextView)
             return event
         }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             guard event.window?.identifier == QueueWindow.marker else { return event }
-            if event.window?.firstResponder is NSTextView { return event }
-            let blocked: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
-            guard event.modifierFlags.intersection(blocked).isEmpty else { return event }
-            // Delete (51) and Forward Delete (117).
-            guard event.keyCode == 51 || event.keyCode == 117 else { return event }
-            DispatchQueue.main.async { self.onRemove() }
-            return nil
+            let editing = event.window?.firstResponder is NSTextView
+            self.publishEditing(editing)
+            guard let command = Self.monitorCommand(for: event) else { return event }
+            if editing == true && !MenuCommandCatalog.performsQueueAction(command, textFieldFocused: true) {
+                Self.editText(command, event: event)
+                return nil
+            }
+            let handled = self.onCommand(command)
+            return handled ? nil : event
         }
+        editingObservers.append(NotificationCenter.default.addObserver(
+            forName: NSText.didBeginEditingNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let view = note.object as? NSView else { return }
+            guard view.window?.identifier == QueueWindow.marker else { return }
+            self?.publishEditing(true)
+        })
+        editingObservers.append(NotificationCenter.default.addObserver(
+            forName: NSText.didEndEditingNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let view = note.object as? NSView else { return }
+            guard view.window?.identifier == QueueWindow.marker else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.publishEditing(self?.window?.firstResponder is NSTextView)
+            }
+        })
         let held = NSEvent.modifierFlags.contains(.option)
         DispatchQueue.main.async { [weak self] in self?.onOption(held) }
+        publishEditing(window?.firstResponder is NSTextView)
+    }
+
+    /// Chords the menu key equivalent would steal from a text field, plus ⌘R (no visible item).
+    private static func monitorCommand(for event: NSEvent) -> MenuCommand? {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        let command = flags.contains(.command)
+        let shift = flags.contains(.shift)
+        let option = flags.contains(.option)
+        let control = flags.contains(.control)
+        if control { return nil }
+        // Delete (51) and Forward Delete (117). ⌥⌘⌫ is Clear All and stays on the menu.
+        if event.keyCode == 51 || event.keyCode == 117 {
+            guard !command && !shift && !option else { return nil }
+            return .remove
+        }
+        if event.keyCode == 49 && flags.isEmpty {
+            return .quickLook
+        }
+        if event.keyCode == 0 && command && !shift && !option {
+            return .selectAll
+        }
+        if event.keyCode == 15 && command && !shift && !option {
+            return .extract
+        }
+        return nil
+    }
+
+    private static func editText(_ command: MenuCommand, event: NSEvent) {
+        switch command {
+        case .remove:
+            if event.keyCode == 117 {
+                NSApp.sendAction(#selector(NSText.deleteForward(_:)), to: nil, from: nil)
+            } else {
+                NSApp.sendAction(#selector(NSText.deleteBackward(_:)), to: nil, from: nil)
+            }
+        case .selectAll:
+            NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+        case .quickLook:
+            guard let text = event.window?.firstResponder as? NSTextView else { return }
+            text.insertText(" ", replacementRange: text.selectedRange())
+        default:
+            break
+        }
+    }
+
+    private func publishEditing(_ editing: Bool?) {
+        let editing = editing ?? false
+        guard lastEditing != editing else { return }
+        lastEditing = editing
+        let report = onTextField
+        DispatchQueue.main.async {
+            report(editing)
+        }
     }
 
     deinit {
         if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        for observer in editingObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 }
 
