@@ -52,6 +52,8 @@ An empty input folder shows `No .mp4 files were found in input.` A queued file d
 | `saveToMenu` | Save to. The title is the output folder |
 | `extractionModePicker` | One at a Time or Parallel |
 | `existingFilePicker` | If the output file already exists |
+| `concurrencyStepper` | Parallel concurrency, 2 to 8 |
+| `alwaysIncludeLanguageCodeToggle` | Always include language code |
 | `ffmpegSection` | The ffmpeg settings heading |
 
 There is no blocking tool banner. ffmpeg reports a path or `Not found` in Settings.
@@ -66,6 +68,6 @@ There is no blocking tool banner. ffmpeg reports a path or `Not found` in Settin
 
 `ExtractionModeUITests` switches Parallel and One at a Time. This replaces `Phase3ModeAndFeedbackUITests`.
 
-`SettingsEssentialsUITests` checks the output folder, Skip / Overwrite, and a settled ffmpeg row.
+`SettingsEssentialsUITests` checks the output folder, Skip / Overwrite, the concurrency stepper, the language-code toggle, and a settled ffmpeg row.
 
 Edge cases stay in `MP4SubRipCoreTests`.

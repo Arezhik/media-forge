@@ -159,7 +159,7 @@ struct ContentView: View {
             .width(min: 140, ideal: 176, max: 240)
 
             TableColumn("Output") { item in
-                OutputCell(item: item)
+                OutputCell(item: item, alwaysIncludeLanguageCode: model.alwaysIncludeLanguageCode)
             }
             .width(min: 120, ideal: 196, max: 320)
 
@@ -197,7 +197,7 @@ struct ContentView: View {
     }
 
     private var parallelFileCount: Int {
-        ExtractionMode.parallel.slotCount(activeProcessorCount: ProcessInfo.processInfo.activeProcessorCount)
+        model.parallelConcurrency
     }
 
     private func saveToContents(
@@ -595,9 +595,10 @@ private struct StatusCell: View {
 
 private struct OutputCell: View {
     let item: QueueItem
+    var alwaysIncludeLanguageCode = false
 
     var body: some View {
-        switch OutputColumnBuilder.make(for: item) {
+        switch OutputColumnBuilder.make(for: item, alwaysIncludeLanguageCode: alwaysIncludeLanguageCode) {
         case .dash:
             Text("—")
                 .foregroundStyle(.secondary)

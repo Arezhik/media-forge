@@ -33,10 +33,19 @@ enum SettingsSummary {
         let place = placement == SettingsKey.placementFolder ? "folder \(folder.isEmpty ? "(not chosen)" : folder)" : "next to the source file"
         let recentCount = RecentFolderList.load(defaults, key: SettingsKey.recentFolders).count
         let mode = ExtractionMode.load(defaults).title
+        let concurrency = ParallelConcurrency.load(
+            defaults,
+            activeProcessorCount: ProcessInfo.processInfo.activeProcessorCount
+        )
+        let languageCode = LanguageCodeNaming.load(defaults)
+        let extraction = ExtractionSettingsLine.fragment(
+            concurrency: concurrency,
+            alwaysIncludeLanguageCode: languageCode
+        )
         let custom = FFmpegSettings.customPath(in: defaults)
         let resolved = ExternalTool.locate(.primary, customPath: custom)?["ffmpeg"]
         let ffmpeg = FFmpegSettings.summary(customPath: custom, resolvedPath: resolved)
-        return "save \(place), recents \(recentCount), if the output exists \(existing), mode \(mode), \(ffmpeg)"
+        return "save \(place), recents \(recentCount), if the output exists \(existing), mode \(mode), \(extraction), \(ffmpeg)"
     }
 }
 
@@ -47,6 +56,11 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.existingFile) private var existingFile = ExistingFileChoice.skip.rawValue
     @AppStorage(FFmpegSettings.placementKey) private var ffmpegPlacement = FFmpegSettings.automatic
     @AppStorage(FFmpegSettings.pathKey) private var ffmpegPath = ""
+    @State private var concurrency = ParallelConcurrency.load(
+        UITestingLaunch.defaults,
+        activeProcessorCount: ProcessInfo.processInfo.activeProcessorCount
+    )
+    @State private var alwaysIncludeLanguageCode = LanguageCodeNaming.load(UITestingLaunch.defaults)
     @State private var automaticPath = ""
     @State private var automaticVersion = ""
     @State private var lookedUpAutomatic = false
@@ -81,8 +95,28 @@ struct SettingsView: View {
                     Text("Add a number").tag(ExistingFileChoice.addNumber.rawValue)
                 }
                 .accessibilityIdentifier("existingFilePicker")
+
+                LabeledContent("Concurrency") {
+                    Stepper(
+                        value: $concurrency,
+                        in: ParallelConcurrency.minimum...ParallelConcurrency.maximum
+                    ) {
+                        Text("\(concurrency)")
+                            .monospacedDigit()
+                    }
+                    .accessibilityIdentifier("concurrencyStepper")
+                }
+                .help("2 to 8 files at once when Mode is Parallel")
+                .disabled(model.commands.flags.isRunning)
+
+                Toggle("Always include language code", isOn: $alwaysIncludeLanguageCode)
+                    .accessibilityIdentifier("alwaysIncludeLanguageCodeToggle")
+                    .help("Name a single track Movie.eng.srt instead of Movie.srt")
+                    .disabled(model.commands.flags.isRunning)
             } header: {
                 Text("Output")
+            } footer: {
+                Text("Parallel uses Concurrency on the next run. Turn on Always include language code to name a single track Movie.eng.srt.")
             }
 
             Section {
@@ -144,7 +178,15 @@ struct SettingsView: View {
         .formStyle(.grouped)
         .frame(width: 480)
         .padding(.vertical, 8)
-        .onAppear { placement = model.outputChoice.placement }
+        .onAppear {
+            placement = model.outputChoice.placement
+            if concurrency != model.parallelConcurrency {
+                concurrency = model.parallelConcurrency
+            }
+            if alwaysIncludeLanguageCode != model.alwaysIncludeLanguageCode {
+                alwaysIncludeLanguageCode = model.alwaysIncludeLanguageCode
+            }
+        }
         .onChange(of: placement) {
             let value = placement
             DispatchQueue.main.async {
@@ -161,6 +203,34 @@ struct SettingsView: View {
         }
         .onChange(of: existingFile) { logChange() }
         .onChange(of: ffmpegPlacement) { logChange() }
+        .onChange(of: concurrency) {
+            let value = concurrency
+            DispatchQueue.main.async {
+                model.setParallelConcurrency(value)
+                if model.parallelConcurrency != value {
+                    concurrency = model.parallelConcurrency
+                }
+            }
+        }
+        .onChange(of: model.parallelConcurrency) {
+            if concurrency != model.parallelConcurrency {
+                concurrency = model.parallelConcurrency
+            }
+        }
+        .onChange(of: alwaysIncludeLanguageCode) {
+            let value = alwaysIncludeLanguageCode
+            DispatchQueue.main.async {
+                model.setAlwaysIncludeLanguageCode(value)
+                if model.alwaysIncludeLanguageCode != value {
+                    alwaysIncludeLanguageCode = model.alwaysIncludeLanguageCode
+                }
+            }
+        }
+        .onChange(of: model.alwaysIncludeLanguageCode) {
+            if alwaysIncludeLanguageCode != model.alwaysIncludeLanguageCode {
+                alwaysIncludeLanguageCode = model.alwaysIncludeLanguageCode
+            }
+        }
         .task(id: ffmpegStatusToken) { await refreshFFmpegStatus() }
     }
 
