@@ -72,15 +72,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Quick Look walks the responder chain, then the application delegate.
-    @objc func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+    /// The macOS SDK declares these on the delegate, so they must be overrides.
+    @objc override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
         !SubtitleQuickLook.shared.isEmpty
     }
 
-    @objc func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+    @objc override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
         panel.dataSource = SubtitleQuickLook.shared
     }
 
-    @objc func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+    @objc override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
         panel.dataSource = nil
     }
 
