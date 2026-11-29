@@ -164,7 +164,7 @@ public struct PackedReview: Equatable, Sendable {
 public enum ReviewArchive {
     /// Spills cue pictures into a temp folder and builds the editable document.
     /// The returned document does not keep the bitmaps. Cue text is not logged.
-    public static func pack(_ result: TranscriptionResult) -> PackedReview {
+    public static func pack(_ result: TranscriptionResult, flagLowConfidence: Bool = true) -> PackedReview {
         var pictureIDs: [Int: UUID] = [:]
         var images: [UUID: SubtitleImage] = [:]
         if !result.captured.isEmpty {
@@ -185,19 +185,15 @@ public enum ReviewArchive {
         let document: CueDocument
         if !result.captured.isEmpty {
             let cues = result.captured.enumerated().map { index, item in
-                ReviewCue(
-                    startPTS: item.startPTS,
-                    endPTS: item.endPTS,
-                    text: item.text,
-                    failureMessage: item.failureMessage,
-                    confidence: item.confidence,
-                    alternatives: item.alternatives,
-                    pictureID: pictureIDs[index]
+                CueDocument.makeReviewCue(
+                    from: item,
+                    pictureID: pictureIDs[index],
+                    flagLowConfidence: flagLowConfidence
                 )
             }
             document = CueDocument.recognized(cues)
         } else {
-            document = CueDocument.fromTranscription(result)
+            document = CueDocument.fromTranscription(result, flagLowConfidence: flagLowConfidence)
         }
         return PackedReview(
             document: document,

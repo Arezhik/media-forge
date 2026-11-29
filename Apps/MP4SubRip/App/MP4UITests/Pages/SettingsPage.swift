@@ -36,6 +36,30 @@ final class SettingsPage: MediaTesting.SettingsPage {
         return picker.contains(where: \.exists)
     }
 
+    func requireExtractionControls(file: StaticString = #filePath, line: UInt = #line) {
+        let stepper = concurrencyStepper()
+        stepper.requireExists(timeout: UITestTimeout.standard, message: "The concurrency stepper never showed up", file: file, line: line)
+        let label = UITestPoll.until(UITestTimeout.standard) {
+            self.root.staticTexts.matchingLabelOrValue(containing: "Concurrency").firstMatch.exists
+                || self.root.groups.matchingLabelOrValue(containing: "Concurrency").firstMatch.exists
+        }
+        XCTAssertTrue(label, "Settings never showed Concurrency. \(diagnostics())", file: file, line: line)
+        languageCodeToggle().requireExists(
+            timeout: UITestTimeout.standard,
+            message: "Always include language code never showed up",
+            file: file,
+            line: line
+        )
+    }
+
+    /// The switch starts off. One click turns it on for the next run.
+    func turnOnAlwaysIncludeLanguageCode() {
+        let toggle = languageCodeToggle()
+        toggle.clickWhenReady(message: "Always include language code never showed up")
+        let on = UITestPoll.until(UITestTimeout.standard) { self.languageCodeIsOn() }
+        XCTAssertTrue(on, "Always include language code stayed off. Value \(toggle.value ?? "nil")")
+    }
+
     func requireExistingFile(contains fragment: String, file: StaticString = #filePath, line: UInt = #line) {
         let popup = existingFilePopup()
         popup.requireExists(timeout: UITestTimeout.standard, message: "The existing-file picker never showed up", file: file, line: line)
@@ -79,6 +103,36 @@ final class SettingsPage: MediaTesting.SettingsPage {
             return missing || path
         }
         XCTAssertTrue(settled, "ffmpeg status never settled. \(diagnostics())", file: file, line: line)
+    }
+
+    private func concurrencyStepper() -> XCUIElement {
+        let found = UITestWait.firstExisting(
+            UITestQuery.identified("concurrencyStepper", in: root, types: [.stepper, .slider]),
+            timeout: UITestTimeout.short
+        )
+        return found ?? root.steppers["concurrencyStepper"]
+    }
+
+    private func languageCodeToggle() -> XCUIElement {
+        let found = UITestWait.firstExisting(
+            UITestQuery.identified(
+                "alwaysIncludeLanguageCodeToggle",
+                in: root,
+                types: [.checkBox, .switch, .button]
+            ),
+            timeout: UITestTimeout.short
+        )
+        if let found { return found }
+        return root.checkBoxes.matchingLabelOrValue(containing: "Always include language code").firstMatch
+    }
+
+    private func languageCodeIsOn() -> Bool {
+        let toggle = languageCodeToggle()
+        guard toggle.exists else { return false }
+        if let number = toggle.value as? Int { return number == 1 }
+        if let number = toggle.value as? NSNumber { return number.intValue == 1 }
+        let text = String(describing: toggle.value ?? "")
+        return text == "1" || text.lowercased() == "on"
     }
 
     private func existingFilePopup() -> XCUIElement {

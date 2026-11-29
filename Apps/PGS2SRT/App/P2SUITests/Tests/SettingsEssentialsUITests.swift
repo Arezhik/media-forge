@@ -35,9 +35,14 @@ final class SettingsEssentialsUITests: BaseUITest {
             settings.requireChooseMKVTrack(isOn: false)
         }
 
-        XCTContext.runActivity(named: "Recognition language, italics, and pictures") { _ in
+        XCTContext.runActivity(named: "Recognition language, low confidence, italics, and pictures") { _ in
             settings.selectTab("Recognition")
             settings.requireLanguageEnglish()
+            settings.requireFlagLowConfidence(isOn: true)
+            settings.clickFlagLowConfidence()
+            settings.requireFlagLowConfidence(isOn: false)
+            settings.clickFlagLowConfidence()
+            settings.requireFlagLowConfidence(isOn: true)
             settings.requireItalics(isOn: false)
             settings.clickItalics()
             settings.requireItalics(isOn: true)

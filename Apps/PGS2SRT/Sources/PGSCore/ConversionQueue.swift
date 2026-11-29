@@ -134,6 +134,8 @@ public struct ConversionWork: Sendable {
     public var italics: Bool
     /// When true, the pipeline keeps each cue picture for the review window.
     public var keepPictures: Bool
+    /// When true, a picture with no text on the first pass is read once more.
+    public var retryIfNoText: Bool
     public var progress: @Sendable (TranscriptionProgress) -> Void
 
     public init(
@@ -142,6 +144,7 @@ public struct ConversionWork: Sendable {
         maxConcurrent: Int,
         italics: Bool,
         keepPictures: Bool = false,
+        retryIfNoText: Bool = ConversionPreferences.defaultRetryIfNoText,
         progress: @escaping @Sendable (TranscriptionProgress) -> Void = { _ in }
     ) {
         self.data = data
@@ -149,6 +152,7 @@ public struct ConversionWork: Sendable {
         self.maxConcurrent = maxConcurrent
         self.italics = italics
         self.keepPictures = keepPictures
+        self.retryIfNoText = retryIfNoText
         self.progress = progress
     }
 }
@@ -1241,6 +1245,7 @@ public final class ConversionQueue {
                 maxConcurrent: preferences.concurrency,
                 italics: preferences.experimentalItalics,
                 keepPictures: true,
+                retryIfNoText: preferences.retryIfNoText,
                 progress: { progress in
                     sink.send(id: reviewID, completed: progress.completed, total: progress.total)
                 }
@@ -1250,7 +1255,7 @@ public final class ConversionQueue {
             }
             try Task.checkCancellation()
             let packed = try await offMain {
-                ReviewArchive.pack(result)
+                ReviewArchive.pack(result, flagLowConfidence: preferences.flagLowConfidence)
             }
             spilledDirectory = packed.pictureDirectory
             let timing = preferences.saveTiming

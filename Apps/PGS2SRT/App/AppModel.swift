@@ -562,7 +562,7 @@ final class AppModel: ObservableObject {
             },
             listing: .live,
             convert: { work in
-                try await TranscriptionPipeline.run(work, recognizer: VisionOCR())
+                try await TranscriptionPipeline.run(work, recognizer: VisionOCR(retryIfNoText: work.retryIfNoText))
             },
             mkv: .live
         )

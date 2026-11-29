@@ -53,7 +53,8 @@ private func convertOnMac(_ command: ConversionCommand) async -> Int32 {
             italics: command.italics
         )
         let log = StandardError()
-        let result = try await pipeline.transcribeFile(data: data, recognizer: VisionOCR()) { progress in
+        let recognizer = command.retryIfNoText ? VisionOCR() : VisionOCR(retryIfNoText: false)
+        let result = try await pipeline.transcribeFile(data: data, recognizer: recognizer) { progress in
             log.write("\(progress.completed)/\(progress.total)\n")
         }
         let output = URL(fileURLWithPath: command.outputPath)

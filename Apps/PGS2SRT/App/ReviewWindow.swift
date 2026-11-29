@@ -94,19 +94,19 @@ final class ReviewFileModel: ObservableObject {
         let cueText = ReviewFormat.cues(document.cues.count)
         let status: String
         if saved == nil {
-            status = "Ready to review · \(cueText) · not saved yet"
+            status = ReviewStatusLine.awaitingReview(
+                cueText: cueText,
+                lowConfidence: document.lowConfidenceCount
+            )
         } else {
             let name = URL(fileURLWithPath: saved ?? "").lastPathComponent
-            var text = "Done · \(cueText)"
-            if document.ocrFailedCount > 0 {
-                let failed = document.ocrFailedCount == 1 ? "1 [OCR failed]" : "\(document.ocrFailedCount) [OCR failed]"
-                text += " · \(failed)"
-            }
-            text += " · \(name)"
-            if document.needsWriting {
-                text += " · not saved yet"
-            }
-            status = text
+            status = ReviewStatusLine.done(
+                cueText: cueText,
+                ocrFailed: document.ocrFailedCount,
+                lowConfidence: document.lowConfidenceCount,
+                fileName: name,
+                needsWriting: document.needsWriting
+            )
         }
         return ReviewRowSummary(
             statusText: status,

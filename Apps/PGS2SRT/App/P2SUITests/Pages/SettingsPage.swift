@@ -93,6 +93,25 @@ final class SettingsPage: MediaTesting.SettingsPage {
         XCTAssertTrue(popup.uiLabelAndValue.contains("English"), "Language picker showed \(popup.uiLabelAndValue)", file: file, line: line)
     }
 
+    func requireFlagLowConfidence(isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let toggle = switchControl("flagLowConfidenceToggle", fallback: "Flag lines below 60% confidence")
+        toggle.requireExists(timeout: UITestTimeout.standard, message: "The low-confidence switch never showed up", file: file, line: line)
+        toggle.waitUntilSwitch(
+            isOn: isOn,
+            message: "The low-confidence switch did not become \(isOn ? "on" : "off")",
+            file: file,
+            line: line
+        )
+    }
+
+    func clickFlagLowConfidence() {
+        clickSwitch(
+            "flagLowConfidenceToggle",
+            fallback: "Flag lines below 60% confidence",
+            message: "The low-confidence switch never showed up"
+        )
+    }
+
     func requireItalics(isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
         let toggle = switchControl("italicsToggle", fallback: "Detect italics")
         toggle.requireExists(timeout: UITestTimeout.standard, message: "The italics switch never showed up", file: file, line: line)
@@ -109,6 +128,36 @@ final class SettingsPage: MediaTesting.SettingsPage {
             "italicsToggle",
             fallback: "Detect italics",
             message: "The italics switch never showed up"
+        )
+    }
+
+    func retryIfNoTextToggle() -> XCUIElement {
+        switchControl("retryIfNoTextToggle", fallback: "Retry if no text is found")
+    }
+
+    func requireRetryIfNoText(isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let toggle = retryIfNoTextToggle()
+        toggle.requireExists(timeout: UITestTimeout.standard, message: "The retry switch never showed up", file: file, line: line)
+        let label = root.staticTexts.matchingLabelOrValue(containing: "Retry if no text is found").firstMatch
+        XCTAssertTrue(
+            toggle.uiLabelAndValue.contains("Retry if no text is found") || label.exists,
+            "The retry switch label was \(toggle.uiLabelAndValue)",
+            file: file,
+            line: line
+        )
+        toggle.waitUntilSwitch(
+            isOn: isOn,
+            message: "The retry switch did not become \(isOn ? "on" : "off")",
+            file: file,
+            line: line
+        )
+    }
+
+    func clickRetryIfNoText() {
+        clickSwitch(
+            "retryIfNoTextToggle",
+            fallback: "Retry if no text is found",
+            message: "The retry switch never showed up"
         )
     }
 

@@ -25,16 +25,45 @@ import Vision
 /// marked italic so the pipeline can wrap it in `<i>`.
 public struct VisionOCR: SubtitleRecognizing {
     public var preprocessor: ImagePreprocessor
+    /// When true, an empty first pass on a picture that still has pixels is read once more.
+    public var retryIfNoText: Bool
 
-    public init(preprocessor: ImagePreprocessor = ImagePreprocessor()) {
+    public init(preprocessor: ImagePreprocessor = ImagePreprocessor(), retryIfNoText: Bool = true) {
         self.preprocessor = preprocessor
+        self.retryIfNoText = retryIfNoText
     }
 
     public func recognize(image: SubtitleImage, languages: [String]) async throws -> OCRResult {
         let prepared = preprocessor.prepare(image)
+        let first: OCRResult
         if prepared.isBlank || prepared.width == 0 || prepared.height == 0 {
-            return OCRResult(text: "", confidence: nil, lines: [])
+            first = OCRResult(text: "", confidence: nil, lines: [])
+        } else {
+            first = try await recognizePrepared(prepared, languages: languages)
         }
+        let policy = OCRRetryPolicy(isEnabled: retryIfNoText)
+        guard policy.needsRetry(firstPassText: first.text, image: image) else {
+            return first
+        }
+        let retryPrepared = policy.retryImage(from: image, preprocessor: preprocessor)
+        if retryPrepared.isBlank || retryPrepared.width == 0 || retryPrepared.height == 0 {
+            var kept = first
+            kept.retry = .stillEmpty
+            return kept
+        }
+        let second = try await recognizePrepared(retryPrepared, languages: languages)
+        if second.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            var kept = first
+            kept.retry = .stillEmpty
+            return kept
+        }
+        var found = second
+        found.retry = .foundText
+        return found
+    }
+
+    /// One Vision pass on an already prepared bitmap. The request settings match `makeRequest`.
+    private func recognizePrepared(_ prepared: PreparedSubtitleImage, languages: [String]) async throws -> OCRResult {
         let tags = languages
         return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
