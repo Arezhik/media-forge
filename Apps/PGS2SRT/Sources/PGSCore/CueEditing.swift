@@ -15,9 +15,9 @@ public enum SaveTiming: String, Equatable, Sendable {
 /// "[OCR failed…]" placeholder is only written into the `.srt` while the field
 /// is still empty, and it is never placed in the field.
 ///
-/// `lowConfidencePercent` and `alternatives` are reserved for issue #19.
-/// Nothing in this version sets them. `failureMessage` stays on the cue so a
-/// later Retry OCR (issue #27) can replace it without a new model.
+/// `lowConfidencePercent` is set from `LowConfidencePolicy` when a review
+/// document is built. `alternatives` stay empty. `failureMessage` stays on
+/// the cue so a later Retry OCR (issue #27) can replace it without a new model.
 public struct ReviewCue: Identifiable, Equatable, Sendable {
     public var id: UUID
     public var startPTS: UInt32
@@ -25,9 +25,9 @@ public struct ReviewCue: Identifiable, Equatable, Sendable {
     public var text: String
     /// Set when recognition failed. Cleared from the list once `text` is non-empty.
     public var failureMessage: String?
-    /// 0...1 when the recognizer reported a confidence. Not turned into a flag here.
+    /// 0...1 when the recognizer reported a confidence. This is the lowest line confidence.
     public var confidence: Double?
-    /// 1...100 when issue #19 flags the cue. Nil in this version.
+    /// 1...100 when the cue is flagged as low confidence. Nil when it is not.
     public var lowConfidencePercent: Int?
     /// Other OCR readings. Empty until issue #19.
     public var alternatives: [String]
@@ -262,17 +262,14 @@ public struct CueDocument: Equatable, Sendable {
 
     /// Builds a document from a transcription. Captured cues win. Otherwise the
     /// placeholder is stripped so it cannot land in the editable field.
-    public static func fromTranscription(_ result: TranscriptionResult) -> CueDocument {
+    /// `flagLowConfidence` follows the Recognition setting. It never changes the `.srt`.
+    public static func fromTranscription(
+        _ result: TranscriptionResult,
+        flagLowConfidence: Bool = true
+    ) -> CueDocument {
         if !result.captured.isEmpty {
             let cues = result.captured.map { item in
-                ReviewCue(
-                    startPTS: item.startPTS,
-                    endPTS: item.endPTS,
-                    text: item.text,
-                    failureMessage: item.failureMessage,
-                    confidence: item.confidence,
-                    alternatives: item.alternatives
-                )
+                makeReviewCue(from: item, flagLowConfidence: flagLowConfidence)
             }
             return recognized(cues)
         }
@@ -294,6 +291,29 @@ public struct CueDocument: Equatable, Sendable {
             )
         }
         return recognized(cues)
+    }
+
+    /// A review cue from one captured picture. Low confidence is decided here, once.
+    static func makeReviewCue(
+        from item: CapturedReviewCue,
+        pictureID: UUID? = nil,
+        flagLowConfidence: Bool
+    ) -> ReviewCue {
+        let hasText = !item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return ReviewCue(
+            startPTS: item.startPTS,
+            endPTS: item.endPTS,
+            text: item.text,
+            failureMessage: item.failureMessage,
+            confidence: item.confidence,
+            lowConfidencePercent: LowConfidencePolicy.percent(
+                for: item.confidence,
+                hasText: hasText,
+                enabled: flagLowConfidence
+            ),
+            alternatives: item.alternatives,
+            pictureID: pictureID
+        )
     }
 
     public var canUndo: Bool { !undoStack.isEmpty }

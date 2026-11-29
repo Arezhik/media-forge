@@ -172,6 +172,7 @@ private struct RecognitionSettings: View {
     @AppStorage(ConversionPreferenceKey.language) private var language = ConversionPreferences.defaultLanguage
     @AppStorage(ConversionPreferenceKey.concurrency) private var concurrency = ConversionPreferences.defaultConcurrency
     @AppStorage(ConversionPreferenceKey.italics) private var experimentalItalics = false
+    @AppStorage(ConversionPreferenceKey.flagLowConfidence) private var flagLowConfidence = true
 
     var body: some View {
         Form {
@@ -198,6 +199,18 @@ private struct RecognitionSettings: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                Toggle(isOn: $flagLowConfidence) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Flag lines below 60% confidence")
+                        Text("Shown as “to check” in Review.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .accessibilityIdentifier("flagLowConfidenceToggle")
             } header: {
                 Text("Text")
             }
@@ -228,6 +241,7 @@ private struct RecognitionSettings: View {
         .onChange(of: language) { _ in push() }
         .onChange(of: concurrency) { _ in push() }
         .onChange(of: experimentalItalics) { _ in push() }
+        .onChange(of: flagLowConfidence) { _ in push() }
     }
 
     private var languageOptions: [(label: String, tag: String)] {
@@ -243,6 +257,7 @@ private struct RecognitionSettings: View {
         preferences.language = language
         preferences.concurrency = concurrency
         preferences.experimentalItalics = experimentalItalics
+        preferences.flagLowConfidence = flagLowConfidence
         model.updatePreferences(preferences)
     }
 }
