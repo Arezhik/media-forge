@@ -8,7 +8,7 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [1.1.0] - 2026-11-28 (build 17)
 ### Added
-- TODO: one line per user-visible change, with the PR or issue number.
+- File, Edit, and Queue menus, keyboard shortcuts, and a row context menu for queue actions (#28).
 
 ## [1.0.0] - 2026-11-26 (build 16)
 ### Changed
