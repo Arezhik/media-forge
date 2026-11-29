@@ -33,6 +33,7 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertEqual(work.languages, ["en-US"])
         XCTAssertEqual(work.maxConcurrent, 4)
         XCTAssertFalse(work.italics)
+        XCTAssertTrue(work.retryIfNoText)
     }
 
     func testDecoderErrorsStayReadableAndDoNotWrite() async {
@@ -92,6 +93,7 @@ final class ConversionQueueTests: XCTestCase {
         preferences.experimentalItalics = true
         preferences.language = " fr-FR "
         preferences.concurrency = 2
+        preferences.retryIfNoText = false
         let script = Script(bytes: [
             "/films/Movie.sup": makeShow(pts: 90_000, palette: [.limitedWhite(1)], objects: [singlePixelObject()])
                 + makeClear(pts: 180_000)
@@ -110,6 +112,7 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertEqual(work.languages, ["fr-FR"])
         XCTAssertEqual(work.maxConcurrent, 2)
         XCTAssertTrue(work.italics)
+        XCTAssertFalse(work.retryIfNoText)
         XCTAssertTrue(script.writes[0].1.contains("<i>Hello</i>"))
     }
 
@@ -344,6 +347,9 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertEqual(ConversionPreferences.default.language, "en-US")
         XCTAssertEqual(ConversionPreferences.default.concurrency, 4)
         XCTAssertEqual(ConversionPreferences.default.saveTiming, .immediately)
+        XCTAssertTrue(ConversionPreferences.defaultRetryIfNoText)
+        XCTAssertTrue(ConversionPreferences.default.retryIfNoText)
+        XCTAssertEqual(ConversionPreferenceKey.retryIfNoText, "retryIfNoText")
         let suite = "pgs2srt.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
@@ -376,6 +382,22 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertTrue(repaired.chooseMKVTrack)
         XCTAssertEqual(repaired.saveTiming, .afterReview)
         XCTAssertEqual(defaults.integer(forKey: ConversionPreferenceKey.concurrency), 1)
+
+        defaults.removeObject(forKey: ConversionPreferenceKey.retryIfNoText)
+        XCTAssertNil(defaults.object(forKey: ConversionPreferenceKey.retryIfNoText))
+        XCTAssertTrue(ConversionPreferenceStore.load(from: defaults).retryIfNoText)
+
+        var off = ConversionPreferenceStore.load(from: defaults)
+        off.retryIfNoText = false
+        ConversionPreferenceStore.save(off, to: defaults)
+        XCTAssertFalse(ConversionPreferenceStore.load(from: defaults).retryIfNoText)
+        XCTAssertEqual(defaults.object(forKey: ConversionPreferenceKey.retryIfNoText) as? Bool, false)
+
+        var on = ConversionPreferenceStore.load(from: defaults)
+        on.retryIfNoText = true
+        ConversionPreferenceStore.save(on, to: defaults)
+        XCTAssertTrue(ConversionPreferenceStore.load(from: defaults).retryIfNoText)
+        XCTAssertEqual(defaults.object(forKey: ConversionPreferenceKey.retryIfNoText) as? Bool, true)
     }
 
     func testCancelDuringDecodeWritesNothing() async throws {

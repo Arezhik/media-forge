@@ -12,6 +12,7 @@ final class ConversionCommandTests: XCTestCase {
         XCTAssertEqual(command.languages, ["en-US"])
         XCTAssertEqual(command.jobs, 4)
         XCTAssertFalse(command.italics)
+        XCTAssertTrue(command.retryIfNoText)
     }
 
     func testExplicitOutputLanguagesAndJobs() throws {
@@ -34,7 +35,16 @@ final class ConversionCommandTests: XCTestCase {
             return XCTFail("expected a conversion")
         }
         XCTAssertTrue(italicCommand.italics)
+        XCTAssertTrue(italicCommand.retryIfNoText)
         XCTAssertTrue(ConversionCommand.helpText.contains("--italics"))
+        XCTAssertTrue(ConversionCommand.helpText.contains("--no-retry"))
+
+        let withoutRetry = try ConversionCommand.parse(["pgs2srt", "Movie.sup", "--no-retry"])
+        guard case let .convert(noRetryCommand) = withoutRetry else {
+            return XCTFail("expected a conversion")
+        }
+        XCTAssertFalse(noRetryCommand.retryIfNoText)
+        XCTAssertFalse(noRetryCommand.italics)
         XCTAssertTrue(ConversionCommand.helpText.contains("experimental") || ConversionCommand.helpText.contains("Experimental"))
     }
 

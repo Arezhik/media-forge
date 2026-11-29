@@ -43,10 +43,13 @@ public struct ConversionPreferences: Equatable, Sendable {
     public var saveTiming: SaveTiming
     /// When the finish notification is allowed. The window summary is always shown.
     public var batchNotification: BatchNotificationPolicy
+    /// When on, a cue whose first OCR pass is empty is recognized once more on a larger image.
+    public var retryIfNoText: Bool
     /// When on, cues read below 60% confidence are marked to check. The `.srt` is unchanged.
     public var flagLowConfidence: Bool
 
     public static let defaultLanguage = "en-US"
+    public static let defaultRetryIfNoText = true
     public static let defaultConcurrency = 4
     public static let minimumConcurrency = 1
     public static let maximumConcurrency = 32
@@ -60,6 +63,7 @@ public struct ConversionPreferences: Equatable, Sendable {
         chooseMKVTrack: Bool = false,
         saveTiming: SaveTiming = .immediately,
         batchNotification: BatchNotificationPolicy = .whenBatchFinishes,
+        retryIfNoText: Bool = defaultRetryIfNoText,
         flagLowConfidence: Bool = true
     ) {
         self.placement = placement
@@ -70,6 +74,7 @@ public struct ConversionPreferences: Equatable, Sendable {
         self.chooseMKVTrack = chooseMKVTrack
         self.saveTiming = saveTiming
         self.batchNotification = batchNotification
+        self.retryIfNoText = retryIfNoText
         self.flagLowConfidence = flagLowConfidence
     }
 
@@ -82,6 +87,7 @@ public struct ConversionPreferences: Equatable, Sendable {
         chooseMKVTrack: false,
         saveTiming: .immediately,
         batchNotification: .whenBatchFinishes,
+        retryIfNoText: defaultRetryIfNoText,
         flagLowConfidence: true
     )
 
@@ -109,6 +115,7 @@ public enum ConversionPreferenceKey {
     public static let chooseMKVTrack = "chooseMKVTrack"
     public static let saveTiming = "saveTiming"
     public static let batchNotification = "batchNotification"
+    public static let retryIfNoText = "retryIfNoText"
     public static let flagLowConfidence = "flagLowConfidence"
 
     public static let placementNextToSource = "nextToSource"
@@ -143,6 +150,7 @@ public enum ConversionPreferenceStore {
         defaults.set(preferences.chooseMKVTrack, forKey: ConversionPreferenceKey.chooseMKVTrack)
         defaults.set(preferences.saveTiming.rawValue, forKey: ConversionPreferenceKey.saveTiming)
         defaults.set(preferences.batchNotification.rawValue, forKey: ConversionPreferenceKey.batchNotification)
+        defaults.set(preferences.retryIfNoText, forKey: ConversionPreferenceKey.retryIfNoText)
         defaults.set(preferences.flagLowConfidence, forKey: ConversionPreferenceKey.flagLowConfidence)
     }
 
@@ -170,6 +178,8 @@ public enum ConversionPreferenceStore {
         let batchNotification = BatchNotificationPolicy(
             rawValue: defaults.string(forKey: ConversionPreferenceKey.batchNotification) ?? ""
         ) ?? .whenBatchFinishes
+        // A missing key stays on. `bool(forKey:)` would treat "never stored" as off.
+        let retryIfNoText = defaults.object(forKey: ConversionPreferenceKey.retryIfNoText) as? Bool ?? true
         // Missing key stays on. `bool(forKey:)` would treat that as off.
         let flagLowConfidence: Bool
         if defaults.object(forKey: ConversionPreferenceKey.flagLowConfidence) == nil {
@@ -186,6 +196,7 @@ public enum ConversionPreferenceStore {
             chooseMKVTrack: chooseMKVTrack,
             saveTiming: saveTiming,
             batchNotification: batchNotification,
+            retryIfNoText: retryIfNoText,
             flagLowConfidence: flagLowConfidence
         )
     }
@@ -211,6 +222,7 @@ extension ConversionPreferences {
             existing = "skip"
         }
         let italics = experimentalItalics ? "on" : "off"
+        let retry = retryIfNoText ? "on" : "off"
         let choose = chooseMKVTrack ? "on" : "off"
         let flag = flagLowConfidence ? "on" : "off"
         let when = saveTiming == .afterReview ? "hold for review" : "save right away"
@@ -223,6 +235,6 @@ extension ConversionPreferences {
         case .never:
             notifications = "off"
         }
-        return "language \(language), save \(place), if the .srt exists \(existing), \(concurrency) pictures at a time, italics \(italics), choose MKV track \(choose), after conversion \(when), notifications \(notifications), flag lines below 60% \(flag)"
+        return "language \(language), save \(place), if the .srt exists \(existing), \(concurrency) pictures at a time, italics \(italics), choose MKV track \(choose), after conversion \(when), notifications \(notifications), retry if no text \(retry), flag lines below 60% \(flag)"
     }
 }

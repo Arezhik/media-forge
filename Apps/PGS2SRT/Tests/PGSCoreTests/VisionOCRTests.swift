@@ -107,6 +107,43 @@ final class VisionOCRTests: XCTestCase {
         )
         XCTAssertFalse(written.cues[0].text.contains("<i>"), "Italics are off unless requested")
     }
+
+    func testRetryDisabledBlankImageIsNotAttempted() async throws {
+        let blank = SubtitleImage(
+            width: 4,
+            height: 4,
+            rgba: [UInt8](repeating: 0, count: 64),
+            originX: 0,
+            originY: 0,
+            videoWidth: 100,
+            videoHeight: 100
+        )
+        let result = try await VisionOCR(retryIfNoText: false).recognize(image: blank, languages: ["en-US"])
+        XCTAssertEqual(result.text, "")
+        XCTAssertEqual(result.retry, .notAttempted)
+    }
+
+    func testFullyTransparentImageDoesNotRetry() async throws {
+        var rgba = [UInt8](repeating: 0, count: 8 * 6 * 4)
+        // Color in the RGB channels does not count. Alpha stays 0.
+        rgba[0] = 255
+        rgba[1] = 255
+        rgba[2] = 255
+        let clear = SubtitleImage(
+            width: 8,
+            height: 6,
+            rgba: rgba,
+            originX: 0,
+            originY: 0,
+            videoWidth: 100,
+            videoHeight: 100
+        )
+        XCTAssertFalse(OCRRetryPolicy.hasVisiblePixels(clear))
+        let result = try await VisionOCR().recognize(image: clear, languages: ["en-US"])
+        XCTAssertEqual(result.text, "")
+        XCTAssertTrue(result.lines.isEmpty)
+        XCTAssertEqual(result.retry, .notAttempted)
+    }
 }
 
 /// Draws white Helvetica on a transparent bitmap with Core Text, which does not

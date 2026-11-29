@@ -37,11 +37,19 @@ public struct OCRResult: Equatable, Sendable {
     public var confidence: Double?
     /// Separate lines or words, with positions. Empty when the engine only returned `text`.
     public var lines: [RecognizedLine]
+    /// Set when a second pass ran. The default means the engine returned the first pass only.
+    public var retry: OCRRetryOutcome
 
-    public init(text: String, confidence: Double? = nil, lines: [RecognizedLine] = []) {
+    public init(
+        text: String,
+        confidence: Double? = nil,
+        lines: [RecognizedLine] = [],
+        retry: OCRRetryOutcome = .notAttempted
+    ) {
         self.text = text
         self.confidence = confidence
         self.lines = lines
+        self.retry = retry
     }
 }
 

@@ -238,6 +238,14 @@ public struct TranscriptionPipeline: Sendable {
         try Task.checkCancellation()
         do {
             let recognized = try await recognizer.recognize(image: cue.image, languages: languages)
+            switch recognized.retry {
+            case .notAttempted:
+                break
+            case .foundText:
+                DebugLog.shared.record(.ocr, "Cue \(index + 1) retry: found text")
+            case .stillEmpty:
+                DebugLog.shared.record(.ocr, "Cue \(index + 1) retry: still empty")
+            }
             let text = assemble(recognized)
             if text.isEmpty {
                 let failure = CueRecognitionFailure(
