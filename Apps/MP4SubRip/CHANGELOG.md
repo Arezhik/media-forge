@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-28 (build 17)
+### Added
+- TODO: one line per user-visible change, with the PR or issue number.
+
 ## [1.0.0] - 2026-11-26 (build 16)
 ### Changed
 - First 1.0.0 release. The app is in active use. No feature changes in this version bump.
