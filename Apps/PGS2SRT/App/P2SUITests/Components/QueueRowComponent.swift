@@ -55,6 +55,23 @@ final class QueueRowComponent: MediaTesting.QueueRowComponent {
         XCTAssertTrue(gone, "The queue row \(name) was still on screen", file: file, line: line)
     }
 
+    /// A finished row keeps the hover ✕ and does not show the active-row Cancel.
+    func assertRemovableRowUsesHoverRemove(
+        named name: String,
+        timeout: TimeInterval = UITestTimeout.standard,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let row = rowContainer(named: name, timeout: timeout, file: file, line: line)
+        XCTAssertFalse(row.buttons["Cancel"].exists, "\(name) showed Cancel", file: file, line: line)
+        row.hover()
+        let remove = row.buttons.matching(
+            NSPredicate(format: "label == %@ OR title == %@", "Remove", "Remove")
+        ).firstMatch
+        let found = UITestPoll.until(timeout) { remove.exists }
+        XCTAssertTrue(found, "The hover remove control never showed up on \(name)", file: file, line: line)
+    }
+
     func assertNoRows(
         file: StaticString = #filePath,
         line: UInt = #line
@@ -63,6 +80,27 @@ final class QueueRowComponent: MediaTesting.QueueRowComponent {
         // One element type. A wide `.other` query times out on macOS.
         let present = window.groups["queueRow"].exists || window.cells["queueRow"].exists
         XCTAssertFalse(present, "A queue row was on screen", file: file, line: line)
+    }
+
+    private func rowContainer(
+        named name: String,
+        timeout: TimeInterval,
+        file: StaticString,
+        line: UInt
+    ) -> XCUIElement {
+        let window = app.queueWindow
+        let candidates = [window.groups["queueRow"], window.cells["queueRow"]]
+        guard let row = UITestWait.firstExisting(candidates, timeout: timeout) else {
+            XCTFail("The queue row \(name) never showed up", file: file, line: line)
+            return window
+        }
+        XCTAssertTrue(
+            row.staticTexts.matchingLabelOrValue(equalTo: name).firstMatch.exists,
+            "queueRow did not show \(name)",
+            file: file,
+            line: line
+        )
+        return row
     }
 
     private func nameExists(_ name: String) -> Bool {

@@ -60,6 +60,7 @@ struct ContentView: View {
                     .allowsHitTesting(false)
             }
         }
+        .navigationTitle("PGS2SRT")
         .toolbar {
             ToolbarItemGroup {
                 Button("Open…") { model.showOpenPanel() }
@@ -90,18 +91,17 @@ struct ContentView: View {
         model.requestReview(itemID: id, newWindow: newWindow)
     }
 
+    /// Hint only. The app name stays in the title bar.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("PGS2SRT")
-                .font(.title2)
-                .fontWeight(.semibold)
-            Text("Drop Blu-ray .sup files, .mkv files, or a folder. Each file becomes an .srt subtitle.")
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
-        .padding(.top, 16)
-        .padding(.bottom, 12)
+        Text("Drop Blu-ray .sup files, .mkv files, or a folder. Each file becomes an .srt subtitle.")
+            .font(.system(size: 13))
+            .foregroundStyle(.secondary)
+            .lineSpacing(5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
+            .accessibilityIdentifier("queueHint")
     }
 
     private var bannerList: some View {
@@ -109,7 +109,7 @@ struct ContentView: View {
             ForEach(Array(model.banners.enumerated()), id: \.offset) { index, banner in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "info.circle")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color(nsColor: .systemBlue))
                     Text(banner)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("intakeBanner")
@@ -117,10 +117,17 @@ struct ContentView: View {
                         .buttonStyle(.borderless)
                 }
                 .padding(10)
-                .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+                .background {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color(nsColor: .systemBlue).opacity(0.10))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color(nsColor: .systemBlue).opacity(0.45), lineWidth: 0.5)
+                }
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 16)
         .padding(.bottom, 8)
     }
 
@@ -130,8 +137,9 @@ struct ContentView: View {
                 .font(.system(size: 42))
                 .foregroundStyle(targeted ? Color.accentColor : Color.secondary)
             Text(targeted ? "Drop to convert" : "Drop .sup or .mkv files, or a folder")
-                .font(.title3)
+                .font(.system(size: 15, weight: .semibold))
             Text("You can also click Open…. An .mkv uses the PGS subtitle tracks inside it.")
+                .font(.system(size: 12.5))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 380)
@@ -139,10 +147,10 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)
         .overlay {
-            RoundedRectangle(cornerRadius: 16)
+            RoundedRectangle(cornerRadius: 10)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [7, 5]))
                 .foregroundStyle(targeted ? Color.accentColor : Color.secondary.opacity(0.45))
-                .padding(20)
+                .padding(16)
         }
         .accessibilityIdentifier("emptyDrop")
     }
@@ -153,9 +161,9 @@ struct ContentView: View {
                 ForEach(model.items) { item in
                     queueRow(item)
                     Divider()
+                        .padding(.horizontal, 16)
                 }
             }
-            .padding(.horizontal, 12)
             .padding(.vertical, 4)
         }
     }
@@ -204,42 +212,35 @@ struct ContentView: View {
     }
 
     private var footer: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.settingsSummary)
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-                    .accessibilityIdentifier("settingsSummary")
-                if let line = model.batchLine {
-                    HStack(spacing: 6) {
-                        Image(systemName: line.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                            .foregroundStyle(line.failed ? Color.red : Color(nsColor: .systemGreen))
-                        Text(line.text)
-                            .foregroundStyle(.primary)
-                            .accessibilityIdentifier("batchLine")
-                    }
-                } else {
-                    Text(model.items.isEmpty ? "The .srt is written next to the file unless Settings says otherwise." : "Drop more files to add them.")
+        VStack(alignment: .leading, spacing: 2) {
+            Text(model.settingsSummary)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .accessibilityIdentifier("settingsSummary")
+            if let line = model.batchLine {
+                HStack(spacing: 6) {
+                    Image(systemName: line.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(line.failed ? Color.red : Color(nsColor: .systemGreen))
+                    Text(line.text)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.primary)
+                        .accessibilityIdentifier("batchLine")
                 }
+            } else {
+                Text(model.items.isEmpty ? "The .srt is written next to the file unless Settings says otherwise." : "Drop more files to add them.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
             }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            Spacer(minLength: 12)
-            Button {
-                model.exportDebugLog()
-            } label: {
-                Text("Export Debug Log")
-            }
-            .buttonStyle(.borderless)
-            .controlSize(.small)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .help("Save a debug log on the Desktop to send to the developer")
-            .fixedSize()
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
         .background(Color(nsColor: .windowBackgroundColor))
+        .overlay(alignment: .top) {
+            Divider()
+        }
     }
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
@@ -348,13 +349,16 @@ private struct QueueRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
-                        .font(.headline)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                     if !item.folder.isEmpty {
                         Text(item.folder)
-                            .font(.caption)
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .help(item.folder)
                     }
                 }
                 Spacer(minLength: 8)
@@ -388,8 +392,8 @@ private struct QueueRow: View {
                 }
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .background(selected ? Color.accentColor.opacity(0.16) : (hovered ? Color.primary.opacity(0.08) : Color.clear))
         .background {
             RowHover(setHovered: { hovered = $0 })
@@ -485,7 +489,7 @@ private struct QueueRow: View {
                     .foregroundStyle(piece.isFailure ? Color.red : Color.secondary)
             }
         }
-        .font(.callout)
+        .font(.system(size: 13))
         .textSelection(.enabled)
     }
 
@@ -508,7 +512,7 @@ private struct QueueRow: View {
             Image(systemName: "xmark.circle.fill")
                 .font(.system(size: 15))
                 .foregroundStyle(.secondary)
-                .frame(width: 16, height: 16)
+                .frame(width: 18, height: 18)
         }
         .buttonStyle(.plain)
         .opacity(hovered ? 1 : 0)
@@ -520,7 +524,7 @@ private struct QueueRow: View {
     private var statusLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(linkedDetail)
-                .font(.callout)
+                .font(.system(size: 13))
                 .foregroundStyle(detailColor)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -530,7 +534,7 @@ private struct QueueRow: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                     Text(badge.label)
                 }
-                .font(.callout)
+                .font(.system(size: 13))
                 .foregroundStyle(badgeColor(badge))
                 .accessibilityLabel(badge.accessibilityLabel)
             }
@@ -614,10 +618,12 @@ private struct QueueRow: View {
         HStack(spacing: 8) {
             if total > 0 {
                 ProgressView(value: Double(completed), total: Double(total))
+                    .progressViewStyle(.linear)
+                    .frame(maxWidth: .infinity, minHeight: 4, maxHeight: 4)
                     .accessibilityLabel("Progress")
                     .accessibilityValue("\(completed) of \(total)")
                 Text("\(completed)/\(total)")
-                    .font(.callout.monospacedDigit())
+                    .font(.system(size: 13).monospacedDigit())
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 72, alignment: .trailing)
             } else {
@@ -643,16 +649,20 @@ private struct TrackSubrow: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.track.displayLanguage)
-                    .font(.body)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                 if !secondary.isEmpty {
                     Text(secondary)
-                        .font(.caption)
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
             }
             Spacer(minLength: 8)
             Text(statusText)
-                .font(.callout)
+                .font(.system(size: 13))
                 .foregroundStyle(isFailed ? Color.red : Color.secondary)
                 .multilineTextAlignment(.trailing)
             if summary != nil {
@@ -669,17 +679,18 @@ private struct TrackSubrow: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 15))
                         .foregroundStyle(.secondary)
-                        .frame(width: 16, height: 16)
+                        .frame(width: 18, height: 18)
                 }
                 .buttonStyle(.plain)
                 .opacity(hovered ? 1 : 0)
                 .accessibilityLabel("Remove This Track")
                 .help("Remove This Track")
+                .frame(width: 18, height: 18)
             }
         }
-        .padding(.leading, 28)
-        .padding(.trailing, 8)
-        .padding(.vertical, 4)
+        .padding(.leading, 44)
+        .padding(.trailing, 16)
+        .padding(.vertical, 8)
         .background(selected ? Color.accentColor.opacity(0.16) : (hovered ? Color.primary.opacity(0.08) : Color.clear))
         .background {
             RowHover(setHovered: { hovered = $0 })
