@@ -1,11 +1,15 @@
+---
 # Sets the issue title and app/type labels from the user report form
-# (.github/ISSUE_TEMPLATE/report.yml). Agent-task and free-form issues are ignored.
-# Updating the title fires issues: edited; this job does not write the title again
-# when it already matches, so that follow-up run is a no-op.
-# Listens only to issue events, so it does not run app CI or release.
+# (.github/ISSUE_TEMPLATE/report.yml). Agent-task and free-form issues
+# are ignored. Updating the title fires issues: edited; this job does not
+# write the title again when it already matches, so that follow-up run is
+# a no-op. Listens only to issue events, so it does not run app CI or
+# release. Labels added with GITHUB_TOKEN do not start other workflows.
+# When this job adds the feature label, it POSTs feature_labeled itself.
+# spec-webhook.yml covers the same POST for a manual feature label.
 name: Issue title and labels
 
-on:
+"on":
   issues:
     types: [opened, edited]
 
@@ -19,11 +23,16 @@ jobs:
     steps:
       - name: Apply report form title and labels
         uses: actions/github-script@v7
+        env:
+          SPEC_WEBHOOK_SECRET: ${{ secrets.SPEC_WEBHOOK_SECRET }}
         with:
           script: |
             const issue = context.payload.issue;
             const body = (issue && issue.body) || "";
-            if (!body.includes("### App") || !body.includes("### Short summary")) {
+            const isReport =
+              body.includes("### App") &&
+              body.includes("### Short summary");
+            if (!isReport) {
               core.info("Skipping: issue body is not the report form.");
               return;
             }
@@ -44,7 +53,11 @@ jobs:
                 if (lines[i].startsWith("### ")) break;
                 value.push(lines[i]);
               }
-              while (value.length > 0 && value[value.length - 1] === "") value.pop();
+              while (
+                value.length > 0 && value[value.length - 1] === ""
+              ) {
+                value.pop();
+              }
               const joined = value.join("\n").trim();
               if (joined === "_No response_") return "";
               return joined;
@@ -87,13 +100,20 @@ jobs:
                 title = title.slice(0, 256).trimEnd();
               }
               if (title !== issue.title) {
-                await github.rest.issues.update({ owner, repo, issue_number, title });
+                await github.rest.issues.update({
+                  owner,
+                  repo,
+                  issue_number,
+                  title,
+                });
                 core.info("Updated issue title.");
               } else {
                 core.info("Title already matches; not updating.");
               }
             } else {
-              core.info("Skipping title update: app or short summary is missing.");
+              core.info(
+                "Skipping title update: app or short summary is missing."
+              );
             }
 
             function labelNames(labels) {
@@ -106,8 +126,12 @@ jobs:
 
             const current = labelNames(issue.labels);
             const toAdd = [];
-            if (desiredType && !current.includes(desiredType)) toAdd.push(desiredType);
-            if (desiredApp && !current.includes(desiredApp)) toAdd.push(desiredApp);
+            if (desiredType && !current.includes(desiredType)) {
+              toAdd.push(desiredType);
+            }
+            if (desiredApp && !current.includes(desiredApp)) {
+              toAdd.push(desiredApp);
+            }
 
             async function ensureLabel(name) {
               try {
@@ -143,19 +167,65 @@ jobs:
             const toRemove = [];
             if (desiredType) {
               for (const other of ["bug", "feature"]) {
-                if (other !== desiredType && current.includes(other)) toRemove.push(other);
+                if (other !== desiredType && current.includes(other)) {
+                  toRemove.push(other);
+                }
               }
             }
             if (desiredApp) {
               for (const name of current) {
-                if (name.startsWith("app:") && name !== desiredApp) toRemove.push(name);
+                if (name.startsWith("app:") && name !== desiredApp) {
+                  toRemove.push(name);
+                }
               }
             }
             for (const name of toRemove) {
               try {
-                await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
+                await github.rest.issues.removeLabel({
+                  owner,
+                  repo,
+                  issue_number,
+                  name,
+                });
                 core.info(`Removed label: ${name}`);
               } catch (error) {
                 if (error.status !== 404) throw error;
               }
+            }
+
+            if (toAdd.includes("feature")) {
+              await postFeatureLabeled(issue_number);
+            }
+
+            // Runs only for a feature label this job just added. Reads the
+            // bearer token from env so the script text never contains it.
+            async function postFeatureLabeled(issueNumber) {
+              const secret = (process.env.SPEC_WEBHOOK_SECRET || "").trim();
+              if (!secret) {
+                core.info("Skipping feature webhook: secret is unset.");
+                return;
+              }
+              const url = [
+                "https://api2.cursor.sh/automations/webhook/",
+                "a26c314a-f88e-5aa8-b5b2-3557cb765b6c",
+              ].join("");
+              const response = await fetch(url, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${secret}`,
+                },
+                body: JSON.stringify({
+                  event: "feature_labeled",
+                  issue: issueNumber,
+                }),
+              });
+              if (!response.ok) {
+                throw new Error(
+                  `Feature webhook returned HTTP ${response.status}.`
+                );
+              }
+              core.info(
+                `Notified feature webhook for issue ${issueNumber}.`
+              );
             }

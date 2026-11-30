@@ -1,0 +1,54 @@
+---
+# Wakes the feature spec writer when an issue is labeled "feature" by a
+# person or a token other than this repo's GITHUB_TOKEN. issue-title.yml
+# posts the same payload when it adds that label itself, because
+# GITHUB_TOKEN label events do not start workflows.
+name: Feature spec webhook
+
+"on":
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  notify:
+    name: POST feature_labeled
+    if: github.event.label.name == 'feature'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify spec writer
+        uses: actions/github-script@v7
+        env:
+          SPEC_WEBHOOK_SECRET: ${{ secrets.SPEC_WEBHOOK_SECRET }}
+        with:
+          script: |
+            const secret = (process.env.SPEC_WEBHOOK_SECRET || "").trim();
+            if (!secret) {
+              core.info("Skipping feature webhook: secret is unset.");
+              return;
+            }
+            const issueNumber = context.payload.issue.number;
+            const url = [
+              "https://api2.cursor.sh/automations/webhook/",
+              "a26c314a-f88e-5aa8-b5b2-3557cb765b6c",
+            ].join("");
+            const response = await fetch(url, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${secret}`,
+              },
+              body: JSON.stringify({
+                event: "feature_labeled",
+                issue: issueNumber,
+              }),
+            });
+            if (!response.ok) {
+              throw new Error(
+                `Feature webhook returned HTTP ${response.status}.`
+              );
+            }
+            core.info(
+              `Notified feature webhook for issue ${issueNumber}.`
+            );
