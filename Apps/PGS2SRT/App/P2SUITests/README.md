@@ -54,6 +54,7 @@ SwiftUI `Text` exposes its string as `value`. Use `matchingLabelOrValue`. Never 
 
 | Identifier | What |
 | --- | --- |
+| `queueHint` | Hint under the toolbar. The window title is PGS2SRT; there is no in-window heading |
 | `emptyDrop` | The drop screen shown when the queue is empty |
 | `intakeBanner` | One intake notice. The sentence is the text value |
 | `settingsSummary` | Footer line: language, output place, pictures at a time |
@@ -71,6 +72,8 @@ Toolbar titles are `Open…` (ellipsis), `Cancel All`, and `Clear Finished`. The
 ## Tests
 
 `MainWindowSmokeUITests` checks the window, the drop screen, the empty-folder banner, and the seeded output summary. It dismisses the banner.
+
+`QueueWindowChromeUITests` checks the hint-only header, the empty drop, the footer summary, and that Export Debug Log is not in the window. The same commands stay in the File, PGS2SRT, and Help menus. `QueueRowActionsUITests` seeds an empty `.sup`. The failed row has no Cancel button. Hover shows Remove.
 
 `UnsupportedFileUITests` seeds `notes.txt` in the input folder. A folder drop ignores that file. The banner says no `.sup` or `.mkv` files were found in `input`. There is no per-file skip banner and no queue row.
 

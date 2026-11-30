@@ -15,7 +15,8 @@ struct PGS2SRTApp: App {
         }
         // When no window is open, this scene may create one for a Dock or Open With drop.
         .handlesExternalEvents(matching: ["*"])
-        .defaultSize(width: 720, height: 520)
+        .defaultSize(width: 720, height: 560)
+        .windowToolbarStyle(.unified)
         .commands {
             AppCommands(model: model)
         }
@@ -146,6 +147,7 @@ struct AppCommands: Commands {
             Button("Export Debug Log…") {
                 model.exportDebugLog()
             }
+            .help("Save a debug log on the Desktop to send to the developer")
         }
     }
 
