@@ -150,6 +150,7 @@ struct ContentView: View {
                 .foregroundStyle(targeted ? Color.accentColor : Color.secondary.opacity(0.45))
                 .padding(16)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("emptyDrop")
     }
 
