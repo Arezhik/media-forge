@@ -1,5 +1,6 @@
 import AppKit
 import MediaCore
+import MediaUI
 import MP4SubRipCore
 import Quartz
 
@@ -36,7 +37,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static let inbox = Inbox()
 
-    /// UI tests must not restore a previous window or panel.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UITestingWindowPresenter.prepareForLaunch()
+    }
+
+    /// Reports secure-coding support only. It does not turn window restoration on or off.
+    /// Under `--uitesting` the queue scene uses `restorationBehavior(.disabled)`.
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
         !UITestingLaunch.isActive
     }
@@ -49,6 +55,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.isFinishedLaunching = true
         AppModel.shared?.logInstalledTools()
+        UITestingWindowPresenter.start(
+            mainWindowID: UITestingLaunch.mainWindowID,
+            defaultSize: CGSize(width: 900, height: 600),
+            openMainWindow: { UITestingWindowPresenter.openRememberedMainWindow() }
+        )
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        UITestingWindowPresenter.applicationShouldHandleReopen(hasVisibleWindows: flag)
     }
 
     /// Asks before quitting in the middle of a run.

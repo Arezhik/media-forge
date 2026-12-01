@@ -2,7 +2,7 @@
 
 Shared XCUITest helpers live in `Packages/MediaForge/Sources/MediaTesting/UITest`. They compile only for `#if canImport(XCTest) && os(macOS)`, so Linux `swift test` does not see them. Each app keeps the pages, components, copy, and assertions that belong to that app. The tables below are the map. Tests still check what they checked before the move.
 
-Launch stays `--uitesting` only. Do not pass `-ApplePersistenceIgnoreState YES`. Tests subclass the app's `BaseUITest`, seed files in `prepareFixtures()`, and do not call `app.launch()`.
+Launch stays `--uitesting` only. Do not pass `-ApplePersistenceIgnoreState YES`. `applicationSupportsSecureRestorableState` does not disable restoration. Under `--uitesting` each main scene uses `restorationBehavior(.disabled)` and `defaultLaunchBehavior(.presented)`. A normal launch still restores. The window id comes from `.uiTestWindowID` (`mkvforge.main`, `pgs2srt.queue`, `com.arezhik.MP4SubRip.queue`, `mediaforgecatalog.main`). Each app's `BaseUITest` overrides `mainWindowIdentifier` with that id. After `launch()` the shared base waits for the foreground, calls `activate()`, then waits for `app.windows[mainWindowIdentifier]`. Tests subclass the app's `BaseUITest`, seed files in `prepareFixtures()`, and do not call `app.launch()`. If a window still does not appear after upgrading, delete `~/Library/Saved Application State/<bundle-id>.savedState` once.
 
 ## Shared in MediaTesting
 
@@ -10,9 +10,9 @@ Launch stays `--uitesting` only. Do not pass `-ApplePersistenceIgnoreState YES`.
 
 | Shared type | Path | What the app still supplies |
 | --- | --- | --- |
-| `BaseUITest` | `UITest/Base/BaseUITest.swift` | `launchEnvironment(for:)`. MKVForge uses `UITestFixtures.mkvForgeEnvironment`. MP4SubRip and PGS2SRT use `UITestFixtures.inputOutputEnvironment`. |
+| `BaseUITest` | `UITest/Base/BaseUITest.swift` | `launchEnvironment(for:)` and `mainWindowIdentifier`. MKVForge uses `UITestFixtures.mkvForgeEnvironment`. MP4SubRip and PGS2SRT use `UITestFixtures.inputOutputEnvironment`. |
 | `BasePage` | `UITest/Base/BasePage.swift` | Nothing. Screens subclass it. |
-| `MainWindowPage` | `UITest/Pages/MainWindowPage.swift` | Folder fields, mode, queue, and toolbar actions. PGS2SRT overrides `root` with `queueWindow`. |
+| `MainWindowPage` | `UITest/Pages/MainWindowPage.swift` | Folder fields, mode, queue, and toolbar actions. The root is `app.windows[mainWindowIdentifier]`. PGS2SRT's `queueWindow` is that same id. |
 | `SettingsPage` | `UITest/Pages/SettingsPage.swift` | `menuTitle`, and the controls inside the window. |
 | `UITestFixtures`, `UITestTimeout`, `UITestQuery`, `UITestWait`, `UITestPoll` | `UITest/Helpers/UITestFixtures.swift` | Which `UITEST_*` keys the app reads. |
 | `XCUIElement` helpers | `UITest/Helpers/XCUIElement+UITest.swift` | Which helper matches that app's text (`uiText`, `uiMenuText`, or `uiLabelAndValue`). |
@@ -25,7 +25,7 @@ App-specific, left in the app:
 
 - MKVForge: `ToolBannerComponent`, `FolderFieldComponent`, `BottomBarComponent`, `SplitPage`, `RemuxPage`, mode titles (Split / Remux), queue badge copy, Settings sections.
 - MP4SubRip: `SaveToComponent`, mode titles (One at a Time / Parallel), intake and queue copy.
-- PGS2SRT: `queueWindow` (`pgs2srt.queue`, then the drop screen or the footer), `FooterSummaryComponent`, settings pane lookup (`pgs2srt.settings`), banner and queue copy.
+- PGS2SRT: `queueWindow` (`pgs2srt.queue`), `FooterSummaryComponent`, settings pane lookup (`pgs2srt.settings`), banner and queue copy.
 
 ## How to add a test
 
@@ -37,9 +37,9 @@ The new test overrides `prepareFixtures() async throws` and does not override `s
 
 | Piece | MKVForge | MP4SubRip | PGS2SRT | Phase 5 |
 | --- | --- | --- | --- | --- |
-| `BaseUITest` | yes | yes | yes | Shared. Launch, fixture root, `prepareFixtures()`, teardown. |
+| `BaseUITest` | yes | yes | yes | Shared. Launch, `mainWindowIdentifier`, foreground wait, `activate()`, window wait, fixture root, `prepareFixtures()`, `terminate()` then teardown. |
 | `BasePage` | yes | yes | yes | Shared. Holds `XCUIApplication` and the screen root. |
-| `XCUIElement+UITest` | yes | yes | yes | Shared. `mainWindow`, `matchingLabelOrValue`, waits, switch values. |
+| `XCUIElement+UITest` | yes | yes | yes | Shared. `mainWindow` is `windows[mainWindowIdentifier]`. Also `matchingLabelOrValue`, waits, switch values. |
 | `UITestFixtures` | yes | yes | yes | Shared wrapper. Keys differ: MKVForge sets source, output, video, and audio. MP4SubRip and PGS2SRT set `UITEST_INPUT_DIR` and `UITEST_OUTPUT_DIR`. |
 | `UITestFixtureBuilder` | MediaTesting | MediaTesting | MediaTesting | Already shared. Do not copy the file builders into an app. |
 | `MainWindowPage` | yes | yes | yes | Shared chrome only (window, toolbar). Folder fields and mode stay app-specific. |
@@ -96,7 +96,7 @@ Left, because they are not exact copies:
 - `RunETA` sample types and remaining-time math. MKVForge uses one file's percent. MP4SubRip uses parallel slots and unmeasured c608 files. PGS2SRT has no ETA sentence.
 - `AppIdentity`, `QueueItem`, and `BatchSummary`. Names, extensions, and fields differ.
 - `DebugLogSupport`, `UITestingLaunch`, `WindowEvents`, and the open-file inbox. Some methods match, and the files do not (suite names, tool facts, delegate forwarding, diagnostics).
-- `QueueWindowClaim`. PGS2SRT also writes an accessibility identifier and a diagnostic log. MP4SubRip only sets the window identifier.
+- `QueueWindowClaim`. Replaced by `MediaUI.uiTestWindowID`. PGS2SRT still logs the claim through the optional `onClaim` closure. MP4SubRip, MKVForge, and MediaForgeCatalog use the same modifier.
 
 `BaseUITest`, `BasePage`, `XCUIElement+UITest`, and the intake-banner and settings-window helpers now live in `MediaTesting`. Queue copy, mode titles, and tool banners stay in the apps.
 

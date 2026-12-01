@@ -1,6 +1,7 @@
 import AppKit
-import MKVForgeCore
 import MediaCore
+import MediaUI
+import MKVForgeCore
 
 /// App lifecycle hooks. MKVForge takes no files from the Dock or Finder's Open With,
 /// so there is no `application(_:open:)` handler and no document types in Info.plist.
@@ -9,9 +10,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Created on first use, from the App's body at launch.
     private(set) lazy var model = AppModel(defaults: UITestingLaunch.defaults)
 
-    /// UI tests must not restore a previous window or panel.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UITestingWindowPresenter.prepareForLaunch()
+    }
+
+    /// Reports secure-coding support only. It does not turn window restoration on or off.
+    /// Under `--uitesting` the main scene uses `restorationBehavior(.disabled)`.
+    /// Closing the main window still quits. The presenter never closes it.
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
         !UITestingLaunch.isActive
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UITestingWindowPresenter.start(
+            mainWindowID: UITestingLaunch.mainWindowID,
+            defaultSize: CGSize(width: 980, height: 640),
+            openMainWindow: { UITestingWindowPresenter.openRememberedMainWindow() }
+        )
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        UITestingWindowPresenter.applicationShouldHandleReopen(hasVisibleWindows: flag)
     }
 
     /// ⌘Q, the Dock's Quit, logout and shutdown: G1 while a batch runs (v2.1 §1.4).

@@ -13,9 +13,14 @@ open class BasePage {
         self.app = app
     }
 
-    /// The screen root. Subclasses override this when they own another window.
+    /// The screen root. Defaults to the main window identifier set by `BaseUITest`.
+    /// Subclasses override this when they own another window.
     open var root: XCUIElement {
-        app.windows.firstMatch
+        let identifier = UITestSession.mainWindowIdentifier
+        if identifier.isEmpty {
+            return app.windows.firstMatch
+        }
+        return app.windows[identifier]
     }
 
     @discardableResult

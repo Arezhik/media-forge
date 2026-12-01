@@ -1,15 +1,17 @@
 import Foundation
+import MediaCore
 
 /// Launch hooks for XCUITest. Active only when the process was started with
 /// `--uitesting`. Settings go to an isolated defaults suite that is cleared on
 /// every launch. The real `UserDefaults.standard` domain is never read or written
 /// in this mode. Launch arguments stay `--uitesting` only.
 enum UITestingLaunch {
-    static let argument = "--uitesting"
+    static let argument = UITestLaunch.argument
     static let suiteName = "com.arezhik.MediaForgeCatalog.uitesting"
+    static let mainWindowID = "mediaforgecatalog.main"
 
     static var isActive: Bool {
-        CommandLine.arguments.contains(argument)
+        UITestLaunch.isActive
     }
 
     static let defaults: UserDefaults = {

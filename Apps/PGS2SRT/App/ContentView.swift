@@ -71,9 +71,7 @@ struct ContentView: View {
                 SettingsToolbarButton()
             }
         }
-        .background {
-            QueueWindowMarker().allowsHitTesting(false)
-        }
+        .uiTestWindowID(QueueWindow.marker.rawValue, onClaim: recordQueueWindowClaim)
         .onChange(of: model.reviewOpenRequest) { request in
             guard let request else { return }
             openWindow(id: "review", value: request)
@@ -152,6 +150,7 @@ struct ContentView: View {
                 .foregroundStyle(targeted ? Color.accentColor : Color.secondary.opacity(0.45))
                 .padding(16)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("emptyDrop")
     }
 
@@ -296,37 +295,13 @@ private struct QueueCommandFocus: View, Equatable {
     }
 }
 
-/// Tags the queue window so a Dock or Open With drop can tell it from Settings.
-private struct QueueWindowMarker: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        QueueWindowClaim()
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        (nsView as? QueueWindowClaim)?.claim()
-    }
+/// File-level so the window claim can call it off the view's actor.
+private func recordQueueWindowClaim(_ claim: UITestWindowClaim) {
+    IssueDiagnosticLog.recordWindowMarker(
+        hadWindow: claim.hadWindow,
+        identifierChanged: claim.identifierChanged
+    )
 }
-
-private final class QueueWindowClaim: NSView {
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        claim()
-    }
-
-    func claim() {
-        let host = window
-        if IssueDiagnosticLog.enabled {
-            let changed = host.map { $0.identifier != QueueWindow.marker } ?? false
-            host?.identifier = QueueWindow.marker
-            host?.setAccessibilityIdentifier(QueueWindow.marker.rawValue)
-            IssueDiagnosticLog.recordWindowMarker(hadWindow: host != nil, identifierChanged: changed)
-        } else {
-            host?.identifier = QueueWindow.marker
-            host?.setAccessibilityIdentifier(QueueWindow.marker.rawValue)
-        }
-    }
-}
-
 
 private struct QueueRow: View {
     let item: ConversionItem

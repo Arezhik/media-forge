@@ -51,9 +51,13 @@ From `Apps/MKVForge`, run `./scripts/scaffold-xcuitest.sh <FlowName>`. The new f
 app.launchArguments = ["--uitesting"]
 ```
 
-That is the only argument. Replace the arguments. Do not append. Do not add `-ApplePersistenceIgnoreState YES`. Combined with `--uitesting`, which already disables restorable state, that flag suppresses the SwiftUI main Window: the app activates and has 0 windows (docs/LESSONS.md L34, verified 2026-11-22).
+That is the only argument. Replace the arguments. Do not append. Do not add `-ApplePersistenceIgnoreState YES`. Combined with `--uitesting` it suppresses the SwiftUI main Window: the app activates and has 0 windows (docs/LESSONS.md L34). `applicationSupportsSecureRestorableState` does not disable restoration. Under `--uitesting` the main scene uses `restorationBehavior(.disabled)` and `defaultLaunchBehavior(.presented)`. A normal launch still uses `.automatic` restoration.
 
-`setUp() async throws` creates a `UITestFixtureBuilder`, calls `try await prepareFixtures()`, launches, and `tearDown() async throws` calls `cleanup()`. The async overrides are what an `@MainActor` `XCTestCase` can use. XCTest's synchronous `setUp` is nonisolated. Only `BaseUITest` overrides `setUp`. A test overrides `prepareFixtures() async throws` to seed files **before** launch. Do not override `setUp`, `setUpWithError`, or `tearDown`. Do not call `app.launch()` or construct `XCUIApplication` in a test. The base does not seed media. A window-and-folders smoke needs no files.
+This app's `BaseUITest` sets `mainWindowIdentifier` to `mkvforge.main`. The main view stamps that id with `.uiTestWindowID`. After `launch()`, the shared base waits until the app is in the foreground, calls `activate()`, then waits for `app.windows["mkvforge.main"]`. The presenter never closes that window (`TerminateAfterLastWindowClosed` is true).
+
+If a window still does not appear after upgrading, delete `~/Library/Saved Application State/com.arezhik.MKVForge.savedState` once and run the test again.
+
+`setUp() async throws` creates a `UITestFixtureBuilder`, calls `try await prepareFixtures()`, launches, and `tearDown() async throws` terminates the app, then calls `cleanup()`. The async overrides are what an `@MainActor` `XCTestCase` can use. XCTest's synchronous `setUp` is nonisolated. Only `BaseUITest` overrides `setUp`. A test overrides `prepareFixtures() async throws` to seed files **before** launch. Do not override `setUp`, `setUpWithError`, or `tearDown`. Do not call `app.launch()` or construct `XCUIApplication` in a test. The base does not seed media. A window-and-folders smoke needs no files.
 
 ## Environment
 
@@ -70,9 +74,7 @@ The seeded field's accessibility label looks like `Source folder, input, /path/â
 
 ## Window and element queries
 
-Do not look up the main window with `app.windows["MKVForge"]`. SwiftUI `Window("MKVForge", id: "main")` often has a hidden or empty title, and the identifier is an internal id such as `main-AppWindow-1`. That subscript requires the identifier or the title to be `MKVForge`, so the window never matches. Do not hardcode the internal id.
-
-`MainWindowPage.root` is `app.mainWindow`: the window whose title does not contain `Settings`. An empty title still matches. `BasePage.root` stays `app.windows.firstMatch` when that screen is the only window. Settings is not `app.windows["MKVForge Settings"]` alone. Match a title or label that contains `Settings`, and read `MKVForge Settings` from `app.staticTexts`.
+Do not look up the main window with `app.windows["MKVForge"]`. SwiftUI `Window("MKVForge", id: "main")` often has a hidden or empty title, and that subscript would require the identifier or the title to be `MKVForge`. The accessibility identifier is `mkvforge.main` (`mainWindowIdentifier`), set by `.uiTestWindowID`. `MainWindowPage.root` and `app.mainWindow` are `app.windows["mkvforge.main"]`. There is no title-not-Settings fallback. Settings is not `app.windows["MKVForge Settings"]` alone. Match a title or label that contains `Settings`, and read `MKVForge Settings` from `app.staticTexts`.
 
 Do not walk `descendants(matching: .any)`. That snapshot times out on macOS ("Timed out while evaluating UI query"). Query one element type (`buttons`, `staticTexts`, `switches`, `checkBoxes`, `groups`, `progressIndicators`, and so on). `MainWindowPage.scanButton` is `app.buttons["Scan"]`.
 

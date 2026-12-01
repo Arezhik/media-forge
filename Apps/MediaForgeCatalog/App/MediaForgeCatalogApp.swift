@@ -128,13 +128,16 @@ struct MediaForgeCatalogApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "main") {
             CatalogRoot(preview: $preview)
                 .defaultAppStorage(UITestingLaunch.defaults)
                 .frame(minWidth: 900, minHeight: 600)
                 .background(WindowMinSize(width: 900, height: 600))
+                .uiTestWindowID(UITestingLaunch.mainWindowID)
         }
         .defaultSize(width: 1080, height: 700)
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(UITestingLaunch.isActive ? .disabled : .automatic)
         .commands {
             CatalogCommands(preview: $preview)
         }
@@ -144,6 +147,9 @@ struct MediaForgeCatalogApp: App {
                 .defaultAppStorage(UITestingLaunch.defaults)
                 .frame(width: 520, height: 270)
                 .background(SettingsWindowFix())
+                .background {
+                    UITestOpenWindowCapture(sceneID: "main")
+                }
         }
         .defaultSize(width: 520, height: 270)
         .windowResizability(.contentSize)
@@ -152,9 +158,11 @@ struct MediaForgeCatalogApp: App {
 
 struct CatalogCommands: Commands {
     @Binding var preview: TilePreview
+    @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.focusCatalogSearch) private var focusSearch
 
     var body: some Commands {
+        let _ = rememberMainWindow()
         CommandGroup(replacing: .appInfo) {
             Button("About MediaForgeCatalog") {
                 CatalogCommit.showAbout()
@@ -183,54 +191,33 @@ struct CatalogCommands: Commands {
             }
         }
     }
+
+    /// `Commands` exists when no window does, so a Dock click can reopen the catalog.
+    private func rememberMainWindow() {
+        let open = openWindow
+        UITestingWindowPresenter.rememberOpenMainWindow {
+            open(id: "main")
+        }
+    }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var testingWindow: NSWindow?
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UITestingWindowPresenter.prepareForLaunch()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         try? SampleFiles.ensure()
-        guard UITestingLaunch.isActive else { return }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(300))
-            self.presentTestingWindowIfNeeded()
-        }
-    }
-
-    /// XCTest leaves this process with no SwiftUI window (`NSApp.windows` stays
-    /// empty), so the smoke tests never see Overview. `-ApplePersistenceIgnoreState`
-    /// is not used: together with `--uitesting` it suppresses the window too.
-    @MainActor
-    private func presentTestingWindowIfNeeded() {
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApp.windows.first(where: { $0.canBecomeKey && $0.isVisible }) {
-            window.makeKeyAndOrderFront(nil)
-            return
-        }
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1080, height: 700),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered,
-            defer: false
+        UITestingWindowPresenter.start(
+            mainWindowID: UITestingLaunch.mainWindowID,
+            defaultSize: CGSize(width: 1080, height: 700),
+            openMainWindow: { UITestingWindowPresenter.openRememberedMainWindow() }
         )
-        window.title = "MediaForgeCatalog"
-        window.contentViewController = NSHostingController(rootView: TestingCatalogWindow())
-        window.minSize = NSSize(width: 900, height: 600)
-        window.setContentSize(NSSize(width: 1080, height: 700))
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        testingWindow = window
     }
-}
 
-private struct TestingCatalogWindow: View {
-    @State private var preview: TilePreview = .auto
-
-    var body: some View {
-        CatalogRoot(preview: $preview)
-            .defaultAppStorage(UITestingLaunch.defaults)
-            .frame(minWidth: 900, minHeight: 600)
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        UITestingWindowPresenter.applicationShouldHandleReopen(hasVisibleWindows: flag)
     }
 }
 

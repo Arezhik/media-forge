@@ -8,13 +8,14 @@ import MP4SubRipCore
 /// person had opened or chosen them. The real `UserDefaults.standard` domain
 /// is never read or written in this mode.
 enum UITestingLaunch {
-    static let argument = "--uitesting"
+    static let argument = UITestLaunch.argument
     static let suiteName = "com.arezhik.MP4SubRip.uitesting"
-    static let inputKey = "UITEST_INPUT_DIR"
-    static let outputKey = "UITEST_OUTPUT_DIR"
+    static let mainWindowID = "com.arezhik.MP4SubRip.queue"
+    static let inputKey = UITestLaunch.Key.inputDirectory
+    static let outputKey = UITestLaunch.Key.outputDirectory
 
     static var isActive: Bool {
-        CommandLine.arguments.contains(argument)
+        UITestLaunch.isActive
     }
 
     /// Isolated suite while testing, otherwise the ordinary app defaults.

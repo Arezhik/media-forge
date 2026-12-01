@@ -53,25 +53,27 @@ public enum UITestQuery {
     }
 }
 
+/// The identifier `BaseUITest` waits on. Pages read it so they do not guess by title.
+@MainActor
+public enum UITestSession {
+    public static var mainWindowIdentifier = ""
+}
+
 @MainActor
 extension XCUIApplication {
-    /// The main window while Settings may also be open.
-    ///
-    /// `windows["AppName"]` checks identifier or title. SwiftUI often fails that
-    /// check. An empty title still matches this predicate.
-    /// PGS2SRT's queue window identifier is `pgs2srt.queue`. Pass that to
-    /// `mainWindow(identifier:)` or override `MainWindowPage.root`.
+    /// The main window, by the identifier `BaseUITest` set.
+    /// An empty session identifier is the first window.
     public var mainWindow: XCUIElement {
-        windows.matching(
-            NSPredicate(format: "NOT (title CONTAINS[c] %@)", "Settings")
-        ).firstMatch
+        let identifier = UITestSession.mainWindowIdentifier
+        if identifier.isEmpty {
+            return windows.firstMatch
+        }
+        return windows[identifier]
     }
 
-    /// `windows[identifier]` when that window is already up, otherwise `mainWindow`.
+    /// The window whose accessibility identifier is `identifier`. No title fallback.
     public func mainWindow(identifier: String) -> XCUIElement {
-        let marked = windows[identifier]
-        if marked.exists { return marked }
-        return mainWindow
+        windows[identifier]
     }
 }
 

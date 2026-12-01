@@ -9,6 +9,8 @@ import XCTest
 /// MP4SubRip UI tests. Input is ingested like a drop. Output is the Save to folder.
 @MainActor
 class BaseUITest: MediaTesting.BaseUITest {
+    override var mainWindowIdentifier: String { "com.arezhik.MP4SubRip.queue" }
+
     override func launchEnvironment(for fixtures: UITestFixtureBuilder) -> [String: String] {
         UITestFixtures.inputOutputEnvironment(for: fixtures)
     }

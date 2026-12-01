@@ -7,14 +7,15 @@ import XCTest
 /// Main window chrome. App pages subclass this and add their own controls.
 @MainActor
 open class MainWindowPage: BasePage {
-    /// Accessibility identifier of the main window, when the app sets one.
-    /// Nil uses `XCUIApplication.mainWindow` (title does not contain Settings).
-    /// PGS2SRT sets `pgs2srt.queue` and can still override `root` for its chrome fallback.
-    open var mainWindowIdentifier: String? { nil }
+    /// Accessibility identifier of the main window. `BaseUITest` publishes the same id.
+    open var mainWindowIdentifier: String { UITestSession.mainWindowIdentifier }
 
     open override var root: XCUIElement {
-        guard let mainWindowIdentifier else { return app.mainWindow }
-        return app.mainWindow(identifier: mainWindowIdentifier)
+        let identifier = mainWindowIdentifier
+        if identifier.isEmpty {
+            return app.windows.firstMatch
+        }
+        return app.windows[identifier]
     }
 
     /// Exact toolbar title on the window, then the window toolbar, then the app.

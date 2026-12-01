@@ -42,8 +42,8 @@ struct ContentView: View {
         .navigationSubtitle(model.runPresentation.toolbarSubtitle)
         // Commands read this focused value. Settings does not publish one.
         .focusedSceneValue(\.queueCommands, model.commands)
+        .uiTestWindowID(QueueWindow.marker.rawValue)
         .background {
-            QueueWindowMarker().allowsHitTesting(false)
             WindowEvents(name: "Queue").allowsHitTesting(false)
             QueueKeyReader(optionHeld: $optionHeld, onTextField: { focused in
                 model.commands.setTextFieldFocused(focused)
@@ -860,25 +860,5 @@ private final class QueueKeyView: NSView {
     }
 }
 
-/// Tags the queue window so a Dock or Open With drop can tell it from Settings.
-private struct QueueWindowMarker: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        QueueWindowClaim()
-    }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        (nsView as? QueueWindowClaim)?.claim()
-    }
-}
-
-private final class QueueWindowClaim: NSView {
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        claim()
-    }
-
-    func claim() {
-        window?.identifier = QueueWindow.marker
-    }
-}
 

@@ -13,11 +13,13 @@ let package = Package(
     ],
     targets: [
         // No AppKit, SwiftUI, or Vision, so Linux `swift test` builds this.
-        // UITestingEnvironment, RollingLogStore, DebugLog, ProgressThrottle,
-        // ExternalTool, ToolCommand, FileIntake, and ETAWording live here.
+        // UITestLaunch, UITestingWindowPolicy, UITestingEnvironment,
+        // RollingLogStore, DebugLog, ProgressThrottle, ExternalTool,
+        // ToolCommand, FileIntake, and ETAWording live here.
         .target(name: "MediaCore"),
         // AppKit and SwiftUI stay behind `#if canImport(...)` in Sources/MediaUI.
-        .target(name: "MediaUI"),
+        // Depends on MediaCore for the UI-test window policy and DebugLog.
+        .target(name: "MediaUI", dependencies: ["MediaCore"]),
         // UITestFixtureBuilder, plus macOS XCUITest helpers under UITest/.
         // Those helpers are behind `#if canImport(XCTest) && os(macOS)`.
         .target(name: "MediaTesting"),

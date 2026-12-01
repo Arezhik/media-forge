@@ -8,15 +8,16 @@ import MediaCore
 /// person had chosen those folders. The real `UserDefaults.standard` domain is
 /// never read or written in this mode.
 enum UITestingLaunch {
-    static let argument = "--uitesting"
+    static let argument = UITestLaunch.argument
     static let suiteName = "com.arezhik.MKVForge.uitesting"
-    static let sourceKey = "UITEST_SOURCE_DIR"
-    static let outputKey = "UITEST_OUTPUT_DIR"
-    static let videoKey = "UITEST_VIDEO_DIR"
-    static let audioKey = "UITEST_AUDIO_DIR"
+    static let mainWindowID = "mkvforge.main"
+    static let sourceKey = UITestLaunch.Key.sourceDirectory
+    static let outputKey = UITestLaunch.Key.outputDirectory
+    static let videoKey = UITestLaunch.Key.videoDirectory
+    static let audioKey = UITestLaunch.Key.audioDirectory
 
     static var isActive: Bool {
-        CommandLine.arguments.contains(argument)
+        UITestLaunch.isActive
     }
 
     /// Isolated suite while testing, otherwise the ordinary app defaults.

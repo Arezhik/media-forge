@@ -9,6 +9,8 @@ import XCTest
 /// PGS2SRT UI tests. Input is ingested like a drop. Output is the chosen folder.
 @MainActor
 class BaseUITest: MediaTesting.BaseUITest {
+    override var mainWindowIdentifier: String { "pgs2srt.queue" }
+
     override func launchEnvironment(for fixtures: UITestFixtureBuilder) -> [String: String] {
         UITestFixtures.inputOutputEnvironment(for: fixtures)
     }

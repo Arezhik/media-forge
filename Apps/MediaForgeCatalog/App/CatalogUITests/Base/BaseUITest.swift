@@ -8,6 +8,8 @@ import XCTest
 
 @MainActor
 class BaseUITest: MediaTesting.BaseUITest {
+    override var mainWindowIdentifier: String { "mediaforgecatalog.main" }
+
     override func launchEnvironment(for fixtures: UITestFixtureBuilder) -> [String: String] {
         [:]
     }

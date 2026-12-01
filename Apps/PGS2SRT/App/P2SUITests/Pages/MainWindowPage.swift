@@ -4,7 +4,7 @@ import XCTest
 // Page: the queue window. Drop screen when the list is empty, rows otherwise.
 // Toolbar titles: Open…, Cancel All, Clear Finished. Conversion starts on drop.
 // There is no separate Convert button and no tool-missing banner.
-// `root` is `queueWindow` (`pgs2srt.queue`, then the drop screen or footer).
+// `root` is `queueWindow` (`pgs2srt.queue`).
 // Settings titles the selected pane, so a title filter is not enough.
 
 /// The PGS2SRT queue window.
@@ -149,20 +149,8 @@ final class MainWindowPage: MediaTesting.MainWindowPage {
 
 @MainActor
 extension XCUIApplication {
-    /// Queue window while Settings may also be open.
-    ///
-    /// Identifier `pgs2srt.queue`, then the drop screen or the footer.
-    /// The Settings title bar names the selected pane, so `mainWindow`'s title filter is not enough.
+    /// Queue window while Settings may also be open. Identifier `pgs2srt.queue`.
     var queueWindow: XCUIElement {
-        let marked = windows["pgs2srt.queue"]
-        if marked.exists { return marked }
-        if let queue = windows.allElementsBoundByIndex.first(where: { window in
-            window.staticTexts["settingsSummary"].exists
-                || window.groups["emptyDrop"].exists
-                || window.otherElements["emptyDrop"].exists
-        }) {
-            return queue
-        }
-        return mainWindow(identifier: "pgs2srt.queue")
+        windows["pgs2srt.queue"]
     }
 }

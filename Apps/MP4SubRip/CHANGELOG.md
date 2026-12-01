@@ -6,6 +6,11 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-11-30 (build 18)
+### Fixed
+- UI tests now open the real main window reliably. A shared presenter in MediaForge activates the app and brings the main window forward under `--uitesting` only. Window restore is off for test launches only, and the tests wait for the window by its identifier (#67).
+- Clicking the Dock icon with no window open now reopens the main window (#67).
+
 ## [1.1.0] - 2026-11-28 (build 17)
 ### Added
 - File, Edit, and Queue menus, keyboard shortcuts, and a row context menu for queue actions (#28).

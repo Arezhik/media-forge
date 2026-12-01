@@ -9,6 +9,8 @@ import XCTest
 /// MKVForge UI tests. Source, output, video, and audio folders are seeded.
 @MainActor
 class BaseUITest: MediaTesting.BaseUITest {
+    override var mainWindowIdentifier: String { "mkvforge.main" }
+
     override func launchEnvironment(for fixtures: UITestFixtureBuilder) -> [String: String] {
         UITestFixtures.mkvForgeEnvironment(for: fixtures)
     }
