@@ -3,7 +3,7 @@ import XCTest
 
 // Page: the queue window. Drop screen when empty, table otherwise.
 // Extract Subtitles does not run until it is clicked. These tests do not click it.
-// The window root is `MediaTesting.MainWindowPage` (`app.mainWindow`).
+// The window root is `app.windows["com.arezhik.MP4SubRip.queue"]`.
 
 /// The MP4SubRip queue window.
 @MainActor

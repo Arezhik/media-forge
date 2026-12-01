@@ -1,5 +1,6 @@
-import SwiftUI
+import MediaUI
 import MP4SubRipCore
+import SwiftUI
 
 // Structure copied from PGS2SRT (App/PGS2SRTApp.swift): one queue WindowGroup that
 // claims Dock and Open With events, a Settings scene, and Help > Export Debug Log.
@@ -13,7 +14,7 @@ struct MP4SubRipApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "queue") {
             ContentView()
                 .environmentObject(model)
                 .defaultAppStorage(UITestingLaunch.defaults)
@@ -23,6 +24,8 @@ struct MP4SubRipApp: App {
         // When no window is open, this scene may create one for a Dock or Open With drop.
         .handlesExternalEvents(matching: ["*"])
         .defaultSize(width: 900, height: 600)
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(UITestingLaunch.isActive ? .disabled : .automatic)
         .commands {
             AppCommands(model: model, state: model.commands)
         }
@@ -31,6 +34,9 @@ struct MP4SubRipApp: App {
             SettingsView()
                 .environmentObject(model)
                 .defaultAppStorage(UITestingLaunch.defaults)
+                .background {
+                    UITestOpenWindowCapture(sceneID: "queue")
+                }
         }
     }
 }
@@ -79,6 +85,7 @@ struct AppCommands: Commands {
     /// Help → Export Debug Log. Queue actions do not use this.
     let model: AppModel
     @ObservedObject var state: CommandState
+    @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.queueCommands) private var focused: CommandState?
 
     private var menuContext: MenuContext {
@@ -91,6 +98,7 @@ struct AppCommands: Commands {
     }
 
     var body: some Commands {
+        let _ = rememberMainWindow()
         CommandGroup(after: .newItem) {
             ForEach(MenuCommandCatalog.commands(in: .file, isRunning: state.flags.isRunning), id: \.self) { command in
                 menuButton(command, section: .file)
@@ -116,6 +124,14 @@ struct AppCommands: Commands {
             Button("Export Debug Log…") {
                 model.exportDebugLog()
             }
+        }
+    }
+
+    /// `Commands` exists when no window does, so Dock reopen and the UI-test presenter can call `openWindow`.
+    private func rememberMainWindow() {
+        let open = openWindow
+        UITestingWindowPresenter.rememberOpenMainWindow {
+            open(id: "queue")
         }
     }
 

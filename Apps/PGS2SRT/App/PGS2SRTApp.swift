@@ -1,3 +1,4 @@
+import MediaUI
 import SwiftUI
 
 @main
@@ -6,7 +7,7 @@ struct PGS2SRTApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "queue") {
             ContentView()
                 .environmentObject(model)
                 .defaultAppStorage(UITestingLaunch.defaults)
@@ -17,6 +18,8 @@ struct PGS2SRTApp: App {
         .handlesExternalEvents(matching: ["*"])
         .defaultSize(width: 720, height: 560)
         .windowToolbarStyle(.unified)
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(UITestingLaunch.isActive ? .disabled : .automatic)
         .commands {
             AppCommands(model: model)
         }
@@ -32,6 +35,9 @@ struct PGS2SRTApp: App {
             SettingsView()
                 .environmentObject(model)
                 .defaultAppStorage(UITestingLaunch.defaults)
+                .background {
+                    UITestOpenWindowCapture(sceneID: "queue")
+                }
         }
         .windowResizability(.contentSize)
     }
@@ -39,10 +45,12 @@ struct PGS2SRTApp: App {
 
 struct AppCommands: Commands {
     @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.reviewActions) private var review
     @FocusedValue(\.queueActions) private var queue
 
     var body: some Commands {
+        let _ = rememberMainWindow()
         let _ = traceCommands()
         CommandGroup(replacing: .saveItem) {
             Button("Save") { review?.save() }
@@ -148,6 +156,14 @@ struct AppCommands: Commands {
                 model.exportDebugLog()
             }
             .help("Save a debug log on the Desktop to send to the developer")
+        }
+    }
+
+    /// `Commands` exists when no window does, so Dock reopen and the UI-test presenter can call `openWindow`.
+    private func rememberMainWindow() {
+        let open = openWindow
+        UITestingWindowPresenter.rememberOpenMainWindow {
+            open(id: "queue")
         }
     }
 

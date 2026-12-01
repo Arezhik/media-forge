@@ -7,12 +7,12 @@ import XCTest
 // Default mode on launch is Split, so Source and Output are the visible folder fields.
 // Video and Audio appear after `switchToRemux()`.
 //
-// `root` is the window that is not Settings. `app.windows["MKVForge"]` does not
-// match SwiftUI's main window. Scan and the other controls are app-level queries
-// of one element type, not `root.descendants(matching: .any)`.
+// `root` is `app.windows["mkvforge.main"]` (`mainWindowIdentifier`).
+// Scan and the other controls are app-level queries of one element type,
+// not `root.descendants(matching: .any)`.
 
 /// Window, mode picker, folder fields, Scan, the toolbar primary action, and the queue.
-/// The window root is `MediaTesting.MainWindowPage` (`app.mainWindow`).
+/// The window root is `app.windows[mainWindowIdentifier]`.
 @MainActor
 class MainWindowPage: MediaTesting.MainWindowPage {
     var modePicker: ModePickerComponent {

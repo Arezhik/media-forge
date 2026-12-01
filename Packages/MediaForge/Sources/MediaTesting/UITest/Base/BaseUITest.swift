@@ -13,6 +13,9 @@ open class BaseUITest: XCTestCase {
     public private(set) var app: XCUIApplication!
     public private(set) var fixtures: UITestFixtureBuilder!
 
+    /// Accessibility identifier of the main window. Each app's `BaseUITest` overrides this.
+    open var mainWindowIdentifier: String { "" }
+
     open override func setUp() async throws {
         continueAfterFailure = false
         fixtures = try UITestFixtures.make()
@@ -23,12 +26,38 @@ open class BaseUITest: XCTestCase {
         application.launchEnvironment = launchEnvironment(for: fixtures)
         application.launch()
         app = application
+        UITestSession.mainWindowIdentifier = mainWindowIdentifier
+        let foreground = application.wait(for: .runningForeground, timeout: 10)
+        XCTAssertTrue(foreground, "The app did not reach the foreground")
+        guard foreground else { return }
+        application.activate()
+        waitForMainWindow(timeout: 10)
     }
 
     open override func tearDown() async throws {
+        app?.terminate()
         UITestFixtures.cleanup(fixtures)
         fixtures = nil
         app = nil
+        UITestSession.mainWindowIdentifier = ""
+    }
+
+    /// Polls the main window. An empty `mainWindowIdentifier` waits on
+    /// `app.windows.firstMatch` instead of `app.windows[""]`. On timeout, fails
+    /// once with the window count, titles, identifiers, and app state.
+    public func waitForMainWindow(timeout: TimeInterval) {
+        let identifier = mainWindowIdentifier
+        let window = identifier.isEmpty ? app.windows.firstMatch : app.windows[identifier]
+        if window.waitForExistence(timeout: timeout) {
+            return
+        }
+        let windows = app.windows.allElementsBoundByIndex
+        let titles = windows.map { $0.title.isEmpty ? "-" : $0.title }
+        let identifiers = windows.map { $0.identifier.isEmpty ? "-" : $0.identifier }
+        let lookedFor = identifier.isEmpty ? "the first window (mainWindowIdentifier is empty)" : identifier
+        XCTFail(
+            "Main window \(lookedFor) did not appear. state=\(app.state) count=\(windows.count) titles=\(titles) identifiers=\(identifiers)"
+        )
     }
 
     /// Seed files before launch. The base does not create any.

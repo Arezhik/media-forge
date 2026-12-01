@@ -6,6 +6,11 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-11-30 (build 18)
+### Fixed
+- UI tests now open the real main window reliably. A shared presenter in MediaForge activates the app and brings the main window forward under `--uitesting` only. Window restore is off for test launches only, and the tests wait for the window by its identifier (#67).
+- Clicking the Dock icon with no window open now reopens the main window (#67).
+
 ## [1.2.0] - 2026-11-28 (build 17)
 ### Added
 - Settings has a Cancel section, after Scanning and before When a batch finishes, with "Cancel stops the current file immediately" (off by default). On, Cancel stops at once: it kills the current mkvmerge, deletes the temp file and the partial output, keeps finished files, and puts the stopped row back to Ready. There is no confirm dialog. Files that have not started go back to Ready either way. Changing the switch during a batch applies to the next Cancel only (#57).

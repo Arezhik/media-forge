@@ -27,9 +27,13 @@ From `Apps/MP4SubRip`, run `./scripts/scaffold-xcuitest.sh <FlowName>`. The new 
 
 ## Launch
 
-`BaseUITest` launches with `--uitesting` only. Do not add `-ApplePersistenceIgnoreState YES`. Combined with `--uitesting` it suppresses the SwiftUI main window.
+`BaseUITest` launches with `--uitesting` only. Do not add `-ApplePersistenceIgnoreState YES`. Combined with `--uitesting` it suppresses the SwiftUI main window. `applicationSupportsSecureRestorableState` does not disable restoration. Under `--uitesting` the queue scene uses `restorationBehavior(.disabled)` and `defaultLaunchBehavior(.presented)`. A normal launch still restores.
 
-Only `BaseUITest` overrides `setUp`. A test overrides `prepareFixtures() async throws`. Do not call `app.launch()` in a test.
+This app's `BaseUITest` sets `mainWindowIdentifier` to `com.arezhik.MP4SubRip.queue`. The queue view stamps that id with `.uiTestWindowID`. After `launch()`, the shared base waits until the app is in the foreground, calls `activate()`, then waits for that window.
+
+If a window still does not appear after upgrading, delete `~/Library/Saved Application State/com.arezhik.MP4SubRip.savedState` once and run the test again.
+
+Only `BaseUITest` overrides `setUp`. A test overrides `prepareFixtures() async throws`. Do not call `app.launch()` in a test. Do not override `tearDown`.
 
 | Variable | Folder |
 | --- | --- |

@@ -19,7 +19,7 @@ App/P2SUITests/
 
 Shared: `BaseUITest`, `BasePage`, `MainWindowPage` (window and toolbar), `SettingsPage` (application menu, then the settings window), `UITestFixtures`, waits and text helpers (`uiLabelAndValue` for PGS text), `QueueRowComponent` (row lookup), and `IntakeBannerComponent` (`intakeBanner`). There is no mode picker in this app.
 
-Kept here: `queueWindow` (`pgs2srt.queue`, then the drop screen or the footer), because Settings titles the selected pane, `FooterSummaryComponent`, the settings pane lookup (`pgs2srt.settings`), the intake-banner subclass that joins label and value, and the banner and queue sentences.
+Kept here: `queueWindow` (accessibility identifier `pgs2srt.queue`), because Settings titles the selected pane, `FooterSummaryComponent`, the settings pane lookup (`pgs2srt.settings`), the intake-banner subclass that joins label and value, and the banner and queue sentences.
 
 ## Adding a test
 
@@ -27,9 +27,13 @@ From `Apps/PGS2SRT`, run `./scripts/scaffold-xcuitest.sh <FlowName>`. The new fi
 
 ## Launch
 
-`BaseUITest` launches with `--uitesting` only. Do not add `-ApplePersistenceIgnoreState YES`. Combined with `--uitesting` it suppresses the SwiftUI main window.
+`BaseUITest` launches with `--uitesting` only. Do not add `-ApplePersistenceIgnoreState YES`. Combined with `--uitesting` it suppresses the SwiftUI main window. `applicationSupportsSecureRestorableState` does not disable restoration. Under `--uitesting` the queue scene uses `restorationBehavior(.disabled)` and `defaultLaunchBehavior(.presented)`. A normal launch still restores.
 
-Only `BaseUITest` overrides `setUp`. A test overrides `prepareFixtures() async throws` to seed files before launch. Do not call `app.launch()` or construct `XCUIApplication` in a test.
+This app's `BaseUITest` sets `mainWindowIdentifier` to `pgs2srt.queue`. The queue view stamps that id with `.uiTestWindowID`. After `launch()`, the shared base waits until the app is in the foreground, calls `activate()`, then waits for `app.windows["pgs2srt.queue"]`.
+
+If a window still does not appear after upgrading, delete `~/Library/Saved Application State/com.pgs2srt.PGS2SRT.savedState` once and run the test again.
+
+Only `BaseUITest` overrides `setUp`. A test overrides `prepareFixtures() async throws` to seed files before launch. Do not call `app.launch()` or construct `XCUIApplication` in a test. Do not override `tearDown`.
 
 `UITestFixtures.launchEnvironment` sets:
 
@@ -46,7 +50,7 @@ Do not seed `createValidPGSFile` as input. A real `.sup` starts conversion, incl
 
 ## Window queries
 
-Do not look up the window with `app.windows["PGS2SRT"]`. Use `app.mainWindow` (accessibility identifier `pgs2srt.queue`). The Settings window is `pgs2srt.settings`; its title bar names the selected pane. Do not walk `descendants(matching: .any)`.
+Do not look up the window with `app.windows["PGS2SRT"]`. Use `app.windows["pgs2srt.queue"]` (`mainWindowIdentifier` / `app.queueWindow`). There is no title fallback and no `settingsSummary` / `emptyDrop` fallback. The Settings window is `pgs2srt.settings`; its title bar names the selected pane. Do not walk `descendants(matching: .any)`.
 
 SwiftUI `Text` exposes its string as `value`. Use `matchingLabelOrValue`. Never use raw `containing`.
 

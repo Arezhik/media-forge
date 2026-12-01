@@ -1,5 +1,6 @@
-import SwiftUI
+import MediaUI
 import MKVForgeCore
+import SwiftUI
 
 // One `Window` scene, a Settings scene, and the menus (docs/design/v1-layout-contract_v2.md
 // §1, §8, §11, §12; v2.1 addendum §2.3). MKVForge has no drag and drop, no Open…, and no
@@ -22,6 +23,8 @@ struct MKVForgeApp: App {
         }
         .defaultSize(width: 980, height: 640)
         .windowResizability(.contentMinSize)
+        .defaultLaunchBehavior(.presented)
+        .restorationBehavior(UITestingLaunch.isActive ? .disabled : .automatic)
         .commands {
             AppCommands(model: appDelegate.model, commands: appDelegate.model.commands)
         }
@@ -30,6 +33,9 @@ struct MKVForgeApp: App {
             SettingsView()
                 .environmentObject(appDelegate.model)
                 .defaultAppStorage(UITestingLaunch.defaults)
+                .background {
+                    UITestOpenWindowCapture(sceneID: "main")
+                }
         }
         .windowResizability(.contentSize)
     }
@@ -40,10 +46,12 @@ struct MKVForgeApp: App {
 struct AppCommands: Commands {
     let model: AppModel
     @ObservedObject var commands: CommandState
+    @Environment(\.openWindow) private var openWindow
 
     private var flags: CommandFlags { commands.flags }
 
     var body: some Commands {
+        let _ = rememberMainWindow()
         CommandGroup(before: .toolbar) {
             Button("Split") {
                 model.selectMode(.split)
@@ -106,6 +114,15 @@ struct AppCommands: Commands {
             Button("Export Debug Log…") {
                 model.exportDebugLog()
             }
+        }
+    }
+
+    /// `Commands` exists when no window does. Closing the main window quits, so this
+    /// is the UI-test opener. It does not close the window.
+    private func rememberMainWindow() {
+        let open = openWindow
+        UITestingWindowPresenter.rememberOpenMainWindow {
+            open(id: "main")
         }
     }
 }

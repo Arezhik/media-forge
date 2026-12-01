@@ -1,6 +1,7 @@
 import AppKit
-import SwiftUI
+import MediaUI
 import MKVForgeCore
+import SwiftUI
 
 // The main window (docs/design/v1-layout-contract_v2.md §1–§9, §11, §12; v2.1 addendum
 // §2; v2.3 Show Ready). From top to bottom: toolbar (title + subtitle, mode switch,
@@ -48,6 +49,7 @@ struct ContentView: View {
         }
         .navigationTitle("MKVForge")
         .navigationSubtitle(StatusLines.subtitle(model.workflow, model.current, toolUsable: model.toolUsable))
+        .uiTestWindowID(UITestingLaunch.mainWindowID)
         .background {
             WindowEvents(name: "Main").allowsHitTesting(false)
             MainWindowAccessor(model: model).allowsHitTesting(false)
