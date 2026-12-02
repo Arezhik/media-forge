@@ -18,6 +18,35 @@ final class ParallelWorkPlanTests: XCTestCase {
         XCTAssertEqual(ParallelWorkPlan.autoCueWorkers(probedCores: 0), 4)
     }
 
+    func testAutoLabelsNameTheWorkerCountForThisMac() {
+        XCTAssertEqual(ParallelWorkPlan.autoCueWorkersLabel(probedCores: 4), "Auto (4 on this Mac)")
+        XCTAssertEqual(ParallelWorkPlan.autoCueWorkersLabel(probedCores: 6), "Auto (5 on this Mac)")
+        XCTAssertEqual(ParallelWorkPlan.autoCueWorkersLabel(probedCores: 16), "Auto (6 on this Mac)")
+
+        // Four cores stay at two file workers, so Parallel cues does not add a cap note.
+        XCTAssertEqual(
+            ParallelWorkPlan.autoFileWorkersLabel(probedCores: 4, parallelCues: true),
+            "Auto (2 on this Mac)"
+        )
+        XCTAssertEqual(
+            ParallelWorkPlan.autoFileWorkersLabel(probedCores: 8, parallelCues: false),
+            "Auto (2 on this Mac)"
+        )
+        // Sixteen cores would pick four file workers. With Parallel cues on, the cap lowers that to two.
+        XCTAssertEqual(
+            ParallelWorkPlan.autoFileWorkersLabel(probedCores: 16, parallelCues: false),
+            "Auto (4 on this Mac)"
+        )
+        XCTAssertEqual(
+            ParallelWorkPlan.autoFileWorkersLabel(probedCores: 16, parallelCues: true),
+            "Auto (4 on this Mac) (capped to 2 with Parallel cues on)"
+        )
+        XCTAssertEqual(
+            ParallelWorkPlan.autoFileWorkersLabel(probedCores: 10, parallelCues: true),
+            "Auto (3 on this Mac) (capped to 2 with Parallel cues on)"
+        )
+    }
+
     func testParallelFilesAutoScalesWithPerformanceCores() {
         XCTAssertEqual(files(cores: 4), 2)
         XCTAssertEqual(files(cores: 8), 2)

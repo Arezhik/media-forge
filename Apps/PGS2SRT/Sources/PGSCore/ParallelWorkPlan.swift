@@ -110,6 +110,32 @@ public struct ParallelWorkPlan: Equatable, Sendable {
         return min(4, max(2, (cores + 3) / 4))
     }
 
+    /// Settings › Experimental Auto choice for Parallel cues. `Auto (N on this Mac)`.
+    public static func autoCueWorkersLabel(probedCores: Int) -> String {
+        "Auto (\(autoCueWorkers(probedCores: probedCores)) on this Mac)"
+    }
+
+    /// Settings › Experimental Auto choice for Parallel files.
+    ///
+    /// The count is `autoFileWorkers`, not the combined in-flight cap. When Parallel
+    /// cues is also on and that cap lowers the Auto file count, the label adds
+    /// ` (capped to N with Parallel cues on)`.
+    public static func autoFileWorkersLabel(probedCores: Int, parallelCues: Bool) -> String {
+        let auto = autoFileWorkers(probedCores: probedCores)
+        let base = "Auto (\(auto) on this Mac)"
+        guard parallelCues else { return base }
+        let capped = resolve(
+            ParallelWorkRequest(
+                parallelCues: true,
+                parallelFiles: true,
+                recognitionConcurrency: 1,
+                probedCores: probedCores
+            )
+        ).fileWorkers
+        guard capped < auto else { return base }
+        return "\(base) (capped to \(capped) with Parallel cues on)"
+    }
+
     private static func cueWorkers(_ request: ParallelWorkRequest, cores: Int) -> Int {
         guard request.parallelCues else {
             return max(1, request.recognitionConcurrency)

@@ -326,7 +326,8 @@ private struct ExperimentalSettings: View {
                 .accessibilityIdentifier("parallelCuesSwitch")
                 if parallelCues {
                     Picker("Parallel cues limit", selection: $parallelCuesMode) {
-                        Text("Auto").tag(ParallelScalingMode.auto.rawValue)
+                        Text(ParallelWorkPlan.autoCueWorkersLabel(probedCores: MachineCoreProbe.performanceCores()))
+                            .tag(ParallelScalingMode.auto.rawValue)
                         Text("Manual").tag(ParallelScalingMode.manual.rawValue)
                     }
                     .pickerStyle(.radioGroup)
@@ -356,7 +357,11 @@ private struct ExperimentalSettings: View {
                 .accessibilityIdentifier("parallelFilesSwitch")
                 if parallelFiles {
                     Picker("Parallel files limit", selection: $parallelFilesMode) {
-                        Text("Auto").tag(ParallelScalingMode.auto.rawValue)
+                        Text(ParallelWorkPlan.autoFileWorkersLabel(
+                            probedCores: MachineCoreProbe.performanceCores(),
+                            parallelCues: parallelCues
+                        ))
+                            .tag(ParallelScalingMode.auto.rawValue)
                         Text("Manual").tag(ParallelScalingMode.manual.rawValue)
                     }
                     .pickerStyle(.radioGroup)
