@@ -11,6 +11,17 @@ public struct ConversionCommand: Equatable, Sendable {
     public var italics: Bool
     /// When false, an empty first pass is not read again. On unless `--no-retry` is passed.
     public var retryIfNoText: Bool
+    /// `automatic` unless `--compute` says otherwise. This does not change the app's Settings default.
+    public var compute: OCRComputeRoute
+    /// `cgimage` unless `--handoff` says otherwise.
+    public var handoff: OCRHandoff
+    /// When true, pictures are read one at a time and timings are printed. `jobs` is still stored.
+    public var benchmark: Bool
+
+    /// Pictures read at once. `--benchmark` forces 1 and does not change `jobs`.
+    public var runLimit: Int {
+        benchmark ? 1 : jobs
+    }
 
     public init(
         inputPath: String,
@@ -18,7 +29,10 @@ public struct ConversionCommand: Equatable, Sendable {
         languages: [String],
         jobs: Int,
         italics: Bool,
-        retryIfNoText: Bool = true
+        retryIfNoText: Bool = true,
+        compute: OCRComputeRoute = .automatic,
+        handoff: OCRHandoff = .cgimage,
+        benchmark: Bool = false
     ) {
         self.inputPath = inputPath
         self.outputPath = outputPath
@@ -26,6 +40,9 @@ public struct ConversionCommand: Equatable, Sendable {
         self.jobs = jobs
         self.italics = italics
         self.retryIfNoText = retryIfNoText
+        self.compute = compute
+        self.handoff = handoff
+        self.benchmark = benchmark
     }
 
     public enum ParseOutcome: Equatable, Sendable {
@@ -38,6 +55,7 @@ public struct ConversionCommand: Equatable, Sendable {
 
     Usage:
       pgs2srt <input.sup> [output.srt] [--lang <tag>]... [--jobs <n>] [--italics] [--no-retry]
+          [--compute <route>] [--handoff <kind>] [--benchmark]
 
     The .srt file is written next to the .sup file when you leave out output.srt.
     Text recognition uses Apple Vision and only runs on a Mac.
@@ -50,6 +68,16 @@ public struct ConversionCommand: Equatable, Sendable {
                      Off by default. Upright Blu-ray type was often marked by mistake.
       --no-retry     Do not read a picture again when the first pass finds no text.
                      A second pass is on by default.
+      --compute <route>
+                     automatic (default), metal-main, or metal-all.
+                     metal-main and metal-all ask Vision to use the GPU.
+                     Without a GPU, recognition stays on the automatic path.
+      --handoff <kind>
+                     cgimage (default) or ciimage. ciimage needs Metal.
+                     Without Metal, the picture is handed off as a CGImage.
+      --benchmark    Read one picture at a time and print timings.
+                     The first two cues are left out of the summary.
+                     --jobs is stored but does not raise that limit.
       -h, --help     Show this help
     """
 
@@ -65,6 +93,9 @@ public struct ConversionCommand: Equatable, Sendable {
         var jobs = 4
         var italics = false
         var retryIfNoText = true
+        var compute = OCRComputeRoute.automatic
+        var handoff = OCRHandoff.cgimage
+        var benchmark = false
         var index = 0
         while index < args.count {
             let argument = args[index]
@@ -72,6 +103,20 @@ public struct ConversionCommand: Equatable, Sendable {
                 italics = true
             } else if argument == "--no-retry" {
                 retryIfNoText = false
+            } else if argument == "--benchmark" {
+                benchmark = true
+            } else if argument == "--compute" {
+                index += 1
+                guard index < args.count else { throw ConversionCommandError.missingCompute }
+                compute = try computeRoute(args[index])
+            } else if argument.hasPrefix("--compute=") {
+                compute = try computeRoute(String(argument.dropFirst("--compute=".count)))
+            } else if argument == "--handoff" {
+                index += 1
+                guard index < args.count else { throw ConversionCommandError.missingHandoff }
+                handoff = try handoffKind(args[index])
+            } else if argument.hasPrefix("--handoff=") {
+                handoff = try handoffKind(String(argument.dropFirst("--handoff=".count)))
             } else if argument == "--lang" {
                 index += 1
                 guard index < args.count else { throw ConversionCommandError.missingLanguage }
@@ -105,7 +150,10 @@ public struct ConversionCommand: Equatable, Sendable {
                 languages: languages,
                 jobs: jobs,
                 italics: italics,
-                retryIfNoText: retryIfNoText
+                retryIfNoText: retryIfNoText,
+                compute: compute,
+                handoff: handoff,
+                benchmark: benchmark
             )
         )
     }
@@ -134,6 +182,20 @@ public struct ConversionCommand: Equatable, Sendable {
         }
         return number
     }
+
+    private static func computeRoute(_ value: String) throws -> OCRComputeRoute {
+        guard let route = OCRComputeRoute(rawValue: value) else {
+            throw ConversionCommandError.invalidCompute(value)
+        }
+        return route
+    }
+
+    private static func handoffKind(_ value: String) throws -> OCRHandoff {
+        guard let handoff = OCRHandoff(rawValue: value) else {
+            throw ConversionCommandError.invalidHandoff(value)
+        }
+        return handoff
+    }
 }
 
 public enum ConversionCommandError: Error, Equatable, CustomStringConvertible, LocalizedError {
@@ -143,6 +205,10 @@ public enum ConversionCommandError: Error, Equatable, CustomStringConvertible, L
     case invalidJobs(String)
     case unexpectedArgument(String)
     case unknownOption(String)
+    case missingCompute
+    case invalidCompute(String)
+    case missingHandoff
+    case invalidHandoff(String)
 
     public var description: String {
         switch self {
@@ -158,6 +224,14 @@ public enum ConversionCommandError: Error, Equatable, CustomStringConvertible, L
             return "Unexpected extra argument \"\(value)\". Usage: pgs2srt <input.sup> [output.srt]"
         case let .unknownOption(value):
             return "Unknown option \"\(value)\"."
+        case .missingCompute:
+            return "Add a route after --compute: automatic, metal-main, or metal-all."
+        case let .invalidCompute(value):
+            return "Compute must be automatic, metal-main, or metal-all, not \"\(value)\"."
+        case .missingHandoff:
+            return "Add a handoff after --handoff: cgimage or ciimage."
+        case let .invalidHandoff(value):
+            return "Handoff must be cgimage or ciimage, not \"\(value)\"."
         }
     }
 

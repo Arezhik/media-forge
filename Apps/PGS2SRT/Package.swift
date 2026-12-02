@@ -50,9 +50,22 @@ let package = Package(
                 .product(name: "MediaCore", package: "MediaForge")
             ]
         ),
-        .target(name: "VisionOCR", dependencies: ["PGSCore"]),
+        .target(
+            name: "VisionOCR",
+            dependencies: [
+                "PGSCore",
+                .product(name: "MediaCore", package: "MediaForge")
+            ]
+        ),
         .executableTarget(name: "pgsdump", dependencies: ["PGSCore"]),
-        .executableTarget(name: "pgs2srt", dependencies: ["PGSCore", "VisionOCR"]),
+        .executableTarget(
+            name: "pgs2srt",
+            dependencies: [
+                "PGSCore",
+                "VisionOCR",
+                .product(name: "MediaCore", package: "MediaForge")
+            ]
+        ),
         .testTarget(
             name: "PGSCoreTests",
             dependencies: [

@@ -136,6 +136,10 @@ public struct ConversionWork: Sendable {
     public var keepPictures: Bool
     /// When true, a picture with no text on the first pass is read once more.
     public var retryIfNoText: Bool
+    /// From Settings or the CLI. The default is the automatic recognizer.
+    public var compute: OCRComputeRoute
+    /// From Settings or the CLI. Settings always uses `cgimage`.
+    public var handoff: OCRHandoff
     public var progress: @Sendable (TranscriptionProgress) -> Void
 
     public init(
@@ -145,6 +149,8 @@ public struct ConversionWork: Sendable {
         italics: Bool,
         keepPictures: Bool = false,
         retryIfNoText: Bool = ConversionPreferences.defaultRetryIfNoText,
+        compute: OCRComputeRoute = .automatic,
+        handoff: OCRHandoff = .cgimage,
         progress: @escaping @Sendable (TranscriptionProgress) -> Void = { _ in }
     ) {
         self.data = data
@@ -153,6 +159,8 @@ public struct ConversionWork: Sendable {
         self.italics = italics
         self.keepPictures = keepPictures
         self.retryIfNoText = retryIfNoText
+        self.compute = compute
+        self.handoff = handoff
         self.progress = progress
     }
 }
@@ -1246,6 +1254,8 @@ public final class ConversionQueue {
                 italics: preferences.experimentalItalics,
                 keepPictures: true,
                 retryIfNoText: preferences.retryIfNoText,
+                compute: preferences.ocrRequest.compute,
+                handoff: preferences.ocrRequest.handoff,
                 progress: { progress in
                     sink.send(id: reviewID, completed: progress.completed, total: progress.total)
                 }

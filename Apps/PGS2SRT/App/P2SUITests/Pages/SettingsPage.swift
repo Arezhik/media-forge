@@ -131,6 +131,34 @@ final class SettingsPage: MediaTesting.SettingsPage {
         )
     }
 
+    func requireMetalGPU(isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let toggle = switchControl("metalGPUSwitch", fallback: "Metal GPU")
+        toggle.requireExists(timeout: UITestTimeout.standard, message: "The Metal GPU switch never showed up", file: file, line: line)
+        let section = root.staticTexts.matchingLabelOrValue(equalTo: "Experimental").firstMatch
+        XCTAssertTrue(section.exists, "The Experimental section never showed up", file: file, line: line)
+        toggle.waitUntilSwitch(
+            isOn: isOn,
+            message: "The Metal GPU switch did not become \(isOn ? "on" : "off")",
+            file: file,
+            line: line
+        )
+    }
+
+    func clickMetalGPU() {
+        clickSwitch(
+            "metalGPUSwitch",
+            fallback: "Metal GPU",
+            message: "The Metal GPU switch never showed up"
+        )
+    }
+
+    func requireExperimentalFooter(file: StaticString = #filePath, line: UInt = #line) {
+        let footer = root.staticTexts.matchingLabelOrValue(containing: "Experimental features may change").firstMatch
+        footer.requireExists(timeout: UITestTimeout.standard, message: "The Experimental footer never showed up", file: file, line: line)
+        let caption = root.staticTexts.matchingLabelOrValue(containing: "Off uses the current recognizer").firstMatch
+        caption.requireExists(timeout: UITestTimeout.standard, message: "The Metal GPU caption never showed up", file: file, line: line)
+    }
+
     func retryIfNoTextToggle() -> XCUIElement {
         switchControl("retryIfNoTextToggle", fallback: "Retry if no text is found")
     }

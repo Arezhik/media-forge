@@ -113,7 +113,33 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertEqual(work.maxConcurrent, 2)
         XCTAssertTrue(work.italics)
         XCTAssertFalse(work.retryIfNoText)
+        XCTAssertEqual(work.compute, .automatic)
+        XCTAssertEqual(work.handoff, .cgimage)
         XCTAssertTrue(script.writes[0].1.contains("<i>Hello</i>"))
+    }
+
+    func testExperimentalMetalGPUPassesMetalMainWithoutChangingConcurrency() async throws {
+        var preferences = ConversionPreferences.default
+        preferences.experimentalMetalGPU = true
+        XCTAssertEqual(preferences.ocrRequest, .settingsMetalGPU)
+        let script = Script(bytes: [
+            "/films/Movie.sup": makeShow(pts: 90_000, palette: [.limitedWhite(1)], objects: [singlePixelObject()])
+                + makeClear(pts: 180_000)
+        ])
+        let queue = await makeQueue(preferences: preferences, script: script) { work in
+            script.record(work)
+            return try await TranscriptionPipeline.run(work, recognizer: HelloRecognizer())
+        }
+        await queue.add(paths: ["/films/Movie.sup"])
+        let finished = await waitUntil(queue) { queue in
+            if case .done = queue.items.first?.status { return true }
+            return false
+        }
+        XCTAssertTrue(finished)
+        let work = script.works[0]
+        XCTAssertEqual(work.compute, .metalMain)
+        XCTAssertEqual(work.handoff, .cgimage)
+        XCTAssertEqual(work.maxConcurrent, 4)
     }
 
     func testSkipDoesNotConvertAndNamesCollisionsInsideABatch() async {

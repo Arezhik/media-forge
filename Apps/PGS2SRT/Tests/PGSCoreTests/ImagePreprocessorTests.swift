@@ -45,6 +45,21 @@ final class ImagePreprocessorTests: XCTestCase {
         XCTAssertEqual(prepared.color(x: 0, y: 0).r, 255)
     }
 
+    func testShortInkStillUpscalesTowardSixtyFourAndNeverScalesDown() {
+        let prep = ImagePreprocessor()
+        XCTAssertEqual(prep.minimumInkHeight, 64)
+        XCTAssertEqual(prep.maximumScale, 4)
+        XCTAssertEqual(prep.maximumPixelWidth, 4096)
+        let prepared = prep.prepare(image(width: 8, height: 10) { _, _ in RGBA(r: 255, g: 255, b: 255, a: 255) })
+        XCTAssertGreaterThan(prepared.scale, 1)
+        XCTAssertLessThanOrEqual(prepared.scale, 4)
+        XCTAssertLessThanOrEqual(prepared.width, 4096)
+        XCTAssertGreaterThanOrEqual(prepared.height, 10)
+        XCTAssertGreaterThanOrEqual(prep.resolvedScale(inkWidth: 5000, inkHeight: 200), 1)
+        XCTAssertEqual(prep.resolvedScale(inkWidth: 4000, inkHeight: 10), 1)
+        XCTAssertEqual(prep.resolvedScale(inkWidth: 4, inkHeight: 80), 1)
+    }
+
     func testSmallInkIsUpscaledByAnIntegerFactorAndSolidColorStaysSolid() {
         let prep = ImagePreprocessor(padding: 0, minimumInkHeight: 4, maximumScale: 4)
         let prepared = prep.prepare(image(width: 1, height: 1) { _, _ in RGBA(r: 255, g: 255, b: 255, a: 255) })
