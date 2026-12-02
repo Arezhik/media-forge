@@ -31,6 +31,10 @@ public struct AppSettings: Equatable, Sendable {
     /// On: Cancel kills the current file (issue #57). Off: finish the current file, then stop.
     /// Default off. A missing key stays off. Changing it does not clear the queue.
     public var cancelStopsImmediately = false
+    /// Experimental. On: mux two files at once. Off: one mux at a time. The one-ahead
+    /// precheck runs either way (issue #75). Default off. A missing key stays off.
+    /// Changing it does not clear the queue.
+    public var twoFilesAtATime = false
 
     public init() {}
 
@@ -54,6 +58,8 @@ public struct AppSettings: Equatable, Sendable {
         public static let matchOnMKAName = "matchOnMKAName"
         public static let scanChildFolders = "scanChildFolders"
         public static let cancelStopsImmediately = "cancelStopsImmediately"
+        /// Experimental. Missing key stays off.
+        public static let twoFilesAtATime = "experimental.twoFilesAtATime"
 
         public static func folder(_ mode: ScanMode, _ role: FolderRole) -> String {
             "folder.\(mode.rawValue).\(role.rawValue)"
@@ -61,7 +67,7 @@ public struct AppSettings: Equatable, Sendable {
 
         /// Every key this app writes.
         public static var all: [String] {
-            var keys = [activeMode, chosenToolPath, notify, bounce, matchOnMKAName, scanChildFolders, cancelStopsImmediately]
+            var keys = [activeMode, chosenToolPath, notify, bounce, matchOnMKAName, scanChildFolders, cancelStopsImmediately, twoFilesAtATime]
             for mode in [ScanMode.split, .remux] {
                 for role in ModeState.roles(for: mode) { keys.append(folder(mode, role)) }
             }
@@ -97,6 +103,7 @@ public struct AppSettings: Equatable, Sendable {
         if defaults.object(forKey: Key.matchOnMKAName) != nil { settings.matchOnMKAName = defaults.bool(forKey: Key.matchOnMKAName) }
         if defaults.object(forKey: Key.scanChildFolders) != nil { settings.scanChildFolders = defaults.bool(forKey: Key.scanChildFolders) }
         if defaults.object(forKey: Key.cancelStopsImmediately) != nil { settings.cancelStopsImmediately = defaults.bool(forKey: Key.cancelStopsImmediately) }
+        if defaults.object(forKey: Key.twoFilesAtATime) != nil { settings.twoFilesAtATime = defaults.bool(forKey: Key.twoFilesAtATime) }
         for name in dropped {
             DebugLog.shared.record(.lifecycle, "Remembered \(name) folder is gone; shown as not chosen")
         }
@@ -117,6 +124,7 @@ public struct AppSettings: Equatable, Sendable {
         defaults.set(matchOnMKAName, forKey: Key.matchOnMKAName)
         defaults.set(scanChildFolders, forKey: Key.scanChildFolders)
         defaults.set(cancelStopsImmediately, forKey: Key.cancelStopsImmediately)
+        defaults.set(twoFilesAtATime, forKey: Key.twoFilesAtATime)
     }
 
     public static func isFolder(_ path: String) -> Bool {
@@ -133,7 +141,26 @@ public struct AppSettings: Equatable, Sendable {
             + "notification \(notifyWhenFinished ? "on" : "off"), Dock bounce \(bounceWhenFinished ? "on" : "off"), "
             + "match on MKA name \(matchOnMKAName ? "on" : "off"), "
             + "scan child folders \(scanChildFolders ? "on" : "off"), "
-            + "cancel stops immediately \(cancelStopsImmediately ? "on" : "off")"
+            + "cancel stops immediately \(cancelStopsImmediately ? "on" : "off"), "
+            + "two files at a time \(twoFilesAtATime ? "on" : "off")"
+    }
+}
+
+/// Strings for the Experimental "Two files at a time" switch (issue #75).
+/// The one-ahead precheck is always on; this switch only raises the mux cap to two.
+public enum TwoFilesAtATime {
+    public static let section = "Experimental"
+    public static let footer = "Experimental features may change or be removed. Defaults are unchanged while these are off."
+    public static let label = "Two files at a time"
+    public static let identifier = "twoFilesAtATime"
+    public static let help = "Off runs one file at a time. The next file is still checked while the current one runs. On runs two files at once."
+    public static let disabledHelp = "Available when nothing is running."
+}
+
+/// Locked while a scan or a batch is running. Changing it does not clear the queue.
+public enum TwoFilesAtATimeLock {
+    public static func isLocked(activity: Activity) -> Bool {
+        activity.isBusy
     }
 }
 

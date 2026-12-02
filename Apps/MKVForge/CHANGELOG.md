@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-01 (build 19)
+### Added
+- While one file is muxing, MKVForge checks the next file. Settings › Experimental, the last section, has "Two files at a time" (off by default). On runs two files at once and never more. Off still runs one file at a time. The switch locks while a scan or a batch is running, and changing it does not clear the queue (#75).
+
 ## [1.2.1] - 2026-11-30 (build 18)
 ### Fixed
 - UI tests now open the real main window reliably. A shared presenter in MediaForge activates the app and brings the main window forward under `--uitesting` only. Window restore is off for test launches only, and the tests wait for the window by its identifier (#67).
