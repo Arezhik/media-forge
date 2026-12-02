@@ -173,6 +173,9 @@ final class FakeMKVMerge: MKVMergeRunning, @unchecked Sendable {
         if let name, script.hold != nil || probe != nil {
             probe?.muxStart(name)
         }
+        // After the start is recorded, and before this run suspends, so a later
+        // file's task cannot enter mkvmerge first.
+        MuxEntry.noteStarted()
         defer {
             if let name, script.hold != nil || probe != nil {
                 probe?.muxEnd(name)

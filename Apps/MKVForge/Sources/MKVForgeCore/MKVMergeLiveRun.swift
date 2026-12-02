@@ -21,11 +21,12 @@ enum MKVMergeLiveRun {
     static func run(
         executable: String,
         arguments: [String],
+        onStart: (@Sendable () -> Void)? = nil,
         onStdoutLine: (@Sendable (String) -> Void)? = nil
     ) async throws -> ToolCommandResult {
         let runner = LiveCommandRunner()
         return try await withTaskCancellationHandler {
-            try await runner.start(executable: executable, arguments: arguments, onStdoutLine: onStdoutLine)
+            try await runner.start(executable: executable, arguments: arguments, onStart: onStart, onStdoutLine: onStdoutLine)
         } onCancel: {
             runner.cancel()
         }
@@ -50,12 +51,13 @@ private final class LiveCommandRunner: @unchecked Sendable {
     func start(
         executable: String,
         arguments: [String],
+        onStart: (@Sendable () -> Void)?,
         onStdoutLine: (@Sendable (String) -> Void)?
     ) async throws -> ToolCommandResult {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ToolCommandResult, Error>) in
             let resume = LiveResumeBox(continuation)
             DispatchQueue.global(qos: .userInitiated).async {
-                let result = Result { try self.blocking(executable: executable, arguments: arguments, onStdoutLine: onStdoutLine) }
+                let result = Result { try self.blocking(executable: executable, arguments: arguments, onStart: onStart, onStdoutLine: onStdoutLine) }
                 resume.resume(result)
             }
         }
@@ -96,6 +98,7 @@ private final class LiveCommandRunner: @unchecked Sendable {
     private func blocking(
         executable: String,
         arguments: [String],
+        onStart: (@Sendable () -> Void)?,
         onStdoutLine: (@Sendable (String) -> Void)?
     ) throws -> ToolCommandResult {
         let command = ToolCommandFormatting.line(executable: executable, arguments: arguments)
@@ -124,6 +127,9 @@ private final class LiveCommandRunner: @unchecked Sendable {
             DebugLog.shared.record(.error, "command \(command) could not start", isError: true)
             throw ToolFailure.couldNotStart((executable as NSString).lastPathComponent)
         }
+        // The process exists. The next queued file may enter mkvmerge now.
+        // This thread is not the runner's task, so the hook is a closure, not task-local.
+        onStart?()
         if isCancelled {
             stop(process)
         }

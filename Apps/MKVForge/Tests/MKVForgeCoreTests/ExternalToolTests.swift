@@ -10,10 +10,11 @@ final class MKVMergeLiveRunTests: XCTestCase {
         let box = LineBox()
         let split = try await MKVMergeLiveRun.run(
             executable: "/bin/sh",
-            arguments: ["-c", "printf '#GUI#progress 10%%\\r#GUI#progress 20%%\\n'; printf 'tail\\n'; printf 'err-not-stdout\\n' >&2"]
-        ) { line in
-            box.add(line)
-        }
+            arguments: ["-c", "printf '#GUI#progress 10%%\\r#GUI#progress 20%%\\n'; printf 'tail\\n'; printf 'err-not-stdout\\n' >&2"],
+            onStdoutLine: { line in
+                box.add(line)
+            }
+        )
         XCTAssertEqual(box.lines, ["#GUI#progress 10%", "#GUI#progress 20%", "tail"])
         XCTAssertEqual(String(decoding: split.standardOutput, as: UTF8.self), "#GUI#progress 10%\r#GUI#progress 20%\ntail\n")
         XCTAssertFalse(String(decoding: split.standardOutput, as: UTF8.self).contains("err-not-stdout"))
@@ -94,12 +95,12 @@ final class MKVMergeLiveRunTests: XCTestCase {
         printf '#GUI#progress 100%%\\n'
         printf 'gate-seen %s\\n' "$seen"
         """
-        let result = try await MKVMergeLiveRun.run(executable: "/bin/sh", arguments: ["-c", script]) { line in
+        let result = try await MKVMergeLiveRun.run(executable: "/bin/sh", arguments: ["-c", script], onStdoutLine: { line in
             box.add(line)
             if line.contains("11%") {
                 XCTAssertTrue(FileManager.default.createFile(atPath: gate.path, contents: Data()))
             }
-        }
+        })
         let text = String(decoding: result.standardOutput, as: UTF8.self)
         XCTAssertTrue(text.contains("gate-seen 1"), "11% must be delivered before the write end closes, got: \(text)")
         XCTAssertEqual(box.lines, ["#GUI#progress 11%", "#GUI#progress 100%", "gate-seen 1"])

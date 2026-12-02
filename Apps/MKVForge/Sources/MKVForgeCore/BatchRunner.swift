@@ -8,7 +8,10 @@ import MediaCore
 //   Its mux starts only after this mux has finished and its own precheck has passed.
 //   The next precheck waits until that mux has started. When the setting is on, at
 //   most two muxes run at once, still one precheck ahead, still in queue order.
-//   A failed file doesn't stop the batch. Two jobs that share an output never mux together.
+//   A failed precheck never muxes. Later files still mux, and a mux does not enter
+//   mkvmerge until every earlier mux has entered, so a fast failure cannot start
+//   a later file first. A failed file doesn't stop the batch. Two jobs that share
+//   an output never mux together.
 // - Right before each file: the Output folder must still exist (mkvmerge would silently
 //   create a missing one and exit 0, L29), the inputs must still exist, the output must
 //   still be absent, and a fresh `mkvmerge -J` must match the scan. Otherwise the row
@@ -55,11 +58,19 @@ public struct MKVMergeProcess: MKVMergeRunning {
 
     public func run(_ arguments: [String], onProgress: @escaping @Sendable (Int) -> Void) async throws -> ToolCommandResult {
         let parser = GUIParserBox()
-        return try await MKVMergeLiveRun.run(executable: executable, arguments: Self.muxArguments(arguments), onStdoutLine: { line in
-            if let percent = parser.percent(in: line) {
-                onProgress(percent)
-            }
-        })
+        // Captured here, on the mux task. Live run calls it from the process thread
+        // after `Process.run()`, where the task-local value is not visible.
+        let note = MuxEntry.note
+        do {
+            return try await MKVMergeLiveRun.run(executable: executable, arguments: Self.muxArguments(arguments), onStart: note, onStdoutLine: { line in
+                if let percent = parser.percent(in: line) {
+                    onProgress(percent)
+                }
+            })
+        } catch {
+            note?()
+            throw error
+        }
     }
 }
 
@@ -145,6 +156,7 @@ public final class BatchRunner: Sendable {
         DebugLog.shared.record(.queue, "mux workers \(cap)")
         let (notices, continuation) = AsyncStream<WaveNotice>.makeStream()
         var iterator = notices.makeAsyncIterator()
+        let muxOrder = MuxStartOrder()
         var phase = Array(repeating: WavePhase.pending, count: jobs.count)
         var recorded = Array(repeating: false, count: jobs.count)
         var hardStop = false
@@ -199,14 +211,26 @@ public final class BatchRunner: Sendable {
                 },
                 clock: clock
             )
+            // Tickets are dense and issued in queue order. The task waits until the
+            // previous mux has entered mkvmerge, then releases the next one from
+            // inside that call (see `MuxEntry`). Creating the task is not "started":
+            // a later task can be scheduled first when a middle precheck fails fast.
+            let ticket = muxOrder.issue()
             let task: Task<Void, Never> = Task {
+                await muxOrder.wait(ticket)
+                let release: @Sendable () -> Void = { muxOrder.entered(ticket) }
                 let tick: MuxTick
                 do {
-                    let status = try await self.execute(job, sourceTracks: job.sourceInfo.tracks, publisher: publisher)
+                    let status = try await MuxEntry.$note.withValue(release) {
+                        try await self.execute(job, sourceTracks: job.sourceInfo.tracks, publisher: publisher)
+                    }
+                    release()
                     tick = .finished(status, publisher.muxDuration)
                 } catch is CancellationError {
+                    release()
                     tick = .cancelled(publisher.muxDuration)
                 } catch {
+                    release()
                     tick = .finished(.failed(reason: "mkvmerge could not be started", detail: error.localizedDescription), publisher.muxDuration)
                 }
                 continuation.yield(.mux(offset: offset, result: tick))
@@ -545,6 +569,60 @@ final class ETAPublisher: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return duration
+    }
+}
+
+/// Set by `BatchRunner` around `tool.run`. The tool calls `noteStarted` once the
+/// mux has actually begun so the next file may enter mkvmerge. Nil outside a batch mux.
+enum MuxEntry {
+    @TaskLocal static var note: (@Sendable () -> Void)?
+
+    static func noteStarted() {
+        note?()
+    }
+}
+
+/// Dense tickets so mux N cannot enter mkvmerge until mux N-1 has. A precheck
+/// failure never takes a ticket, which keeps the sequence gap-free.
+private final class MuxStartOrder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var nextTicket = 0
+    /// Highest ticket that has entered mkvmerge, or -1 before the first.
+    private var enteredTicket = -1
+    private var waiters: [Int: CheckedContinuation<Void, Never>] = [:]
+
+    func issue() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        let ticket = nextTicket
+        nextTicket += 1
+        return ticket
+    }
+
+    func wait(_ ticket: Int) async {
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            lock.lock()
+            if enteredTicket >= ticket - 1 {
+                lock.unlock()
+                cont.resume()
+                return
+            }
+            waiters[ticket] = cont
+            lock.unlock()
+        }
+    }
+
+    /// Idempotent. Wakes the next ticket, if it is already waiting.
+    func entered(_ ticket: Int) {
+        lock.lock()
+        guard ticket == enteredTicket + 1 else {
+            lock.unlock()
+            return
+        }
+        enteredTicket = ticket
+        let next = waiters.removeValue(forKey: ticket + 1)
+        lock.unlock()
+        next?.resume()
     }
 }
 
