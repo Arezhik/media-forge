@@ -49,12 +49,30 @@ public struct ConversionPreferences: Equatable, Sendable {
     public var flagLowConfidence: Bool
     /// Settings "Metal GPU". Off keeps the automatic recognizer and a CGImage handoff.
     public var experimentalMetalGPU: Bool
+    /// Settings › Experimental "Parallel cues". Off keeps the Recognition stepper.
+    public var parallelCues: Bool
+    /// Auto or Manual. Used only while `parallelCues` is on. Missing key stays Auto.
+    public var parallelCuesMode: ParallelScalingMode
+    /// Manual cue workers. Settings stores 2…8. The plan clamps CLI values to 1…32.
+    public var parallelCuesCount: Int
+    /// Settings › Experimental "Parallel files". Off converts one file at a time.
+    public var parallelFiles: Bool
+    /// Auto or Manual. Used only while `parallelFiles` is on. Missing key stays Auto.
+    public var parallelFilesMode: ParallelScalingMode
+    /// Manual file workers. Settings stores 2…4. The plan clamps CLI values to 1…4.
+    public var parallelFilesCount: Int
 
     public static let defaultLanguage = "en-US"
     public static let defaultRetryIfNoText = true
     public static let defaultConcurrency = 4
     public static let minimumConcurrency = 1
     public static let maximumConcurrency = 32
+    public static let defaultParallelCuesCount = 4
+    public static let defaultParallelFilesCount = 2
+    public static let settingsMinimumParallelCues = 2
+    public static let settingsMaximumParallelCues = 8
+    public static let settingsMinimumParallelFiles = 2
+    public static let settingsMaximumParallelFiles = 4
 
     public init(
         placement: OutputPlacement,
@@ -67,7 +85,13 @@ public struct ConversionPreferences: Equatable, Sendable {
         batchNotification: BatchNotificationPolicy = .whenBatchFinishes,
         retryIfNoText: Bool = defaultRetryIfNoText,
         flagLowConfidence: Bool = true,
-        experimentalMetalGPU: Bool = false
+        experimentalMetalGPU: Bool = false,
+        parallelCues: Bool = false,
+        parallelCuesMode: ParallelScalingMode = .auto,
+        parallelCuesCount: Int = defaultParallelCuesCount,
+        parallelFiles: Bool = false,
+        parallelFilesMode: ParallelScalingMode = .auto,
+        parallelFilesCount: Int = defaultParallelFilesCount
     ) {
         self.placement = placement
         self.language = language
@@ -80,11 +104,19 @@ public struct ConversionPreferences: Equatable, Sendable {
         self.retryIfNoText = retryIfNoText
         self.flagLowConfidence = flagLowConfidence
         self.experimentalMetalGPU = experimentalMetalGPU
+        self.parallelCues = parallelCues
+        self.parallelCuesMode = parallelCuesMode
+        self.parallelCuesCount = parallelCuesCount
+        self.parallelFiles = parallelFiles
+        self.parallelFilesMode = parallelFilesMode
+        self.parallelFilesCount = parallelFilesCount
     }
 
     /// Off is the current recognizer. On is `metal-main` with a CGImage handoff.
+    /// Parallel cues or Parallel files forces the automatic recognizer for that run.
     public var ocrRequest: OCRRequestRoute {
-        experimentalMetalGPU ? .settingsMetalGPU : .automatic
+        if parallelCues || parallelFiles { return .automatic }
+        return experimentalMetalGPU ? .settingsMetalGPU : .automatic
     }
 
     public static let `default` = ConversionPreferences(
@@ -98,7 +130,13 @@ public struct ConversionPreferences: Equatable, Sendable {
         batchNotification: .whenBatchFinishes,
         retryIfNoText: defaultRetryIfNoText,
         flagLowConfidence: true,
-        experimentalMetalGPU: false
+        experimentalMetalGPU: false,
+        parallelCues: false,
+        parallelCuesMode: .auto,
+        parallelCuesCount: defaultParallelCuesCount,
+        parallelFiles: false,
+        parallelFilesMode: .auto,
+        parallelFilesCount: defaultParallelFilesCount
     )
 
     /// Language, concurrency, and folder text the queue can use without further checks.
@@ -107,6 +145,14 @@ public struct ConversionPreferences: Equatable, Sendable {
         let trimmedLanguage = language.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.language = trimmedLanguage.isEmpty ? Self.defaultLanguage : trimmedLanguage
         copy.concurrency = min(Self.maximumConcurrency, max(Self.minimumConcurrency, concurrency))
+        copy.parallelCuesCount = min(
+            Self.settingsMaximumParallelCues,
+            max(Self.settingsMinimumParallelCues, parallelCuesCount)
+        )
+        copy.parallelFilesCount = min(
+            Self.settingsMaximumParallelFiles,
+            max(Self.settingsMinimumParallelFiles, parallelFilesCount)
+        )
         if case let .folder(path) = placement {
             copy.placement = .folder(path.trimmingCharacters(in: .whitespacesAndNewlines))
         }
@@ -129,6 +175,18 @@ public enum ConversionPreferenceKey {
     public static let flagLowConfidence = "flagLowConfidence"
     /// Missing key stays off. The switch lives under Settings › Experimental.
     public static let metalGPU = "experimental.metalGPU"
+    /// Missing key stays off.
+    public static let parallelCues = "experimental.parallelCues"
+    /// `auto` or `manual`. Missing key stays `auto`.
+    public static let parallelCuesMode = "experimental.parallelCuesMode"
+    /// Used only while Parallel cues is Manual.
+    public static let parallelCuesCount = "experimental.parallelCuesCount"
+    /// Missing key stays off.
+    public static let parallelFiles = "experimental.parallelFiles"
+    /// `auto` or `manual`. Missing key stays `auto`.
+    public static let parallelFilesMode = "experimental.parallelFilesMode"
+    /// Used only while Parallel files is Manual.
+    public static let parallelFilesCount = "experimental.parallelFilesCount"
 
     public static let placementNextToSource = "nextToSource"
     public static let placementFolder = "folder"
@@ -165,6 +223,12 @@ public enum ConversionPreferenceStore {
         defaults.set(preferences.retryIfNoText, forKey: ConversionPreferenceKey.retryIfNoText)
         defaults.set(preferences.flagLowConfidence, forKey: ConversionPreferenceKey.flagLowConfidence)
         defaults.set(preferences.experimentalMetalGPU, forKey: ConversionPreferenceKey.metalGPU)
+        defaults.set(preferences.parallelCues, forKey: ConversionPreferenceKey.parallelCues)
+        defaults.set(preferences.parallelCuesMode.rawValue, forKey: ConversionPreferenceKey.parallelCuesMode)
+        defaults.set(preferences.parallelCuesCount, forKey: ConversionPreferenceKey.parallelCuesCount)
+        defaults.set(preferences.parallelFiles, forKey: ConversionPreferenceKey.parallelFiles)
+        defaults.set(preferences.parallelFilesMode.rawValue, forKey: ConversionPreferenceKey.parallelFilesMode)
+        defaults.set(preferences.parallelFilesCount, forKey: ConversionPreferenceKey.parallelFilesCount)
     }
 
     private static func read(from defaults: UserDefaults) -> ConversionPreferences {
@@ -207,6 +271,24 @@ public enum ConversionPreferenceStore {
         } else {
             experimentalMetalGPU = defaults.bool(forKey: ConversionPreferenceKey.metalGPU)
         }
+        let parallelCues = storedBool(defaults, ConversionPreferenceKey.parallelCues)
+        let parallelCuesMode = ParallelScalingMode(
+            rawValue: defaults.string(forKey: ConversionPreferenceKey.parallelCuesMode) ?? ""
+        ) ?? .auto
+        let parallelCuesCount = storedInt(
+            defaults,
+            ConversionPreferenceKey.parallelCuesCount,
+            fallback: ConversionPreferences.defaultParallelCuesCount
+        )
+        let parallelFiles = storedBool(defaults, ConversionPreferenceKey.parallelFiles)
+        let parallelFilesMode = ParallelScalingMode(
+            rawValue: defaults.string(forKey: ConversionPreferenceKey.parallelFilesMode) ?? ""
+        ) ?? .auto
+        let parallelFilesCount = storedInt(
+            defaults,
+            ConversionPreferenceKey.parallelFilesCount,
+            fallback: ConversionPreferences.defaultParallelFilesCount
+        )
         return ConversionPreferences(
             placement: placement,
             language: language,
@@ -218,8 +300,24 @@ public enum ConversionPreferenceStore {
             batchNotification: batchNotification,
             retryIfNoText: retryIfNoText,
             flagLowConfidence: flagLowConfidence,
-            experimentalMetalGPU: experimentalMetalGPU
+            experimentalMetalGPU: experimentalMetalGPU,
+            parallelCues: parallelCues,
+            parallelCuesMode: parallelCuesMode,
+            parallelCuesCount: parallelCuesCount,
+            parallelFiles: parallelFiles,
+            parallelFilesMode: parallelFilesMode,
+            parallelFilesCount: parallelFilesCount
         )
+    }
+
+    private static func storedBool(_ defaults: UserDefaults, _ key: String) -> Bool {
+        if defaults.object(forKey: key) == nil { return false }
+        return defaults.bool(forKey: key)
+    }
+
+    private static func storedInt(_ defaults: UserDefaults, _ key: String, fallback: Int) -> Int {
+        if defaults.object(forKey: key) == nil { return fallback }
+        return defaults.integer(forKey: key)
     }
 }
 
@@ -247,6 +345,8 @@ extension ConversionPreferences {
         let choose = chooseMKVTrack ? "on" : "off"
         let flag = flagLowConfidence ? "on" : "off"
         let metal = experimentalMetalGPU ? "on" : "off"
+        let cues = Self.parallelText(on: parallelCues, mode: parallelCuesMode, count: parallelCuesCount)
+        let files = Self.parallelText(on: parallelFiles, mode: parallelFilesMode, count: parallelFilesCount)
         let when = saveTiming == .afterReview ? "hold for review" : "save right away"
         let notifications: String
         switch batchNotification {
@@ -257,6 +357,16 @@ extension ConversionPreferences {
         case .never:
             notifications = "off"
         }
-        return "language \(language), save \(place), if the .srt exists \(existing), \(concurrency) pictures at a time, italics \(italics), choose MKV track \(choose), after conversion \(when), notifications \(notifications), retry if no text \(retry), flag lines below 60% \(flag), metal GPU \(metal)"
+        return "language \(language), save \(place), if the .srt exists \(existing), \(concurrency) pictures at a time, italics \(italics), choose MKV track \(choose), after conversion \(when), notifications \(notifications), retry if no text \(retry), flag lines below 60% \(flag), metal GPU \(metal), parallel cues \(cues), parallel files \(files)"
+    }
+
+    private static func parallelText(on: Bool, mode: ParallelScalingMode, count: Int) -> String {
+        guard on else { return "off" }
+        switch mode {
+        case .auto:
+            return "auto"
+        case .manual:
+            return "manual \(count)"
+        }
     }
 }

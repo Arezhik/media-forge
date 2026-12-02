@@ -142,6 +142,123 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertEqual(work.maxConcurrent, 4)
     }
 
+    func testParallelFilesRunsRowsTogetherAndAddsTheirMeterFractions() async {
+        var preferences = ConversionPreferences.default
+        preferences.parallelFiles = true
+        preferences.parallelFilesMode = .manual
+        preferences.parallelFilesCount = 2
+        preferences.concurrency = 4
+        preferences.experimentalMetalGPU = true
+        let overlap = PeakCounter()
+        let gate = Gate()
+        defer { gate.openAll() }
+        let script = Script()
+        let queue = await makeQueue(preferences: preferences, script: script) { work in
+            script.record(work)
+            work.progress(TranscriptionProgress(completed: 1, total: 2, cueIndex: 0))
+            overlap.enter()
+            defer { overlap.leave() }
+            try await gate.wait()
+            return sampleResult(cues: 1, failures: 0)
+        }
+        await queue.add(paths: ["/films/First.sup", "/films/Second.sup"])
+        let both = await waitUntil(queue) { queue in
+            overlap.peakValue >= 2 && queue.items.allSatisfy { item in
+                if case let .converting(completed, total) = item.status {
+                    return completed == 1 && total == 2
+                }
+                return false
+            }
+        }
+        XCTAssertTrue(both)
+        let meter = await queue.batchMeter
+        XCTAssertEqual(meter.fraction, 0.5, accuracy: 0.001)
+        XCTAssertEqual(script.works.count, 2)
+        XCTAssertTrue(script.works.allSatisfy { $0.maxConcurrent == 4 && $0.compute == .automatic && $0.handoff == .cgimage })
+        let second = await queue.items[1].id
+        await queue.cancel(id: second)
+        gate.openAll()
+        let finished = await waitUntil(queue) { queue in
+            !queue.items.contains(where: \.status.isActive)
+        }
+        XCTAssertTrue(finished)
+        let items = await queue.items
+        if case .done = items[0].status {} else {
+            XCTFail("the first file should finish, got \(items[0].status)")
+        }
+        XCTAssertEqual(items[1].status, .cancelled)
+        XCTAssertEqual(script.writes.map(\.0), ["/films/First.srt"])
+    }
+
+    func testParallelCuesAutoUsesProbedCoresAndLogsPerformanceWithoutMetal() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pgs-parallel-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            DebugLog.shared.reset()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        DebugLog.shared.configure(appName: AppIdentity.name, directory: directory, homeDirectory: "/Users/ada")
+        var preferences = ConversionPreferences.default
+        preferences.parallelCues = true
+        preferences.parallelCuesMode = .auto
+        preferences.experimentalMetalGPU = true
+        preferences.concurrency = 4
+        let script = Script(bytes: [
+            "/films/Movie.sup": makeShow(pts: 90_000, palette: [.limitedWhite(1)], objects: [singlePixelObject()])
+                + makeClear(pts: 180_000)
+        ])
+        let queue = await makeQueue(preferences: preferences, script: script) { work in
+            script.record(work)
+            return try await TranscriptionPipeline.run(work, recognizer: HelloRecognizer())
+        }
+        await MainActor.run {
+            queue.probedPerformanceCores = { 16 }
+        }
+        await queue.add(paths: ["/films/Movie.sup"])
+        let finished = await waitUntil(queue) { queue in
+            if case .done = queue.items.first?.status { return true }
+            return false
+        }
+        XCTAssertTrue(finished)
+        let work = try XCTUnwrap(script.works.first)
+        XCTAssertEqual(work.maxConcurrent, 6)
+        XCTAssertEqual(work.compute, .automatic)
+        XCTAssertEqual(work.handoff, .cgimage)
+        let text = DebugLog.shared.recentText()
+        XCTAssertTrue(text.contains("Metal GPU ignored because Parallel cues or Parallel files is on"))
+        XCTAssertTrue(text.contains("performance summary"))
+        XCTAssertTrue(text.contains("thermal state, not temperature"))
+        XCTAssertTrue(text.contains("plan cue workers 6 file workers 1 cap 12"))
+        XCTAssertFalse(text.contains("Hello"))
+    }
+
+    func testParallelOverwritePromptsStayOneAtATime() async {
+        var preferences = ConversionPreferences.default
+        preferences.parallelFiles = true
+        preferences.parallelFilesMode = .manual
+        preferences.parallelFilesCount = 2
+        let script = Script(files: ["/films/One.srt", "/films/Two.srt"])
+        let peak = PeakCounter()
+        let queue = await makeQueue(preferences: preferences, script: script) { _ in
+            sampleResult(cues: 1, failures: 0)
+        }
+        await MainActor.run {
+            queue.confirmReplace = { _ in
+                peak.enter()
+                try? await Task.sleep(nanoseconds: 80_000_000)
+                peak.leave()
+                return .replace(applyToAll: false)
+            }
+        }
+        await queue.add(paths: ["/films/One.sup", "/films/Two.sup"])
+        let finished = await waitUntil(queue) { queue in
+            queue.items.count == 2 && !queue.items.contains(where: \.status.isActive)
+        }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(peak.peakValue, 1)
+        XCTAssertEqual(Set(script.writes.map(\.0)), ["/films/One.srt", "/films/Two.srt"])
+    }
+
     func testSkipDoesNotConvertAndNamesCollisionsInsideABatch() async {
         let script = Script(files: ["/out/Movie.srt"])
         var preferences = ConversionPreferences.default
@@ -1690,6 +1807,31 @@ private struct HelloRecognizer: SubtitleRecognizing {
             confidence: 0.9,
             lines: [RecognizedLine(text: "Hello", confidence: 0.9, isItalic: true, top: 0, left: 0, height: 8)]
         )
+    }
+}
+
+private final class PeakCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = 0
+    private var peak = 0
+
+    func enter() {
+        lock.lock()
+        current += 1
+        peak = max(peak, current)
+        lock.unlock()
+    }
+
+    func leave() {
+        lock.lock()
+        current -= 1
+        lock.unlock()
+    }
+
+    var peakValue: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return peak
     }
 }
 

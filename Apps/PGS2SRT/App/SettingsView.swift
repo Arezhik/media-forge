@@ -288,6 +288,14 @@ private struct RecognitionSettings: View {
 private struct ExperimentalSettings: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(ConversionPreferenceKey.metalGPU) private var metalGPU = false
+    @AppStorage(ConversionPreferenceKey.parallelCues) private var parallelCues = false
+    @AppStorage(ConversionPreferenceKey.parallelCuesMode) private var parallelCuesMode = ParallelScalingMode.auto.rawValue
+    @AppStorage(ConversionPreferenceKey.parallelCuesCount) private var parallelCuesCount = ConversionPreferences.defaultParallelCuesCount
+    @AppStorage(ConversionPreferenceKey.parallelFiles) private var parallelFiles = false
+    @AppStorage(ConversionPreferenceKey.parallelFilesMode) private var parallelFilesMode = ParallelScalingMode.auto.rawValue
+    @AppStorage(ConversionPreferenceKey.parallelFilesCount) private var parallelFilesCount = ConversionPreferences.defaultParallelFilesCount
+
+    private static let diminishingReturns = "Going higher may result in diminishing returns."
 
     var body: some View {
         Form {
@@ -304,6 +312,66 @@ private struct ExperimentalSettings: View {
                 .toggleStyle(.switch)
                 .controlSize(.mini)
                 .accessibilityIdentifier("metalGPUSwitch")
+                Toggle(isOn: $parallelCues) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Parallel cues")
+                        Text("Off uses Settings › Recognition for how many pictures of one file are read together. On picks a conservative Auto count from this Mac’s performance cores, with a manual override. Metal GPU is ignored while this is on.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .accessibilityIdentifier("parallelCuesSwitch")
+                if parallelCues {
+                    Picker("Parallel cues limit", selection: $parallelCuesMode) {
+                        Text("Auto").tag(ParallelScalingMode.auto.rawValue)
+                        Text("Manual").tag(ParallelScalingMode.manual.rawValue)
+                    }
+                    .pickerStyle(.radioGroup)
+                    .accessibilityIdentifier("parallelCuesMode")
+                    if parallelCuesMode == ParallelScalingMode.manual.rawValue {
+                        Stepper(value: $parallelCuesCount, in: 2...8) {
+                            Text("Manual cues: \(parallelCuesCount)")
+                                .monospacedDigit()
+                        }
+                        .accessibilityIdentifier("parallelCuesStepper")
+                        Text(Self.diminishingReturns)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Toggle(isOn: $parallelFiles) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Parallel files")
+                        Text("Off converts one file at a time. On converts several files at once, up to a conservative Auto count for this Mac, with a manual override. Metal GPU is ignored while this is on.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .accessibilityIdentifier("parallelFilesSwitch")
+                if parallelFiles {
+                    Picker("Parallel files limit", selection: $parallelFilesMode) {
+                        Text("Auto").tag(ParallelScalingMode.auto.rawValue)
+                        Text("Manual").tag(ParallelScalingMode.manual.rawValue)
+                    }
+                    .pickerStyle(.radioGroup)
+                    .accessibilityIdentifier("parallelFilesMode")
+                    if parallelFilesMode == ParallelScalingMode.manual.rawValue {
+                        Stepper(value: $parallelFilesCount, in: 2...4) {
+                            Text("Manual files: \(parallelFilesCount)")
+                                .monospacedDigit()
+                        }
+                        .accessibilityIdentifier("parallelFilesStepper")
+                        Text(Self.diminishingReturns)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             } header: {
                 Text("Experimental")
             } footer: {
@@ -314,11 +382,23 @@ private struct ExperimentalSettings: View {
         .navigationTitle("Experimental")
         .onAppear { push() }
         .onChange(of: metalGPU) { _ in push() }
+        .onChange(of: parallelCues) { _ in push() }
+        .onChange(of: parallelCuesMode) { _ in push() }
+        .onChange(of: parallelCuesCount) { _ in push() }
+        .onChange(of: parallelFiles) { _ in push() }
+        .onChange(of: parallelFilesMode) { _ in push() }
+        .onChange(of: parallelFilesCount) { _ in push() }
     }
 
     private func push() {
         var preferences = model.preferences
         preferences.experimentalMetalGPU = metalGPU
+        preferences.parallelCues = parallelCues
+        preferences.parallelCuesMode = ParallelScalingMode(rawValue: parallelCuesMode) ?? .auto
+        preferences.parallelCuesCount = parallelCuesCount
+        preferences.parallelFiles = parallelFiles
+        preferences.parallelFilesMode = ParallelScalingMode(rawValue: parallelFilesMode) ?? .auto
+        preferences.parallelFilesCount = parallelFilesCount
         model.updatePreferences(preferences)
     }
 }

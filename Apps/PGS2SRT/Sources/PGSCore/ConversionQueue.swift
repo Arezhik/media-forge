@@ -141,6 +141,8 @@ public struct ConversionWork: Sendable {
     /// From Settings or the CLI. Settings always uses `cgimage`.
     public var handoff: OCRHandoff
     public var progress: @Sendable (TranscriptionProgress) -> Void
+    /// Seconds for one cue's recognizer call. The queue uses this for the performance summary.
+    public var onCueTiming: (@Sendable (TimeInterval) -> Void)?
 
     public init(
         data: Data,
@@ -151,7 +153,8 @@ public struct ConversionWork: Sendable {
         retryIfNoText: Bool = ConversionPreferences.defaultRetryIfNoText,
         compute: OCRComputeRoute = .automatic,
         handoff: OCRHandoff = .cgimage,
-        progress: @escaping @Sendable (TranscriptionProgress) -> Void = { _ in }
+        progress: @escaping @Sendable (TranscriptionProgress) -> Void = { _ in },
+        onCueTiming: (@Sendable (TimeInterval) -> Void)? = nil
     ) {
         self.data = data
         self.languages = languages
@@ -162,6 +165,7 @@ public struct ConversionWork: Sendable {
         self.compute = compute
         self.handoff = handoff
         self.progress = progress
+        self.onCueTiming = onCueTiming
     }
 }
 
@@ -230,7 +234,8 @@ public extension TranscriptionPipeline {
             languages: languages,
             maxConcurrent: max(1, work.maxConcurrent),
             italics: work.italics,
-            keepPictures: work.keepPictures
+            keepPictures: work.keepPictures,
+            onCueTiming: work.onCueTiming
         )
         return try await pipeline.transcribeFile(
             data: work.data,
@@ -240,8 +245,9 @@ public extension TranscriptionPipeline {
     }
 }
 
-/// The queue behind the window. Files run one at a time. Pictures inside a file
-/// run together, up to the concurrency setting. UI updates stay on the main actor.
+/// The queue behind the window. Files run one at a time unless Parallel files is on.
+/// Pictures inside a file run together, up to the Recognition stepper, or the
+/// Parallel cues plan when that flag is on. UI updates stay on the main actor.
 /// Reading, recognition, and writing hop off it.
 @MainActor
 public final class ConversionQueue {
@@ -265,7 +271,15 @@ public final class ConversionQueue {
     private let progressSink = ProgressSink()
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private var startedAt: [UUID: Date] = [:]
-    private var pumpTask: Task<Void, Never>?
+    /// Rows whose file task has started and has not finished. Parallel files uses this as the slot count.
+    private var claimedIDs: Set<UUID> = []
+    private let dialogTurn = DialogTurn()
+    nonisolated private let performanceWatch = PerformanceWatch()
+    /// Performance-core count for Auto. Tests pass a fixed number.
+    public var probedPerformanceCores: @Sendable () -> Int = {
+        MachineCoreProbe.performanceCores()
+    }
+    private var loggedMetalIgnore = false
     private var reserved: Set<String> = []
     private var batch = BatchOutcome.zero
     private var batchOpen = false
@@ -303,6 +317,10 @@ public final class ConversionQueue {
                 self?.applyProgress(id: id, completed: completed, total: total)
             }
         }
+    }
+
+    deinit {
+        _ = performanceWatch.stop()
     }
 
     /// Add dropped or opened paths. Folders are searched for `.sup` and `.mkv` files.
@@ -547,16 +565,35 @@ public final class ConversionQueue {
         }
     }
 
+    /// One converting row keeps today's fraction. Two or more add each in-flight fraction
+    /// so the Dock meter is not stuck on the first file.
     private func currentUnitFraction() -> Double {
+        var fractions: [Double] = []
+        var convertingCount = 0
+        var extracting = false
         for item in items {
             let statuses = item.tracks.isEmpty ? [item.status] : item.tracks.map(\.status)
             for status in statuses {
-                if case let .converting(completed, total) = status, total > 0 {
-                    return min(1, Double(completed) / Double(total))
+                switch status {
+                case let .converting(completed, total):
+                    convertingCount += 1
+                    if total > 0 {
+                        fractions.append(min(1, Double(completed) / Double(total)))
+                    }
+                case .extracting:
+                    extracting = true
+                default:
+                    break
                 }
             }
         }
-        if items.contains(where: { if case .extracting = $0.status { return true }; return false }) {
+        if convertingCount >= 2 {
+            return fractions.reduce(0, +)
+        }
+        if let only = fractions.first {
+            return only
+        }
+        if extracting {
             return extractFraction
         }
         return 0
@@ -580,51 +617,56 @@ public final class ConversionQueue {
             extractFraction = 0
             reserved.removeAll()
             rememberedOverwrite = nil
+            loggedMetalIgnore = false
             onBatchStarted?()
         }
     }
 
     private func startPump() {
-        guard pumpTask == nil else { return }
-        pumpTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.pump()
-            self.endPump()
-        }
-    }
-
-    private func pump() async {
-        while !Task.isCancelled {
-            guard let id = nextWaitingID() else { return }
-            await runJob(id)
-        }
-    }
-
-    private func endPump() {
-        pumpTask = nil
-        if nextWaitingID() != nil {
-            startPump()
-        } else {
-            finishBatchIfIdle()
+        let limit = max(1, currentPlan().fileWorkers)
+        while claimedIDs.count < limit, let id = nextWaitingID() {
+            claimedIDs.insert(id)
+            let job = Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.perform(id)
+                self.claimedIDs.remove(id)
+                self.tasks[id] = nil
+                self.startPump()
+                self.finishBatchIfIdle()
+            }
+            tasks[id] = job
         }
     }
 
     private func nextWaitingID() -> UUID? {
         items.first { item in
             guard case .waiting = item.status else { return false }
+            if claimedIDs.contains(item.id) { return false }
             if item.awaitsTrackList || item.awaitsTrackChoice { return false }
             return true
         }?.id
     }
 
-    private func runJob(_ id: UUID) async {
-        let job = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.perform(id)
-        }
-        tasks[id] = job
-        await job.value
-        tasks[id] = nil
+    private func currentPlan() -> ParallelWorkPlan {
+        let preferences = storedPreferences
+        return ParallelWorkPlan.resolve(
+            ParallelWorkRequest(
+                parallelCues: preferences.parallelCues,
+                cuesMode: preferences.parallelCuesMode,
+                cuesManualCount: preferences.parallelCuesCount,
+                parallelFiles: preferences.parallelFiles,
+                filesMode: preferences.parallelFilesMode,
+                filesManualCount: preferences.parallelFilesCount,
+                recognitionConcurrency: preferences.concurrency,
+                probedCores: probedPerformanceCores()
+            )
+        )
+    }
+
+    private func noteMetalIgnored() {
+        guard !loggedMetalIgnore else { return }
+        loggedMetalIgnore = true
+        DebugLog.shared.record(.ocr, "Metal GPU ignored because Parallel cues or Parallel files is on")
     }
 
     private func perform(_ id: UUID) async {
@@ -873,7 +915,14 @@ public final class ConversionQueue {
     ) async -> [PGSSubtitleTrack]? {
         if preferences.chooseMKVTrack, let chooseTrack {
             DebugLog.shared.record(.mkv, "Asking which track in \(fileName)")
-            let choice = await chooseTrack(fileName, parsed, suggested.id)
+            let choice: MKVTrackChoice
+            await dialogTurn.acquire()
+            defer { dialogTurn.release() }
+            if Task.isCancelled || !isStillRunning(id) {
+                setStatus(id, .cancelled)
+                return nil
+            }
+            choice = await chooseTrack(fileName, parsed, suggested.id)
             if Task.isCancelled || !isStillRunning(id) {
                 setStatus(id, .cancelled)
                 return nil
@@ -1209,8 +1258,14 @@ public final class ConversionQueue {
     }
 
     /// Asks only when a callback is installed. Otherwise Overwrite replaces the file.
+    /// Overwrite prompts stay one at a time. A file that does not need a prompt does not wait.
     private func askToReplace(_ path: String) async -> OverwriteAnswer {
         guard let confirmReplace else { return .replace(applyToAll: false) }
+        await dialogTurn.acquire()
+        defer { dialogTurn.release() }
+        if Task.isCancelled {
+            return .cancel
+        }
         return await confirmReplace(path)
     }
 
@@ -1230,6 +1285,25 @@ public final class ConversionQueue {
         let reviewID = trackID ?? id
         var spilledDirectory: String?
         let fileName = items.first(where: { $0.id == id })?.name ?? FileIntake.lastComponent(readPath)
+        let plan = currentPlan()
+        let route = plan.ignoresMetal ? OCRRequestRoute.automatic : preferences.ocrRequest
+        if plan.ignoresMetal && preferences.experimentalMetalGPU {
+            noteMetalIgnored()
+        }
+        let watch = performanceWatch
+        watch.start(
+            probe: PerformanceProbes.live(),
+            parallelCues: preferences.parallelCues,
+            parallelFiles: preferences.parallelFiles,
+            cueWorkers: plan.cueWorkers,
+            fileWorkers: plan.fileWorkers,
+            inFlightCap: plan.inFlightCap
+        )
+        let fileStarted = Date()
+        var producedCues = 0
+        defer {
+            watch.noteFile(wallSeconds: Date().timeIntervalSince(fileStarted), cueCount: producedCues)
+        }
         do {
             try Task.checkCancellation()
             let data: Data
@@ -1250,14 +1324,17 @@ public final class ConversionQueue {
             let work = ConversionWork(
                 data: data,
                 languages: [preferences.language],
-                maxConcurrent: preferences.concurrency,
+                maxConcurrent: plan.cueWorkers,
                 italics: preferences.experimentalItalics,
                 keepPictures: true,
                 retryIfNoText: preferences.retryIfNoText,
-                compute: preferences.ocrRequest.compute,
-                handoff: preferences.ocrRequest.handoff,
+                compute: route.compute,
+                handoff: route.handoff,
                 progress: { progress in
                     sink.send(id: reviewID, completed: progress.completed, total: progress.total)
+                },
+                onCueTiming: { seconds in
+                    watch.noteCue(seconds)
                 }
             )
             let result = try await offMain {
@@ -1268,6 +1345,7 @@ public final class ConversionQueue {
                 ReviewArchive.pack(result, flagLowConfidence: preferences.flagLowConfidence)
             }
             spilledDirectory = packed.pictureDirectory
+            producedCues = packed.cueCount
             let timing = preferences.saveTiming
             if timing == .immediately {
                 let srt = packed.srt
@@ -1503,9 +1581,11 @@ public final class ConversionQueue {
     }
 
     private func finishBatchIfIdle() {
-        guard batchOpen, pumpTask == nil else { return }
+        guard batchOpen else { return }
+        guard claimedIDs.isEmpty else { return }
         guard !items.contains(where: \.status.isActive) else { return }
         batchOpen = false
+        logPerformanceSummary()
         let outcome = batch
         let elapsed = Date().timeIntervalSince(batchStartedAt ?? Date())
         let text = BatchSummaryText.finished(outcome, elapsed: elapsed)
@@ -1514,6 +1594,12 @@ public final class ConversionQueue {
         DebugLog.shared.record(.queue, "Batch finished. \(text)")
         onBatchFinished?(outcome)
         publish()
+    }
+
+    private func logPerformanceSummary() {
+        guard performanceWatch.isRunning else { return }
+        let text = performanceWatch.stop().rendered()
+        DebugLog.shared.record(.ocr, text)
     }
 
     private func logOutcome(name: String, id: UUID, status: ConversionStatus) {
@@ -1624,6 +1710,56 @@ private enum TemporaryExtract {
         } catch {
             let detail = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
             DebugLog.shared.record(.mkv, "Temp folder removal failed \(name): \(detail)", isWarning: true)
+        }
+    }
+}
+
+/// One overwrite prompt or MKV track prompt at a time. Conversion itself does not take this.
+/// One overwrite or track dialog at a time. The lock is taken only inside
+/// `withLock`, never from the async function, so Swift 6 accepts it.
+private final class DialogTurn: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if tryAcquire() { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            if self.acquireOrEnqueue(continuation) {
+                continuation.resume()
+            }
+        }
+    }
+
+    func release() {
+        let next: CheckedContinuation<Void, Never>? = lock.withLock {
+            guard held else { return nil }
+            let next = waiters.isEmpty ? nil : waiters.removeFirst()
+            if next == nil {
+                held = false
+            }
+            return next
+        }
+        next?.resume()
+    }
+
+    private func tryAcquire() -> Bool {
+        lock.withLock {
+            if held { return false }
+            held = true
+            return true
+        }
+    }
+
+    /// True when this caller holds the turn and should resume immediately.
+    private func acquireOrEnqueue(_ continuation: CheckedContinuation<Void, Never>) -> Bool {
+        lock.withLock {
+            if !held {
+                held = true
+                return true
+            }
+            waiters.append(continuation)
+            return false
         }
     }
 }
