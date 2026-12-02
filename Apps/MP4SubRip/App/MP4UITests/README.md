@@ -70,6 +70,8 @@ There is no blocking tool banner. ffmpeg reports a path or `Not found` in Settin
 
 `DummyMP4QueueUITests` seeds `sample.mp4`, checks Save to, and checks that Extract is enabled only while the row is Pending.
 
+`QueueNameCellUITests` seeds `a.mp4` and `b.mp4`. Both names show in the queue, and the app is still in the foreground after the probe settles. Adding the same path again is not driven here: Add Files opens a panel. `QueueRulesTests` covers that duplicate.
+
 `ExtractionModeUITests` switches Parallel and One at a Time. This replaces `Phase3ModeAndFeedbackUITests`.
 
 `SettingsEssentialsUITests` checks the output folder, Skip / Overwrite, the concurrency stepper, the language-code toggle, and a settled ffmpeg row.

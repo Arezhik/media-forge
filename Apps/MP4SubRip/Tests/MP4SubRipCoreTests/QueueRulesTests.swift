@@ -63,6 +63,18 @@ final class QueueRulesTests: XCTestCase {
         XCTAssertEqual(JobStatus.failed(reason: readOnly ?? "").summary, "Failed · Read-only folder")
     }
 
+    /// The duplicate path that flashes the 1.2 s row highlight. A path already
+    /// in the queue is reported, and no second row is created.
+    func testAddingAnExistingPathReportsThatRowAndAddsNothing() {
+        let existing = QueueItem(path: "/m/sample.mp4", status: .waiting)
+        let items = [existing]
+        let p = existing.path
+        let addition = QueueList.adding([p], to: items)
+        XCTAssertEqual(addition.duplicateIDs, [existing.id])
+        XCTAssertEqual(addition.addedCount, 0)
+        XCTAssertEqual(addition.items.map(\.id), [existing.id])
+    }
+
     func testAddingAPathTwiceDoesNotCreateASecondRow() {
         let first = QueueList.adding(["/m/a.mp4"], to: [])
         XCTAssertEqual(first.addedCount, 1)
