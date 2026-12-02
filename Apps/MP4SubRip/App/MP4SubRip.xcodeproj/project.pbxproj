@@ -22,6 +22,7 @@
 		5CAF3DDAF0D89312A4B449FE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05B82AD68FAC7C6DB19DF330 /* AppDelegate.swift */; };
 		5E150D6CF09B76D39A86E072 /* UITestingLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACE73ACD94D5B8833412F665 /* UITestingLaunch.swift */; };
 		7255EE65D5F132DDCCBF73CE /* MP4SubRipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC68C7D2A959F4F949F46154 /* MP4SubRipApp.swift */; };
+		87D584CED029355CAFB38F34 /* QueueNameCellUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A236A2F5C08594F4A54AFB29 /* QueueNameCellUITests.swift */; };
 		9BEE2503EEAE968C71F5D8BF /* ExtractionModeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E72C78D9FEE71BF8E1100CE /* ExtractionModeUITests.swift */; };
 		A4DFE28EF4ED0D85FBE25AAF /* QueueRowComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCDEF2F97EAF6B13C98D9026 /* QueueRowComponent.swift */; };
 		B03720F58E12F0BD5004D6C8 /* DebugLogSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9456220548F18AF182996979 /* DebugLogSupport.swift */; };
@@ -63,6 +64,7 @@
 		9456220548F18AF182996979 /* DebugLogSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLogSupport.swift; sourceTree = "<group>"; };
 		9857DE462970D5CFBD476AF0 /* DummyMP4QueueUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DummyMP4QueueUITests.swift; sourceTree = "<group>"; };
 		9E72C78D9FEE71BF8E1100CE /* ExtractionModeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtractionModeUITests.swift; sourceTree = "<group>"; };
+		A236A2F5C08594F4A54AFB29 /* QueueNameCellUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueNameCellUITests.swift; sourceTree = "<group>"; };
 		A77EA6FD4DACAA51FA1AD91A /* MainWindowSmokeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowSmokeUITests.swift; sourceTree = "<group>"; };
 		AC68C7D2A959F4F949F46154 /* MP4SubRipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MP4SubRipApp.swift; sourceTree = "<group>"; };
 		ACE73ACD94D5B8833412F665 /* UITestingLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestingLaunch.swift; sourceTree = "<group>"; };
@@ -114,6 +116,7 @@
 				9E72C78D9FEE71BF8E1100CE /* ExtractionModeUITests.swift */,
 				A77EA6FD4DACAA51FA1AD91A /* MainWindowSmokeUITests.swift */,
 				202D94A0A87D3A6518A90A0C /* MenuBarUITests.swift */,
+				A236A2F5C08594F4A54AFB29 /* QueueNameCellUITests.swift */,
 				8BD28C9E00D86EA93198430E /* SettingsEssentialsUITests.swift */,
 				333232E6821E3A78448FBA63 /* UnsupportedFileUITests.swift */,
 			);
@@ -321,6 +324,7 @@
 				45170268B66607ECDE39F1F2 /* MainWindowSmokeUITests.swift in Sources */,
 				ED324A8129A835D8AC50E4DF /* MenuBarUITests.swift in Sources */,
 				1C49DC3FF54D482C799D9D7D /* ModePickerComponent.swift in Sources */,
+				87D584CED029355CAFB38F34 /* QueueNameCellUITests.swift in Sources */,
 				A4DFE28EF4ED0D85FBE25AAF /* QueueRowComponent.swift in Sources */,
 				488DE3D1F25DEE9C867530D6 /* SaveToComponent.swift in Sources */,
 				0F296552B3724C684CB53F22 /* SettingsEssentialsUITests.swift in Sources */,
@@ -353,7 +357,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 18;
+				CURRENT_PROJECT_VERSION = 19;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -365,7 +369,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.MP4SubRip;
 				PRODUCT_NAME = MP4SubRip;
@@ -449,7 +453,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 18;
+				CURRENT_PROJECT_VERSION = 19;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -461,7 +465,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.MP4SubRip;
 				PRODUCT_NAME = MP4SubRip;

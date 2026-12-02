@@ -161,7 +161,7 @@ struct ContentView: View {
     private var queueTable: some View {
         Table(tableRows, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("Name", value: \.fileName) { item in
-                NameCell(item: item)
+                NameCell(item: item, isHighlighted: model.highlightedIDs.contains(item.id))
             }
             .width(min: 200, ideal: 264)
 
@@ -181,7 +181,13 @@ struct ContentView: View {
             .width(min: 120, ideal: 196, max: 320)
 
             TableColumn("") { item in
-                ActionsCell(item: item)
+                let id = item.id
+                ActionsCell(
+                    item: item,
+                    reveal: { model.reveal(ids: [id]) },
+                    retry: { model.retry(ids: [id]) },
+                    remove: { model.remove(ids: [id]) }
+                )
             }
             .width(min: 56, ideal: 56, max: 56)
         }
@@ -395,8 +401,8 @@ struct ContentView: View {
 }
 
 private struct NameCell: View {
-    @EnvironmentObject private var model: AppModel
     let item: QueueItem
+    let isHighlighted: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -422,7 +428,7 @@ private struct NameCell: View {
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            if model.highlightedIDs.contains(item.id) {
+            if isHighlighted {
                 RoundedRectangle(cornerRadius: 6)
                     .fill(Color.accentColor.opacity(0.28))
             }
@@ -642,24 +648,26 @@ private struct OutputCell: View {
 }
 
 private struct ActionsCell: View {
-    @EnvironmentObject private var model: AppModel
     let item: QueueItem
+    let reveal: () -> Void
+    let retry: () -> Void
+    let remove: () -> Void
 
     var body: some View {
         HStack(spacing: 2) {
             if !item.status.outputPaths.isEmpty {
                 IconAction(systemName: "magnifyingglass", help: "Reveal in Finder", label: "Reveal \(item.fileName) in Finder") {
-                    model.reveal(ids: [item.id])
+                    reveal()
                 }
             }
             if item.status.canRetry {
                 IconAction(systemName: "arrow.clockwise", help: "Retry", label: "Retry \(item.fileName)") {
-                    model.retry(ids: [item.id])
+                    retry()
                 }
             }
             if item.status.canRemove {
                 IconAction(systemName: "xmark", help: "Remove from the list. The file on disk is not touched.", label: "Remove \(item.fileName) from the list") {
-                    model.remove(ids: [item.id])
+                    remove()
                 }
             }
         }
