@@ -47,6 +47,8 @@ public struct ConversionPreferences: Equatable, Sendable {
     public var retryIfNoText: Bool
     /// When on, cues read below 60% confidence are marked to check. The `.srt` is unchanged.
     public var flagLowConfidence: Bool
+    /// Settings "Metal GPU". Off keeps the automatic recognizer and a CGImage handoff.
+    public var experimentalMetalGPU: Bool
 
     public static let defaultLanguage = "en-US"
     public static let defaultRetryIfNoText = true
@@ -64,7 +66,8 @@ public struct ConversionPreferences: Equatable, Sendable {
         saveTiming: SaveTiming = .immediately,
         batchNotification: BatchNotificationPolicy = .whenBatchFinishes,
         retryIfNoText: Bool = defaultRetryIfNoText,
-        flagLowConfidence: Bool = true
+        flagLowConfidence: Bool = true,
+        experimentalMetalGPU: Bool = false
     ) {
         self.placement = placement
         self.language = language
@@ -76,6 +79,12 @@ public struct ConversionPreferences: Equatable, Sendable {
         self.batchNotification = batchNotification
         self.retryIfNoText = retryIfNoText
         self.flagLowConfidence = flagLowConfidence
+        self.experimentalMetalGPU = experimentalMetalGPU
+    }
+
+    /// Off is the current recognizer. On is `metal-main` with a CGImage handoff.
+    public var ocrRequest: OCRRequestRoute {
+        experimentalMetalGPU ? .settingsMetalGPU : .automatic
     }
 
     public static let `default` = ConversionPreferences(
@@ -88,7 +97,8 @@ public struct ConversionPreferences: Equatable, Sendable {
         saveTiming: .immediately,
         batchNotification: .whenBatchFinishes,
         retryIfNoText: defaultRetryIfNoText,
-        flagLowConfidence: true
+        flagLowConfidence: true,
+        experimentalMetalGPU: false
     )
 
     /// Language, concurrency, and folder text the queue can use without further checks.
@@ -117,6 +127,8 @@ public enum ConversionPreferenceKey {
     public static let batchNotification = "batchNotification"
     public static let retryIfNoText = "retryIfNoText"
     public static let flagLowConfidence = "flagLowConfidence"
+    /// Missing key stays off. The switch lives under Settings › Experimental.
+    public static let metalGPU = "experimental.metalGPU"
 
     public static let placementNextToSource = "nextToSource"
     public static let placementFolder = "folder"
@@ -152,6 +164,7 @@ public enum ConversionPreferenceStore {
         defaults.set(preferences.batchNotification.rawValue, forKey: ConversionPreferenceKey.batchNotification)
         defaults.set(preferences.retryIfNoText, forKey: ConversionPreferenceKey.retryIfNoText)
         defaults.set(preferences.flagLowConfidence, forKey: ConversionPreferenceKey.flagLowConfidence)
+        defaults.set(preferences.experimentalMetalGPU, forKey: ConversionPreferenceKey.metalGPU)
     }
 
     private static func read(from defaults: UserDefaults) -> ConversionPreferences {
@@ -187,6 +200,13 @@ public enum ConversionPreferenceStore {
         } else {
             flagLowConfidence = defaults.bool(forKey: ConversionPreferenceKey.flagLowConfidence)
         }
+        // A missing key stays off. `bool(forKey:)` would also be off, and this keeps that explicit.
+        let experimentalMetalGPU: Bool
+        if defaults.object(forKey: ConversionPreferenceKey.metalGPU) == nil {
+            experimentalMetalGPU = false
+        } else {
+            experimentalMetalGPU = defaults.bool(forKey: ConversionPreferenceKey.metalGPU)
+        }
         return ConversionPreferences(
             placement: placement,
             language: language,
@@ -197,7 +217,8 @@ public enum ConversionPreferenceStore {
             saveTiming: saveTiming,
             batchNotification: batchNotification,
             retryIfNoText: retryIfNoText,
-            flagLowConfidence: flagLowConfidence
+            flagLowConfidence: flagLowConfidence,
+            experimentalMetalGPU: experimentalMetalGPU
         )
     }
 }
@@ -225,6 +246,7 @@ extension ConversionPreferences {
         let retry = retryIfNoText ? "on" : "off"
         let choose = chooseMKVTrack ? "on" : "off"
         let flag = flagLowConfidence ? "on" : "off"
+        let metal = experimentalMetalGPU ? "on" : "off"
         let when = saveTiming == .afterReview ? "hold for review" : "save right away"
         let notifications: String
         switch batchNotification {
@@ -235,6 +257,6 @@ extension ConversionPreferences {
         case .never:
             notifications = "off"
         }
-        return "language \(language), save \(place), if the .srt exists \(existing), \(concurrency) pictures at a time, italics \(italics), choose MKV track \(choose), after conversion \(when), notifications \(notifications), retry if no text \(retry), flag lines below 60% \(flag)"
+        return "language \(language), save \(place), if the .srt exists \(existing), \(concurrency) pictures at a time, italics \(italics), choose MKV track \(choose), after conversion \(when), notifications \(notifications), retry if no text \(retry), flag lines below 60% \(flag), metal GPU \(metal)"
     }
 }

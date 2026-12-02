@@ -1,8 +1,9 @@
 # PGS2SRT CI for the app at Apps/PGS2SRT.
 # Three jobs: Linux tests, macOS tests, and the universal unsigned app
 # with PGS2SRT-universal.zip as the download. The universal job also builds
-# the pgs2srt command-line tool and runs on the xcode-27 runner. Vision unit
-# tests stay on macos-latest.
+# the pgs2srt command-line tool, uploads pgs2srt-cli-benchmark (binary, script,
+# and README), and runs on the xcode-27 runner. Vision unit tests stay on
+# macos-latest.
 # Swift 6.2.4 is pinned here and in Apps/PGS2SRT/.cursor/environment.json.
 # $GITHUB_WORKSPACE is the monorepo root. Run steps use Apps/PGS2SRT as the
 # working directory. Build directories, the zip, and upload-artifact paths include
@@ -256,3 +257,48 @@ jobs:
           path: Apps/PGS2SRT/PGS2SRT-universal.zip
           if-no-files-found: error
           archive: false
+
+      - name: Build universal CLI benchmark kit
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift build -c release --arch arm64 --arch x86_64 --product pgs2srt
+          BIN=".build/apple/Products/Release/pgs2srt"
+          if [ ! -f "$BIN" ]; then
+            BIN=""
+            while IFS= read -r candidate; do
+              archs="$(lipo -archs "$candidate" 2>/dev/null || true)"
+              if echo "$archs" | grep -qw arm64 && echo "$archs" | grep -qw x86_64; then
+                BIN="$candidate"
+                break
+              fi
+            done < <(find .build -type f -name pgs2srt -perm -111)
+          fi
+          if [ -z "$BIN" ] || [ ! -f "$BIN" ]; then
+            echo "Universal release pgs2srt was not produced"
+            find .build -type f -name pgs2srt -print || true
+            exit 1
+          fi
+          test -x "$BIN"
+          lipo -info "$BIN"
+          ARCHS="$(lipo -archs "$BIN")"
+          echo "Benchmark pgs2srt architectures: $ARCHS"
+          echo "$ARCHS" | grep -qw arm64
+          echo "$ARCHS" | grep -qw x86_64
+          STAGE="$GITHUB_WORKSPACE/Apps/PGS2SRT/pgs2srt-cli-benchmark"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          cp "$BIN" "$STAGE/pgs2srt"
+          cp scripts/benchmark/run-benchmark.sh "$STAGE/run-benchmark.sh"
+          cp scripts/benchmark/README.txt "$STAGE/README.txt"
+          chmod +x "$STAGE/pgs2srt" "$STAGE/run-benchmark.sh"
+          test -x "$STAGE/pgs2srt"
+          test -x "$STAGE/run-benchmark.sh"
+          test -s "$STAGE/README.txt"
+
+      - name: Upload CLI benchmark kit
+        uses: actions/upload-artifact@v7
+        with:
+          name: pgs2srt-cli-benchmark
+          path: Apps/PGS2SRT/pgs2srt-cli-benchmark
+          if-no-files-found: error

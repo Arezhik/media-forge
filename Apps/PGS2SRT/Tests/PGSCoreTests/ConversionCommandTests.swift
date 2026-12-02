@@ -11,8 +11,12 @@ final class ConversionCommandTests: XCTestCase {
         XCTAssertEqual(command.outputPath, "Films/Movie.srt")
         XCTAssertEqual(command.languages, ["en-US"])
         XCTAssertEqual(command.jobs, 4)
+        XCTAssertEqual(command.runLimit, 4)
         XCTAssertFalse(command.italics)
         XCTAssertTrue(command.retryIfNoText)
+        XCTAssertEqual(command.compute, .automatic)
+        XCTAssertEqual(command.handoff, .cgimage)
+        XCTAssertFalse(command.benchmark)
     }
 
     func testExplicitOutputLanguagesAndJobs() throws {
@@ -46,6 +50,60 @@ final class ConversionCommandTests: XCTestCase {
         XCTAssertFalse(noRetryCommand.retryIfNoText)
         XCTAssertFalse(noRetryCommand.italics)
         XCTAssertTrue(ConversionCommand.helpText.contains("experimental") || ConversionCommand.helpText.contains("Experimental"))
+        XCTAssertTrue(ConversionCommand.helpText.contains("--compute"))
+        XCTAssertTrue(ConversionCommand.helpText.contains("--handoff"))
+        XCTAssertTrue(ConversionCommand.helpText.contains("--benchmark"))
+        XCTAssertTrue(ConversionCommand.helpText.contains("Apple Vision"))
+    }
+
+    func testComputeHandoffAndBenchmark() throws {
+        let parsed = try ConversionCommand.parse([
+            "pgs2srt",
+            "--compute", "metal-main",
+            "--handoff", "ciimage",
+            "--benchmark",
+            "--jobs", "8",
+            "Movie.sup"
+        ])
+        guard case let .convert(command) = parsed else {
+            return XCTFail("expected a conversion")
+        }
+        XCTAssertEqual(command.compute, .metalMain)
+        XCTAssertEqual(command.handoff, .ciimage)
+        XCTAssertTrue(command.benchmark)
+        XCTAssertEqual(command.jobs, 8)
+        XCTAssertEqual(command.runLimit, 1)
+
+        let equals = try ConversionCommand.parse([
+            "pgs2srt", "--compute=metal-all", "--handoff=cgimage", "Movie.sup"
+        ])
+        guard case let .convert(equalCommand) = equals else {
+            return XCTFail("expected a conversion")
+        }
+        XCTAssertEqual(equalCommand.compute, .metalAll)
+        XCTAssertEqual(equalCommand.handoff, .cgimage)
+        XCTAssertFalse(equalCommand.benchmark)
+        XCTAssertEqual(equalCommand.runLimit, 4)
+
+        let jobsOnly = try ConversionCommand.parse(["pgs2srt", "--jobs", "4", "Movie.sup"])
+        guard case let .convert(jobsCommand) = jobsOnly else {
+            return XCTFail("expected a conversion")
+        }
+        XCTAssertFalse(jobsCommand.benchmark)
+        XCTAssertEqual(jobsCommand.jobs, 4)
+        XCTAssertEqual(jobsCommand.runLimit, 4)
+    }
+
+    func testUnknownComputeDoesNotRun() {
+        XCTAssertThrowsError(try ConversionCommand.parse(["pgs2srt", "a.sup", "--compute", "gpu"])) { error in
+            XCTAssertEqual(error as? ConversionCommandError, .invalidCompute("gpu"))
+        }
+        XCTAssertThrowsError(try ConversionCommand.parse(["pgs2srt", "a.sup", "--compute"])) { error in
+            XCTAssertEqual(error as? ConversionCommandError, .missingCompute)
+        }
+        XCTAssertThrowsError(try ConversionCommand.parse(["pgs2srt", "a.sup", "--handoff", "gpu"])) { error in
+            XCTAssertEqual(error as? ConversionCommandError, .invalidHandoff("gpu"))
+        }
     }
 
     func testHelpAndErrors() throws {

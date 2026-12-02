@@ -14,10 +14,42 @@ final class VisionOCRTests: XCTestCase {
         XCTAssertTrue(request.usesLanguageCorrection)
         XCTAssertFalse(request.automaticallyDetectsLanguage)
         XCTAssertEqual(request.recognitionLanguages, ["en-US"])
+        XCTAssertNil(request.computeDevice(for: .main))
+        XCTAssertNil(request.computeDevice(for: .postProcessing))
 
         let custom = VisionOCR.makeRequest(languages: [" fr-FR ", "", "de-DE"])
         XCTAssertEqual(custom.recognitionLanguages, ["fr-FR", "de-DE"])
         XCTAssertEqual(custom.recognitionLevel, .accurate)
+        XCTAssertNil(custom.computeDevice(for: .main))
+
+        let metalMain = VisionOCR.makeRequest(languages: [], route: .metalMain)
+        XCTAssertEqual(metalMain.recognitionLevel, .accurate)
+        XCTAssertTrue(metalMain.usesLanguageCorrection)
+        XCTAssertEqual(metalMain.recognitionLanguages, ["en-US"])
+        let metalAll = VisionOCR.makeRequest(languages: ["en-US"], route: .metalAll)
+        XCTAssertEqual(metalAll.recognitionLevel, .accurate)
+        XCTAssertEqual(metalAll.recognitionLanguages, ["en-US"])
+    }
+
+    /// `supportedComputeStageDevices` is not KVC-compliant. The automatic route
+    /// must still return, and it must not assign a compute device.
+    func testAutomaticRequestWithoutComputeStageKeyDoesNotCrash() {
+        let request = VisionOCR.makeRequest(languages: [])
+        XCTAssertEqual(request.recognitionLevel, .accurate)
+        XCTAssertTrue(request.usesLanguageCorrection)
+        XCTAssertFalse(request.automaticallyDetectsLanguage)
+        XCTAssertEqual(request.recognitionLanguages, ["en-US"])
+        XCTAssertNil(request.computeDevice(for: .main))
+        XCTAssertNil(request.computeDevice(for: .postProcessing))
+
+        let notices = OnceLogger()
+        let metalMain = VisionOCR.makeRequest(languages: [], route: .metalMain, notices: notices)
+        XCTAssertEqual(metalMain.recognitionLevel, .accurate)
+        XCTAssertTrue(metalMain.usesLanguageCorrection)
+        XCTAssertEqual(metalMain.recognitionLanguages, ["en-US"])
+        let metalAll = VisionOCR.makeRequest(languages: ["en-US"], route: .metalAll, notices: notices)
+        XCTAssertEqual(metalAll.recognitionLevel, .accurate)
+        XCTAssertEqual(metalAll.recognitionLanguages, ["en-US"])
     }
 
     func testBlankImageDoesNotInventText() async throws {

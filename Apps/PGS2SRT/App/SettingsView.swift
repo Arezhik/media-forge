@@ -3,7 +3,7 @@ import SwiftUI
 import UserNotifications
 import PGSCore
 
-/// General, Recognition, and Notifications. The last pane is restored next time.
+/// General, Recognition, Notifications, and Experimental. The last pane is restored next time.
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(SettingsPane.storageKey) private var pane = SettingsPane.general.rawValue
@@ -23,6 +23,10 @@ struct SettingsView: View {
                 .settingsPane()
                 .tabItem { Label("Notifications", systemImage: "bell") }
                 .tag(SettingsPane.notifications.rawValue)
+            ExperimentalSettings()
+                .settingsPane()
+                .tabItem { Label("Experimental", systemImage: "memorychip") }
+                .tag(SettingsPane.experimental.rawValue)
         }
         .background(SettingsWindowChrome())
         .onAppear { refreshNotificationAccess() }
@@ -54,6 +58,7 @@ private enum SettingsPane: String {
     case general
     case recognition
     case notifications
+    case experimental
 }
 
 private enum SettingsSymbol {
@@ -276,6 +281,44 @@ private struct RecognitionSettings: View {
         preferences.experimentalItalics = experimentalItalics
         preferences.retryIfNoText = retryIfNoText
         preferences.flagLowConfidence = flagLowConfidence
+        model.updatePreferences(preferences)
+    }
+}
+
+private struct ExperimentalSettings: View {
+    @EnvironmentObject private var model: AppModel
+    @AppStorage(ConversionPreferenceKey.metalGPU) private var metalGPU = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $metalGPU) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Metal GPU")
+                        Text("Experimental. Off uses the current recognizer. On asks Vision to use the GPU.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .accessibilityIdentifier("metalGPUSwitch")
+            } header: {
+                Text("Experimental")
+            } footer: {
+                Text("Experimental features may change or be removed. Defaults are unchanged while these are off.")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Experimental")
+        .onAppear { push() }
+        .onChange(of: metalGPU) { _ in push() }
+    }
+
+    private func push() {
+        var preferences = model.preferences
+        preferences.experimentalMetalGPU = metalGPU
         model.updatePreferences(preferences)
     }
 }

@@ -8,6 +8,7 @@ import Glibc
 #endif
 
 #if os(macOS)
+import MediaCore
 import VisionOCR
 #endif
 
@@ -49,13 +50,28 @@ private func convertOnMac(_ command: ConversionCommand) async -> Int32 {
         let data = try Data(contentsOf: input)
         let pipeline = TranscriptionPipeline(
             languages: command.languages,
-            maxConcurrent: command.jobs,
+            maxConcurrent: command.runLimit,
             italics: command.italics
         )
         let log = StandardError()
-        let recognizer = command.retryIfNoText ? VisionOCR() : VisionOCR(retryIfNoText: false)
+        let recognizer = VisionOCR(
+            retryIfNoText: command.retryIfNoText,
+            route: command.compute,
+            handoff: command.handoff,
+            benchmark: command.benchmark
+        )
         let result = try await pipeline.transcribeFile(data: data, recognizer: recognizer) { progress in
             log.write("\(progress.completed)/\(progress.total)\n")
+        }
+        if command.benchmark {
+            let report = OCRBenchmarkReport(
+                cues: recognizer.benchmarkSnapshot(),
+                peakRSSBytes: ProcessResidentMemory.peakBytes(),
+                chip: VisionOCR.chipName
+            )
+            let text = report.rendered()
+            FileHandle.standardOutput.write(Data(text.utf8))
+            DebugLog.shared.record(.ocr, text)
         }
         let output = URL(fileURLWithPath: command.outputPath)
         try result.srt.write(to: output, atomically: true, encoding: .utf8)

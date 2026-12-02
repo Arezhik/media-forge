@@ -59,5 +59,15 @@ final class SettingsEssentialsUITests: BaseUITest {
             settings.selectTab("Notifications")
             settings.requireNotificationChoice()
         }
+
+        XCTContext.runActivity(named: "Experimental Metal GPU stays off") { _ in
+            settings.selectTab("Experimental")
+            settings.requireExperimentalFooter()
+            settings.requireMetalGPU(isOn: false)
+            settings.clickMetalGPU()
+            settings.requireMetalGPU(isOn: true)
+            settings.clickMetalGPU()
+            settings.requireMetalGPU(isOn: false)
+        }
     }
 }

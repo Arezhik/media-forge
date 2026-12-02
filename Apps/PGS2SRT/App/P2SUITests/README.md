@@ -70,6 +70,7 @@ SwiftUI `Text` exposes its string as `value`. Use `matchingLabelOrValue`. Never 
 | `italicsToggle` | Settings "Detect italics" |
 | `chooseMKVTrackToggle` | Settings "Choose subtitle tracks for each MKV" |
 | `batchNotificationPicker` | Settings "Send a notification" |
+| `metalGPUSwitch` | Settings › Experimental "Metal GPU". Off by default |
 
 Toolbar titles are `Open…` (ellipsis), `Cancel All`, and `Clear Finished`. There is no tool-missing banner. MKVToolNix is a fallback, not a gate.
 
@@ -85,6 +86,6 @@ Toolbar titles are `Open…` (ellipsis), `Cancel All`, and `Clear Finished`. The
 
 `EmptyMKVFailureUITests` seeds `sample.mkv`. The row settles. The footer contains `failed` or `skipped`. The exact sentence depends on whether MKVToolNix is installed.
 
-`SettingsEssentialsUITests` opens Settings from the PGS2SRT menu. It checks the output folder, the existing-file picker, the MKV track switch, the language picker, italics, the pictures stepper, and the notification picker. It does not click Choose… or Open System Settings.
+`SettingsEssentialsUITests` opens Settings from the PGS2SRT menu. It checks the output folder, the existing-file picker, the MKV track switch, the language picker, italics, the pictures stepper, the notification picker, and the Experimental Metal GPU switch. It does not click Choose… or Open System Settings.
 
 Edge cases stay in `PGSCoreTests`.
