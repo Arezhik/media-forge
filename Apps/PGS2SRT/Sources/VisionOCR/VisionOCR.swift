@@ -379,7 +379,8 @@ public struct VisionOCR: SubtitleRecognizing, Sendable {
 }
 
 /// Logs each distinct Metal fallback once per recognizer. The text is the message, never a subtitle.
-private final class OnceLogger: @unchecked Sendable {
+/// Internal because `VisionOCR.makeRequest` takes it, and tests in another file call that method.
+final class OnceLogger: @unchecked Sendable {
     private let lock = NSLock()
     private var seen = Set<String>()
 
