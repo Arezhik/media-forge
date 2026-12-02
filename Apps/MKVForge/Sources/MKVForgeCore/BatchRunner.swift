@@ -325,6 +325,18 @@ public final class BatchRunner: Sendable {
             }
             apply(notice)
         }
+        // In-flight mux tasks delete their own temps once they see the cancel, but
+        // that work is unstructured. On Linux the cancelled run can settle and return
+        // before the second task runs `removeIfPresent`, leaving a partial behind.
+        // Cancel again (a task that started after the last `cancelAll` is stored by
+        // now), wait until those tasks finish, then delete every temp on this task.
+        if stopFlag.isImmediate || hardStop || Task.isCancelled {
+            hardStop = true
+            await wave.cancelAndWait()
+            for job in jobs {
+                removeIfPresent(job.tempPath)
+            }
+        }
         continuation.finish()
         wave.reset()
         if stopFlag.isSet || hardStop { summary.stopped = true }
@@ -617,12 +629,32 @@ private final class WaveTasks: @unchecked Sendable {
     }
 
     func cancelAll() {
+        let (precheckTask, muxTasks) = snapshot()
+        precheckTask?.cancel()
+        for task in muxTasks { task.cancel() }
+    }
+
+    /// Cancels every in-flight precheck and mux, then waits until those tasks have
+    /// finished. `run` uses this before it deletes temps so a partial cannot be
+    /// recreated after the delete, and cannot outlive the batch.
+    func cancelAndWait() async {
+        let (precheckTask, muxTasks) = snapshot()
+        precheckTask?.cancel()
+        for task in muxTasks { task.cancel() }
+        if let precheckTask {
+            await precheckTask.value
+        }
+        for task in muxTasks {
+            await task.value
+        }
+    }
+
+    private func snapshot() -> (Task<Void, Never>?, [Task<Void, Never>]) {
         lock.lock()
         let precheckTask = precheck
         let muxTasks = Array(muxes.values)
         lock.unlock()
-        precheckTask?.cancel()
-        for task in muxTasks { task.cancel() }
+        return (precheckTask, muxTasks)
     }
 }
 

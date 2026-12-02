@@ -494,6 +494,8 @@ final class BatchRunnerTests: XCTestCase {
         }
         let waiting = await probe.waitUntil { $0.muxInFlight.contains("A") && $0.muxInFlight.contains("B") }
         XCTAssertEqual(waiting.maxMux, 2, "\(waiting)")
+        let partials = jobs.prefix(2).map { ($0.tempPath as NSString).lastPathComponent }.sorted()
+        XCTAssertEqual(folders.names(in: "Output"), partials, "both muxes are held with a partial on disk")
         runner.requestImmediateStop()
         task.cancel()
         let summary = await task.value
