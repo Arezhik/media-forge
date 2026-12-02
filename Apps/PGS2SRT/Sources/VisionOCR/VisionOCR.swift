@@ -191,19 +191,12 @@ public struct VisionOCR: SubtitleRecognizing, Sendable {
         }
     }
 
-    /// KVC keeps this building when the Swift overlay's property starts throwing.
+    /// The Swift property is `@nonobjc` and throwing. `value(forKey:)` raises
+    /// `NSUnknownKeyException` on that key and aborts the process, including
+    /// for a request that has no stage map. A thrown lookup means no GPU
+    /// stages, so a Metal route falls back to the automatic request.
     private static func stageDevices(of request: VNRequest) -> [VNComputeStage: [MLComputeDevice]] {
-        guard let raw = request.value(forKey: "supportedComputeStageDevices") else { return [:] }
-        if let typed = raw as? [VNComputeStage: [MLComputeDevice]] {
-            return typed
-        }
-        guard let dictionary = raw as? NSDictionary else { return [:] }
-        var mapped: [VNComputeStage: [MLComputeDevice]] = [:]
-        for (key, value) in dictionary {
-            guard let stage = key as? VNComputeStage, let devices = value as? [MLComputeDevice] else { continue }
-            mapped[stage] = devices
-        }
-        return mapped
+        (try? request.supportedComputeStageDevices) ?? [:]
     }
 
     private static func makeHandler(
