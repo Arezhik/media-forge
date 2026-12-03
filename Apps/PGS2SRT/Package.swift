@@ -31,9 +31,11 @@ let package = Package(
     ],
     products: [
         .library(name: "PGSCore", targets: ["PGSCore"]),
+        .library(name: "PGSGen", targets: ["PGSGen"]),
         .library(name: "VisionOCR", targets: ["VisionOCR"]),
         .executable(name: "pgsdump", targets: ["pgsdump"]),
-        .executable(name: "pgs2srt", targets: ["pgs2srt"])
+        .executable(name: "pgs2srt", targets: ["pgs2srt"]),
+        .executable(name: "pgsgen", targets: ["pgsgenCLI"])
     ],
     dependencies: [
         .package(path: "../../Packages/MediaForge")
@@ -57,7 +59,19 @@ let package = Package(
                 .product(name: "MediaCore", package: "MediaForge")
             ]
         ),
+        .target(
+            name: "PGSGen",
+            dependencies: ["PGSCore"],
+            exclude: ["OFL.txt"]
+        ),
         .executableTarget(name: "pgsdump", dependencies: ["PGSCore"]),
+        // Target name pgsgen collides with library PGSGen in .build/ on a
+        // case-insensitive volume. The product stays pgsgen.
+        .executableTarget(
+            name: "pgsgenCLI",
+            dependencies: ["PGSGen"],
+            path: "Sources/pgsgenCLI"
+        ),
         .executableTarget(
             name: "pgs2srt",
             dependencies: [
@@ -74,6 +88,14 @@ let package = Package(
                 .product(name: "MediaCore", package: "MediaForge")
             ],
             exclude: ["Fixtures/mkv"]
+        ),
+        .testTarget(
+            name: "PGSGenTests",
+            dependencies: [
+                "PGSGen",
+                "PGSCore",
+                "VisionOCR"
+            ]
         )
     ] + reviewDelegateProxyTargets
 )
