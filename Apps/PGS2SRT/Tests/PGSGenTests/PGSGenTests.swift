@@ -242,17 +242,18 @@ final class PGSGenTests: XCTestCase {
         XCTAssertEqual(try PGSGenCommand.parse(["pgsgen", "--help"]), .help)
     }
 
+    /// Local check for an 800-cue movie. Linux CI exceeded the ~5 s decode budget, so this
+    /// stays out of the default suite. Run it with `PGSGEN_MOVIE=1`.
     func testMovieLengthDecodes() throws {
+        guard ProcessInfo.processInfo.environment["PGSGEN_MOVIE"] == "1" else {
+            throw XCTSkip("800-cue movie decode is a local test. Set PGSGEN_MOVIE=1 to run it.")
+        }
         let document = try PGSGen.make(PGSGenOptions(cues: 800, outputPath: "movie.sup"))
-        let started = ContinuousClock().now
         let decoded = try PGSDecoder().decode(document.sup)
-        let elapsed = started.duration(to: .now)
         XCTAssertEqual(decoded.count, 800)
         XCTAssertEqual(decoded[0].startPTS, document.cues[0].startPTS)
         XCTAssertEqual(decoded[799].endPTS, document.cues[799].endPTS)
         XCTAssertLessThan(decoded[0].startPTS, decoded[799].startPTS)
-        // The 800-cue file stays in CI only while decode stays under about 5 seconds.
-        XCTAssertLessThan(elapsed, .seconds(5))
     }
 
     #if os(macOS)

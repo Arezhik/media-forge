@@ -65,7 +65,12 @@ let package = Package(
             exclude: ["OFL.txt"]
         ),
         .executableTarget(name: "pgsdump", dependencies: ["PGSCore"]),
-        .executableTarget(name: "pgsgen", dependencies: ["PGSGen"]),
+        // Sources/pgsgen collides with the PGSGen library on a case-insensitive volume.
+        .executableTarget(
+            name: "pgsgen",
+            dependencies: ["PGSGen"],
+            path: "Sources/pgsgenCLI"
+        ),
         .executableTarget(
             name: "pgs2srt",
             dependencies: [
