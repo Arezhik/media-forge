@@ -152,6 +152,7 @@ The downloaded app converts `.sup` files. Drop one on the window, or use Open…
 - MKV conversion in Swift. The app lists PGS tracks (`S_HDMV/PGS`) and rebuilds a `.sup` in memory, including zlib compression and header stripping. The English PGS track is used, or the first PGS track when there is no English one, unless Settings asks you to pick. Several chosen tracks are extracted in one pass. If the native reader fails and MKVToolNix is installed, `mkvmerge -J` lists the tracks again, matched by track number, and one `mkvextract` call writes them to temporary `.sup` files. The debug log records the fallback. Cancel stops a running `mkvmerge` or `mkvextract`, and it stops a native read between clusters. An MKV with no PGS track is skipped. If the native reader fails and MKVToolNix is not installed, the row shows the native error.
 - `pgs2srt`, the Mac command that runs that whole path from a `.sup` file to an `.srt` file. The window calls the same pipeline. It does not run the command in the background.
 - `pgsdump`, a small command-line tool that writes each decoded picture as a PAM image so a person can look at it. It does not recognize text, and it runs on Linux too.
+- `pgsgen`, a command that writes a synthetic `.sup` and the matching `.srt` for decoder and OCR tests. The words are chosen before the pictures are drawn. It runs on Linux. Generated `.sup` files are not checked in.
 
 A broken file stops with a message that says what was wrong and where, instead of crashing.
 
@@ -164,6 +165,7 @@ From `Apps/PGS2SRT`, with Swift 5.9 or newer:
 ```bash
 swift test
 swift run pgsdump file.sup /tmp/pgs-out
+swift run pgsgen --cues 20 --output /tmp/ocr.sup
 ```
 
 On a Mac, this also recognizes text:
