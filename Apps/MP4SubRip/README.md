@@ -13,6 +13,22 @@ Add an MP4, then click Extract Subtitles. The app writes the embedded text subti
 ## Subtitles it reads
 Text tracks stored as tx3g (what ffmpeg calls `mov_text` when an SRT is muxed into an MP4), and discrete EIA-608 closed captions (`c608`). One track becomes `Movie.srt`. Several languages become `Movie.eng.srt`, `Movie.spa.srt`, and a forced track is marked `Movie.eng.forced.srt`. EIA-608 is read with ffmpeg (`-map 0:s:N -c:s srt`); the debug log records ffmpeg's path and version, and whether it was found automatically or chosen in Settings. Choose a different ffmpeg in Settings when it is not the one that was found automatically. A missing chosen copy skips a closed-caption file and is not replaced by another ffmpeg. CEA-708, captions that exist only inside the video, bitmap subtitles, and DRM-protected files are reported and skipped. A closed-caption file is skipped, not crashed, when ffmpeg is missing.
 
+## Synthetic fixtures (`mp4subgen`)
+
+`mp4subgen` writes a short video with multi-line subtitle cues so extraction can be tried without a real movie. It needs ffmpeg. From `Apps/MP4SubRip`:
+
+```bash
+swift run mp4subgen tx3g -o Fixture.mp4 --srt
+swift run mp4subgen c608 -o Fixture.mov --text "First line.\nSecond line.\n\nNext cue.\nAlso two lines." --duration 2 --srt
+```
+
+- `tx3g` muxes mov_text into an `.mp4`. ffprobe reports `codec_tag_string=tx3g`.
+- `c608` muxes a Scenarist SCC file as a discrete EIA-608 track into a `.mov`. ffprobe reports `codec_tag_string=c608`. Current ffmpeg does not put that track in an MP4, so c608-in-MP4 is still an open item. Extraction with `ffmpeg -map 0:s -c:s srt` comes back uppercase.
+- `c708` is not generated. Asking for it prints usage and exits non-zero. CEA-708 stays deferred.
+- With no `--text`, the file gets several built-in cues, and each cue has at least two lines. In `--text`, `\n` separates lines and a blank line separates cues.
+- `--duration N` is how many whole seconds each cue stays up (default 2).
+- `--srt` writes the same cues as `<name>.srt` next to the media file.
+
 ## Open it in Xcode and press Run
 1. Quit Xcode. In `Apps/MP4SubRip`, delete `.build` if you see one, then run `rm -rf ~/Library/Developer/Xcode/DerivedData/MP4SubRip-*`.
 2. Double-click **`Apps/MP4SubRip/App/MP4SubRip.xcodeproj`**. Don't open `Package.swift`; that's the core library.
