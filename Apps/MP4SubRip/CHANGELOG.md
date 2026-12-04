@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03 (build 20)
+### Added
+- mp4subgen writes synthetic tx3g MP4 and discrete c608 MOV fixtures with multi-line cues, plus an optional expected SRT. (#82)
+
 ## [1.1.2] - 2026-12-01 (build 19)
 ### Fixed
 - TODO: one line per user-visible change, with the PR or issue number.
