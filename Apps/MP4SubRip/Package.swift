@@ -9,7 +9,10 @@ let package = Package(
         .macOS("15.0")
     ],
     products: [
-        .library(name: "MP4SubRipCore", targets: ["MP4SubRipCore"])
+        .library(name: "MP4SubRipCore", targets: ["MP4SubRipCore"]),
+        // Product name stays mp4subgen. The target is mp4subgenCLI so it cannot
+        // collide with a library named MP4SubGen on a case-insensitive volume.
+        .executable(name: "mp4subgen", targets: ["mp4subgenCLI"])
     ],
     dependencies: [
         .package(path: "../../Packages/MediaForge")
@@ -22,6 +25,11 @@ let package = Package(
             dependencies: [
                 .product(name: "MediaCore", package: "MediaForge")
             ]
+        ),
+        .executableTarget(
+            name: "mp4subgenCLI",
+            dependencies: ["MP4SubRipCore"],
+            path: "Sources/mp4subgenCLI"
         ),
         .testTarget(
             name: "MP4SubRipCoreTests",
