@@ -157,6 +157,24 @@ final class StatusLinesTests: XCTestCase {
         XCTAssertEqual(StatusLines.progressColumn(w, state)?.completed, 2)
     }
 
+    /// Two muxes share one caption. The lower queue index keeps the name and the ETA.
+    func testTwoMuxesKeepTheLowerIndexCaption() {
+        var w = Workflow()
+        let state = U.state([U.ready("A"), U.ready("B"), U.ready("C")])
+        _ = w.startRun(mode: .split, total: 3)
+        w.apply(.started(id: "A", index: 1, total: 3))
+        w.apply(.progress(caption: "About 10 seconds left"))
+        w.apply(.started(id: "B", index: 2, total: 3))
+        XCTAssertEqual(w.batch?.currentName, "A")
+        XCTAssertEqual(w.batch?.etaCaption, "About 10 seconds left")
+        XCTAssertEqual(StatusLines.summary(w, state), SummaryText(bold: "0 of 3 complete", rest: " · Splitting A"))
+        XCTAssertEqual(StatusLines.progressColumn(w, state)?.caption, "About 10 seconds left")
+        w.apply(.finished(id: "A", status: .done(outputPath: "/o/A.mka")))
+        XCTAssertEqual(w.batch?.currentName, "B")
+        XCTAssertEqual(w.batch?.etaCaption, "")
+        XCTAssertEqual(StatusLines.summary(w, state), SummaryText(bold: "1 of 3 complete", rest: " · Splitting B"))
+    }
+
     func testProgressDoesNotChangeTheRowOrFractionallyFillTheBar() throws {
         var state = U.state([U.ready("A"), U.ready("B")])
         state.beginRun(state.jobs())

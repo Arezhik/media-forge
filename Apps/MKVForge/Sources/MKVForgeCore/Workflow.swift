@@ -31,6 +31,9 @@ public struct BatchProgress: Equatable, Sendable {
     public var currentName: String?
     /// Time remaining for the file that is running. Empty when the estimate is hidden.
     public var etaCaption = ""
+    /// Queue index to row id for jobs whose precheck or mux has started and not finished.
+    /// The caption and the current name follow the lowest index.
+    private var running: [Int: String] = [:]
 
     public init(mode: ScanMode, total: Int) {
         self.mode = mode
@@ -38,23 +41,49 @@ public struct BatchProgress: Equatable, Sendable {
     }
 
     /// Counts a finished file (Done, Done · warning or Failed), as `BatchSummary.completed` does.
+    /// A higher queue index does not replace the current name or clear the caption.
     public mutating func apply(_ event: RunEvent) {
         switch event {
-        case let .started(id, _, _):
-            currentName = id
-            etaCaption = ""
+        case let .started(id, index, _):
+            running[index] = id
+            adoptLead()
         case let .progress(caption):
             etaCaption = caption
-        case let .finished(_, status):
+        case let .finished(id, status):
             switch status {
             case .done, .doneWithWarning, .failed: completed += 1
             case .waiting, .working, .notRun, .canceled: break
             }
-            etaCaption = ""
+            running = running.filter { $0.value != id }
+            if running.isEmpty {
+                etaCaption = ""
+            } else {
+                adoptLead()
+            }
         case .batchFinished:
             currentName = nil
             etaCaption = ""
+            running.removeAll()
         }
+    }
+
+    /// Shows the lowest queue index that is still in this batch. Clears the caption
+    /// only when that name changes, so a second mux does not wipe the first file's ETA.
+    private mutating func adoptLead() {
+        guard let index = running.keys.min(), let name = running[index] else { return }
+        if currentName != name {
+            currentName = name
+            etaCaption = ""
+        }
+    }
+
+    public static func == (lhs: BatchProgress, rhs: BatchProgress) -> Bool {
+        lhs.mode == rhs.mode
+            && lhs.total == rhs.total
+            && lhs.completed == rhs.completed
+            && lhs.currentName == rhs.currentName
+            && lhs.etaCaption == rhs.etaCaption
+            && lhs.running == rhs.running
     }
 }
 

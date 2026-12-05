@@ -1,4 +1,5 @@
 import XCTest
+import MediaCore
 @testable import MKVForgeCore
 
 /// The runner with a scripted mkvmerge and a real temporary folder tree.
@@ -16,14 +17,15 @@ final class BatchRunnerTests: XCTestCase {
     private func run(
         _ jobs: [RunJob],
         _ tool: FakeMKVMerge,
-        identifier: FakeIdentifier? = nil,
+        identifier: (any TrackIdentifying)? = nil,
         flagged: Int = 0,
+        twoFilesAtATime: Bool = false,
         clock: @escaping @Sendable () -> Date = { Date() }
     ) async -> (BatchSummary, EventLog) {
         let runner = BatchRunner(tool: tool, identifier: identifier ?? RunFixture.identifier(for: jobs), clock: clock)
         tool.runner = runner
         let log = EventLog()
-        let summary = await runner.run(jobs, flaggedCount: flagged) { log.append($0) }
+        let summary = await runner.run(jobs, flaggedCount: flagged, twoFilesAtATime: twoFilesAtATime) { log.append($0) }
         return (summary, log)
     }
 
@@ -354,6 +356,250 @@ final class BatchRunnerTests: XCTestCase {
             return nil
         }
         XCTAssertEqual(captions, ["About 40 seconds left", ""])
+    }
+
+    /// Toggle off: one mux at a time, and the next file's precheck overlaps that mux.
+    func testToggleOffPrechecksTheNextFileAndNeverOverlapsMuxes() async throws {
+        let jobs = try ["A", "B", "C"].map { try RunFixture.split($0, in: folders) }
+        let (summary, log, probe, text) = try await wave(jobs, twoFilesAtATime: false)
+        let order = probe.snapshot().order
+        XCTAssertEqual(probe.snapshot().maxMux, 1)
+        XCTAssertEqual(probe.snapshot().muxStarted, ["A", "B", "C"])
+        XCTAssertTrue(probe.snapshot().overlappedPrecheck)
+        assertPrecheckFinishedBeforeMux(order, names: ["A", "B", "C"])
+        XCTAssertLessThan(order.firstIndex(of: "mux-end A")!, order.firstIndex(of: "mux-start B")!)
+        XCTAssertLessThan(order.firstIndex(of: "mux-start B")!, order.firstIndex(of: "precheck-start C")!)
+        XCTAssertFalse(order.contains("precheck-start C") && order.firstIndex(of: "precheck-start C")! < order.firstIndex(of: "mux-start B")!)
+        XCTAssertEqual(log.statuses["A"], .done(outputPath: jobs[0].outputPath))
+        XCTAssertEqual(log.statuses["B"], .done(outputPath: jobs[1].outputPath))
+        XCTAssertEqual(log.statuses["C"], .done(outputPath: jobs[2].outputPath))
+        XCTAssertFalse(summary.stopped)
+        XCTAssertFalse(text.contains("mux workers 2"))
+        XCTAssertGreaterThanOrEqual(text.components(separatedBy: "mux workers 1").count - 1, 2)
+    }
+
+    /// Toggle on: two muxes may overlap, never three, and a mux waits for its own precheck.
+    func testToggleOnOverlapsTwoMuxesAndNeverThree() async throws {
+        let jobs = try ["A", "B", "C"].map { try RunFixture.split($0, in: folders) }
+        let (summary, log, probe, text) = try await wave(jobs, twoFilesAtATime: true)
+        let shot = probe.snapshot()
+        XCTAssertEqual(shot.maxMux, 2)
+        XCTAssertEqual(shot.muxStarted, ["A", "B", "C"])
+        assertPrecheckFinishedBeforeMux(shot.order, names: ["A", "B", "C"])
+        XCTAssertLessThan(shot.order.firstIndex(of: "mux-start A")!, shot.order.firstIndex(of: "mux-start B")!)
+        XCTAssertLessThan(shot.order.firstIndex(of: "mux-start B")!, shot.order.firstIndex(of: "mux-start C")!)
+        XCTAssertTrue(shot.order.contains("mux-end A") || shot.order.contains("mux-end B"))
+        let cStart = shot.order.firstIndex(of: "mux-start C")!
+        let aEnd = shot.order.firstIndex(of: "mux-end A")!
+        let bEnd = shot.order.firstIndex(of: "mux-end B")!
+        XCTAssertTrue(cStart > aEnd || cStart > bEnd, "mux 3 starts only after one of the first two finishes")
+        XCTAssertEqual(log.statuses["C"], .done(outputPath: jobs[2].outputPath))
+        XCTAssertFalse(summary.stopped)
+        XCTAssertTrue(text.contains("mux workers 2"))
+    }
+
+    func testAFailedPrecheckSkipsThatMuxAndContinues() async throws {
+        for twoAtOnce in [false, true] {
+            let jobs = try ["A", "B", "C"].map { try RunFixture.split($0, in: folders) }
+            let changed = MediaProbe.readable(MediaInfo(containerType: "Matroska", tracks: [TrackInfo(id: 0, kind: .video)]))
+            let tool = FakeMKVMerge(Dictionary(uniqueKeysWithValues: jobs.map { ($0.baseName, FakeRun()) }))
+            let probe = WaveProbe()
+            tool.probe = probe
+            for name in folders.names(in: "Output") {
+                try FileManager.default.removeItem(atPath: folders.path("Output/\(name)"))
+            }
+            let identifier = ProbingIdentifier(jobs: jobs, probe: probe, overrides: [jobs[1].sourcePath: changed], afterMux: [])
+            let (_, log) = await run(jobs, tool, identifier: identifier, twoFilesAtATime: twoAtOnce)
+            XCTAssertEqual(log.statuses["A"], .done(outputPath: jobs[0].outputPath), "two at once \(twoAtOnce)")
+            XCTAssertEqual(log.statuses["B"]?.reasonText, "Changed since the scan. Scan again.")
+            XCTAssertEqual(log.statuses["C"], .done(outputPath: jobs[2].outputPath))
+            XCTAssertFalse(tool.calls.contains { $0.contains(jobs[1].sourcePath) })
+            XCTAssertFalse(probe.snapshot().muxStarted.contains("B"))
+            XCTAssertEqual(probe.snapshot().muxStarted, ["A", "C"])
+        }
+    }
+
+    func testSameOutputPathNeverMuxesTogetherWhenTwoAtOnceIsOn() async throws {
+        let first = try RunFixture.split("A", in: folders)
+        let source = try folders.touch("Source/B.mkv")
+        let second = RunJob(
+            mode: .split, baseName: "B", sourcePath: source, outputPath: first.outputPath, sourceInfo: RunFixture.splitInfo
+        )
+        let hold = MuxHold()
+        let probe = WaveProbe()
+        let tool = FakeMKVMerge([
+            "A": FakeRun(hold: hold),
+            "B": FakeRun(hold: hold),
+        ])
+        tool.probe = probe
+        let jobs = [first, second]
+        let identifier = ProbingIdentifier(jobs: jobs, probe: probe, afterMux: ["B"])
+        let runner = BatchRunner(tool: tool, identifier: identifier)
+        tool.runner = runner
+        let log = EventLog()
+        let task = Task {
+            await runner.run(jobs, flaggedCount: 0, twoFilesAtATime: true) { log.append($0) }
+        }
+        defer { hold.openAll() }
+        let waiting = await probe.waitUntil { $0.muxInFlight.contains("A") && $0.precheckDone.contains("B") }
+        XCTAssertFalse(waiting.muxStarted.contains("B"), "the later file waits: \(waiting)")
+        XCTAssertEqual(waiting.maxMux, 1)
+        hold.open("A")
+        hold.open("B")
+        _ = await task.value
+        XCTAssertEqual(probe.snapshot().maxMux, 1)
+        XCTAssertEqual(log.statuses["A"], .done(outputPath: first.outputPath))
+        XCTAssertNotEqual(log.statuses["B"], .done(outputPath: first.outputPath))
+    }
+
+    func testRequestStopLetsTwoMuxesFinishAndDoesNotStartTheNext() async throws {
+        let jobs = try ["A", "B", "C"].map { try RunFixture.split($0, in: folders) }
+        let hold = MuxHold()
+        let probe = WaveProbe()
+        let tool = FakeMKVMerge(Dictionary(uniqueKeysWithValues: jobs.map { ($0.baseName, FakeRun(hold: hold)) }))
+        tool.probe = probe
+        let identifier = ProbingIdentifier(jobs: jobs, probe: probe, afterMux: ["B", "C"])
+        let runner = BatchRunner(tool: tool, identifier: identifier)
+        tool.runner = runner
+        let log = EventLog()
+        let task = Task {
+            await runner.run(jobs, flaggedCount: 0, twoFilesAtATime: true) { log.append($0) }
+        }
+        defer { hold.openAll() }
+        let waiting = await probe.waitUntil { $0.muxInFlight.contains("A") && $0.muxInFlight.contains("B") }
+        XCTAssertEqual(waiting.muxInFlight, ["A", "B"], "\(waiting)")
+        runner.requestStop()
+        hold.open("A")
+        hold.open("B")
+        let summary = await task.value
+        XCTAssertEqual(log.statuses["A"], .done(outputPath: jobs[0].outputPath))
+        XCTAssertEqual(log.statuses["B"], .done(outputPath: jobs[1].outputPath))
+        XCTAssertEqual(log.statuses["C"], .notRun)
+        XCTAssertEqual(tool.calls.count, 2)
+        XCTAssertTrue(summary.stopped)
+    }
+
+    func testImmediateStopKillsTwoMuxesDeletesTempsAndLeavesRowsNotRun() async throws {
+        let jobs = try ["A", "B", "C"].map { try RunFixture.split($0, in: folders) }
+        let hold = MuxHold()
+        let probe = WaveProbe()
+        let tool = FakeMKVMerge(Dictionary(uniqueKeysWithValues: jobs.map { ($0.baseName, FakeRun(hold: hold)) }))
+        tool.probe = probe
+        let identifier = ProbingIdentifier(jobs: jobs, probe: probe, afterMux: ["B", "C"])
+        let runner = BatchRunner(tool: tool, identifier: identifier)
+        tool.runner = runner
+        let log = EventLog()
+        let task = Task {
+            await runner.run(jobs, flaggedCount: 0, twoFilesAtATime: true) { log.append($0) }
+        }
+        let waiting = await probe.waitUntil { $0.muxInFlight.contains("A") && $0.muxInFlight.contains("B") }
+        XCTAssertEqual(waiting.maxMux, 2, "\(waiting)")
+        let partials = jobs.prefix(2).map { ($0.tempPath as NSString).lastPathComponent }.sorted()
+        XCTAssertEqual(folders.names(in: "Output"), partials, "both muxes are held with a partial on disk")
+        runner.requestImmediateStop()
+        task.cancel()
+        let summary = await task.value
+        XCTAssertEqual(log.statuses["A"], .notRun)
+        XCTAssertEqual(log.statuses["B"], .notRun)
+        XCTAssertEqual(log.statuses["C"], .notRun)
+        XCTAssertEqual(folders.names(in: "Output"), [], "both temps are deleted")
+        XCTAssertTrue(summary.stopped)
+        hold.openAll()
+    }
+
+    /// Drives a three-file wave to completion, releasing each mux once the overlap checks have passed.
+    private func wave(_ jobs: [RunJob], twoFilesAtATime: Bool) async throws -> (BatchSummary, EventLog, WaveProbe, String) {
+        let logs = FileManager.default.temporaryDirectory.appendingPathComponent("mkvforge-wave-\(UUID().uuidString)")
+        DebugLog.shared.reset()
+        DebugLog.shared.configure(appName: AppIdentity.name, directory: logs)
+        defer {
+            DebugLog.shared.reset()
+            try? FileManager.default.removeItem(at: logs)
+        }
+        let hold = MuxHold()
+        let probe = WaveProbe()
+        let tool = FakeMKVMerge(Dictionary(uniqueKeysWithValues: jobs.map { ($0.baseName, FakeRun(hold: hold)) }))
+        tool.probe = probe
+        let identifier = ProbingIdentifier(jobs: jobs, probe: probe, afterMux: Set(jobs.dropFirst().map(\.baseName)))
+        let runner = BatchRunner(tool: tool, identifier: identifier)
+        tool.runner = runner
+        let log = EventLog()
+        let task = Task {
+            await runner.run(jobs, flaggedCount: 0, twoFilesAtATime: twoFilesAtATime) { log.append($0) }
+        }
+        if twoFilesAtATime {
+            // B's mux starts as soon as its precheck passes, while A is still held.
+            // That overlap is the stable state. C stays prechecked and not muxing.
+            let both = await probe.waitUntil {
+                $0.muxInFlight.contains("A") && $0.muxInFlight.contains("B")
+                    && $0.precheckDone.contains("C") && !$0.muxStarted.contains("C")
+            }
+            XCTAssertEqual(both.muxStarted, ["A", "B"], "mux 3 waits for a free worker: \(both)")
+            XCTAssertEqual(both.maxMux, 2, "\(both)")
+            hold.open("A")
+            let third = await probe.waitUntil { $0.muxInFlight.contains("C") && !$0.muxInFlight.contains("A") }
+            XCTAssertLessThanOrEqual(third.maxMux, 2, "\(third)")
+        } else {
+            // Cap 1: B stays prechecked, and C is not touched, until A is released.
+            let first = await probe.waitUntil {
+                $0.muxInFlight.contains("A") && $0.precheckDone.contains("B") && !$0.precheckStarted.contains("C")
+            }
+            XCTAssertFalse(first.muxStarted.contains("B"), "mux 2 waits for mux 1: \(first)")
+            XCTAssertEqual(first.maxMux, 1, "\(first)")
+            hold.open("A")
+            let second = await probe.waitUntil {
+                $0.muxInFlight.contains("B") && $0.precheckDone.contains("C") && !$0.muxInFlight.contains("A")
+            }
+            XCTAssertFalse(second.muxStarted.contains("C"), "\(second)")
+            XCTAssertEqual(second.maxMux, 1, "\(second)")
+        }
+        hold.openAll()
+        let summary = await task.value
+        return (summary, log, probe, DebugLog.shared.recentText())
+    }
+
+    private func assertPrecheckFinishedBeforeMux(_ order: [String], names: [String], file: StaticString = #filePath, line: UInt = #line) {
+        for name in names {
+            guard let precheck = order.firstIndex(of: "precheck-end \(name)"),
+                  let mux = order.firstIndex(of: "mux-start \(name)") else {
+                XCTFail("missing precheck or mux for \(name) in \(order)", file: file, line: line)
+                continue
+            }
+            XCTAssertLessThan(precheck, mux, file: file, line: line)
+        }
+    }
+}
+
+/// Records precheck timing around the scripted identifier.
+final class ProbingIdentifier: TrackIdentifying, @unchecked Sendable {
+    private let inner: FakeIdentifier
+    private let probe: WaveProbe
+    private let names: [String: String]
+    private let afterMux: Set<String>
+
+    init(jobs: [RunJob], probe: WaveProbe, overrides: [String: MediaProbe] = [:], afterMux: Set<String>) {
+        inner = RunFixture.identifier(for: jobs, overrides: overrides)
+        self.probe = probe
+        var names: [String: String] = [:]
+        for job in jobs {
+            names[job.sourcePath] = job.baseName
+            if let mka = job.mkaPath { names[mka] = job.baseName }
+        }
+        self.names = names
+        self.afterMux = afterMux
+    }
+
+    func identify(_ path: String) async throws -> MediaProbe {
+        let name = names[path] ?? (path as NSString).lastPathComponent
+        if afterMux.contains(name) {
+            let deadline = Date().addingTimeInterval(3)
+            while probe.snapshot().muxInFlight.isEmpty, Date() < deadline {
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+        }
+        probe.precheckStart(name)
+        defer { probe.precheckEnd(name) }
+        return try await inner.identify(path)
     }
 }
 

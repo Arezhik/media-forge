@@ -11,6 +11,8 @@ import MKVForgeCore
 /// - Cancel: stop the current file immediately, off by default (issue #57). Stays enabled during a run.
 /// - When a batch finishes: two mini switches, on by default. If macOS doesn't allow
 ///   MKVForge's notifications, an inline note offers Open System Settings….
+/// - Experimental (last): Two files at a time, off by default (issue #75). Locked while
+///   a scan or a batch is running. The one-ahead precheck stays on either way.
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
 
@@ -201,6 +203,43 @@ struct SettingsView: View {
                 .accessibilityLabel("Bounce the Dock icon")
                 .accessibilityHint("Once, only when MKVForge is in the background.")
             }
+
+            Section {
+                let locked = model.twoFilesAtATimeLocked
+                Toggle(isOn: twoFilesAtATimeBinding) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(TwoFilesAtATime.label)
+                        Text(TwoFilesAtATime.help)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        if locked {
+                            Text(TwoFilesAtATime.disabledHelp)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .disabled(locked)
+                .accessibilityIdentifier(TwoFilesAtATime.identifier)
+                .accessibilityLabel(TwoFilesAtATime.label)
+                .accessibilityHint(locked ? TwoFilesAtATime.disabledHelp : TwoFilesAtATime.help)
+            } header: {
+                Text(TwoFilesAtATime.section)
+                    .textCase(nil)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier("experimentalSection")
+                    .accessibilityLabel(TwoFilesAtATime.section)
+                    .accessibilityAddTraits(.isHeader)
+            } footer: {
+                Text(TwoFilesAtATime.footer)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 540)
@@ -245,6 +284,13 @@ struct SettingsView: View {
         Binding(
             get: { [model] in model.settings.cancelStopsImmediately },
             set: { [model] value in Task { @MainActor in model.setCancelStopsImmediately(value) } }
+        )
+    }
+
+    private var twoFilesAtATimeBinding: Binding<Bool> {
+        Binding(
+            get: { [model] in model.settings.twoFilesAtATime },
+            set: { [model] value in Task { @MainActor in model.setTwoFilesAtATime(value) } }
         )
     }
 }

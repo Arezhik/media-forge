@@ -6,8 +6,9 @@ import XCTest
 // Opening Settings is the application menu item "Settings…" (SwiftUI `Settings` scene, also ⌘,).
 // The navigation title is "MKVForge Settings". The pane has an MKVToolNix section and
 // "When a batch finishes" toggles ("Send a notification", "Bounce the Dock icon"),
-// the Scanning switch "Scan child folders" (off by default), and the Cancel switch
-// "Cancel stops the current file immediately" (off by default).
+// the Scanning switch "Scan child folders" (off by default), the Cancel switch
+// "Cancel stops the current file immediately" (off by default), and the Experimental
+// switch "Two files at a time" (off by default, identifier `twoFilesAtATime`).
 //
 // Do not use `app.windows["MKVForge Settings"]` as the only lookup. The window title
 // may be "Settings" or empty, with the navigation title as a static text.
@@ -52,6 +53,13 @@ final class SettingsPage: MediaTesting.SettingsPage {
         control(named: "Cancel stops the current file immediately")
     }
 
+    /// Experimental. Identifier `twoFilesAtATime`, label "Two files at a time". It starts off.
+    var twoFilesAtATimeToggle: XCUIElement {
+        let identified = root.switches["twoFilesAtATime"]
+        if identified.exists { return identified }
+        return control(named: "Two files at a time")
+    }
+
     func clickSendNotification() {
         clickControl(named: "Send a notification", message: "The Send a notification toggle never showed up")
     }
@@ -73,6 +81,10 @@ final class SettingsPage: MediaTesting.SettingsPage {
             named: "Cancel stops the current file immediately",
             message: "The Cancel stops the current file immediately toggle never showed up"
         )
+    }
+
+    func clickTwoFilesAtATime() {
+        clickControl(named: "Two files at a time", message: "The Two files at a time toggle never showed up")
     }
 
     /// Navigation title `MKVForge Settings` is up, either as the window title
@@ -103,6 +115,37 @@ final class SettingsPage: MediaTesting.SettingsPage {
                 file: file,
                 line: line
             )
+            return
+        }
+    }
+
+    func requireExperimentalSection(
+        timeout: TimeInterval = UITestTimeout.standard,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let types: [XCUIElement.ElementType] = [.staticText, .group]
+        let candidates = UITestQuery.identified("experimentalSection", in: root, types: types)
+            + UITestQuery.identified("Experimental", in: root, types: types)
+            + [
+                root.staticTexts.matchingLabelOrValue(equalTo: "Experimental").firstMatch,
+                root.groups.matchingLabelOrValue(equalTo: "Experimental").firstMatch,
+            ]
+        guard UITestWait.firstExisting(candidates, timeout: timeout) != nil else {
+            XCTFail("The Experimental section never showed up", file: file, line: line)
+            return
+        }
+    }
+
+    func requireTwoFilesAtATimeToggle(
+        timeout: TimeInterval = UITestTimeout.standard,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let identified = root.switches["twoFilesAtATime"]
+        let candidates = [identified] + controlCandidates(named: "Two files at a time")
+        guard UITestWait.firstExisting(candidates, timeout: timeout) != nil else {
+            XCTFail("The Two files at a time switch never showed up", file: file, line: line)
             return
         }
     }

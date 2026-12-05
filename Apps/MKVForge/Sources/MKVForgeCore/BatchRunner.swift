@@ -3,7 +3,15 @@ import MediaCore
 
 // Running Split and Remux (issue #3; docs/scaffold.md, MKVToolNix Integration; Phase 3
 // research). Rules:
-// - One file at a time, in queue order. A failed file doesn't stop the batch.
+// - One mux at a time when "Two files at a time" is off, in queue order, plus a
+//   one-ahead precheck: after a mux starts, the next file is checked during that mux.
+//   Its mux starts only after this mux has finished and its own precheck has passed.
+//   The next precheck waits until that mux has started. When the setting is on, at
+//   most two muxes run at once, still one precheck ahead, still in queue order.
+//   A failed precheck never muxes. Later files still mux, and a mux does not enter
+//   mkvmerge until every earlier mux has entered, so a fast failure cannot start
+//   a later file first. A failed file doesn't stop the batch. Two jobs that share
+//   an output never mux together.
 // - Right before each file: the Output folder must still exist (mkvmerge would silently
 //   create a missing one and exit 0, L29), the inputs must still exist, the output must
 //   still be absent, and a fresh `mkvmerge -J` must match the scan. Otherwise the row
@@ -13,9 +21,11 @@ import MediaCore
 //   `FileManager.moveItem`, which refuses to replace an existing file. Everything else
 //   deletes the temp. Existing files are never overwritten.
 // - Exit 0 = Done, 1 = Done · warning, 2 = Failed. Any other code (a signal) is Failed.
-// - Cancel (`requestStop`) lets the current file finish, then the rest are not run.
-//   Cancelling the Swift task (a hard stop, such as quitting) kills mkvmerge through
-//   `MKVMergeLiveRun`, deletes the temp, and marks that row cancelled (L5).
+// - Cancel (`requestStop`) lets in-flight muxes finish and starts no new mux. It cancels
+//   an in-flight precheck; a job that never muxed stays not run. Cancelling the Swift
+//   task (a hard stop, such as quitting) kills every mkvmerge child (mux and `-J`)
+//   through `MKVMergeLiveRun` and `ToolCommand`, deletes each temp, and marks each
+//   mux row cancelled (L5). Immediate stop marks those rows not run.
 // - Immediate cancel (`requestImmediateStop`, then cancel that same task) is the quit
 //   hard stop without quitting: the temp (the partial output) is deleted, finished
 //   files stay, and the stopped row is `.notRun` (Ready), not `.canceled`.
@@ -48,11 +58,19 @@ public struct MKVMergeProcess: MKVMergeRunning {
 
     public func run(_ arguments: [String], onProgress: @escaping @Sendable (Int) -> Void) async throws -> ToolCommandResult {
         let parser = GUIParserBox()
-        return try await MKVMergeLiveRun.run(executable: executable, arguments: Self.muxArguments(arguments), onStdoutLine: { line in
-            if let percent = parser.percent(in: line) {
-                onProgress(percent)
-            }
-        })
+        // Captured here, on the mux task. Live run calls it from the process thread
+        // after `Process.run()`, where the task-local value is not visible.
+        let note = MuxEntry.note
+        do {
+            return try await MKVMergeLiveRun.run(executable: executable, arguments: Self.muxArguments(arguments), onStart: note, onStdoutLine: { line in
+                if let percent = parser.percent(in: line) {
+                    onProgress(percent)
+                }
+            })
+        } catch {
+            note?()
+            throw error
+        }
     }
 }
 
@@ -84,6 +102,8 @@ public final class BatchRunner: Sendable {
     private let stopFlag = StopFlag()
     /// ETA clock. Tests pass a fixed clock; the app uses the wall clock.
     private let clock: @Sendable () -> Date
+    /// In-flight precheck and mux tasks. Cancel reaches them from any thread.
+    private let wave = WaveTasks()
 
     public init(tool: any MKVMergeRunning, identifier: any TrackIdentifying, clock: @escaping @Sendable () -> Date = { Date() }) {
         self.tool = tool
@@ -96,64 +116,254 @@ public final class BatchRunner: Sendable {
         self.init(tool: MKVMergeProcess(executable: executable), identifier: MKVMergeIdentifier(executable: executable), clock: clock)
     }
 
-    /// Cancel: finish the current file, then stop. Safe from any thread.
+    /// Cancel: finish the in-flight muxes, then stop. A precheck that has not muxed
+    /// is cancelled and that row stays not run. Safe from any thread.
     public func requestStop() {
         stopFlag.set()
+        wave.cancelPrecheck()
     }
 
     /// Immediate cancel. Pair this with cancelling the task that is inside `run`,
-    /// the same way Quit kills mkvmerge. Safe to call twice. Safe from any thread.
+    /// the same way Quit kills mkvmerge. Kills every in-flight mux and precheck.
+    /// Safe to call twice. Safe from any thread.
     public func requestImmediateStop() {
         stopFlag.setImmediate()
+        wave.cancelAll()
     }
 
     public var isStopRequested: Bool { stopFlag.isSet }
 
-    /// Runs `jobs` one at a time and returns the summary. `flaggedCount` is the scan's
-    /// flagged rows, for the summary. `onEvent` may arrive from the runner's task or,
-    /// for a progress caption, from the tool's stdout reader.
+    /// Runs `jobs` and returns the summary. `flaggedCount` is the scan's flagged rows,
+    /// for the summary. `twoFilesAtATime` raises the mux cap from 1 to 2. The one-ahead
+    /// precheck runs either way. `onEvent` may arrive from the runner's task or, for a
+    /// progress caption, from the tool's stdout reader. When two muxes run, only the
+    /// lower queue index publishes that caption.
     @discardableResult
-    public func run(_ jobs: [RunJob], flaggedCount: Int, onEvent: @escaping @Sendable (RunEvent) -> Void = { _ in }) async -> BatchSummary {
+    public func run(
+        _ jobs: [RunJob],
+        flaggedCount: Int,
+        twoFilesAtATime: Bool = false,
+        onEvent: @escaping @Sendable (RunEvent) -> Void = { _ in }
+    ) async -> BatchSummary {
         stopFlag.clear()
+        wave.reset()
+        let cap = twoFilesAtATime ? 2 : 1
         let mode = jobs.first?.mode ?? .split
         var summary = BatchSummary(mode: mode, filesInRun: jobs.count, flagged: flaggedCount)
         var finishedDurations: [TimeInterval] = []
         let modeName = mode == .split ? "Split" : "Remux"
         DebugLog.shared.record(.queue, "Run \(modeName) started: \(jobs.count) files")
-        for (offset, job) in jobs.enumerated() {
-            let index = offset + 1
-            if stopFlag.isSet || Task.isCancelled {
-                summary.stopped = true
-                summary.record(.notRun)
-                onEvent(.finished(id: job.id, status: .notRun))
-                continue
+        DebugLog.shared.record(.queue, "mux workers \(cap)")
+        let (notices, continuation) = AsyncStream<WaveNotice>.makeStream()
+        var iterator = notices.makeAsyncIterator()
+        let muxOrder = MuxStartOrder()
+        var phase = Array(repeating: WavePhase.pending, count: jobs.count)
+        var recorded = Array(repeating: false, count: jobs.count)
+        var hardStop = false
+
+        func muxingCount() -> Int {
+            phase.reduce(into: 0) { count, item in if case .muxing = item { count += 1 } }
+        }
+
+        func outputBusy(_ path: String) -> Bool {
+            for (offset, item) in phase.enumerated() {
+                if case .muxing = item, jobs[offset].outputPath == path { return true }
             }
-            onEvent(.started(id: job.id, index: index, total: jobs.count))
-            DebugLog.shared.record(.work, "File \(index) of \(jobs.count) started")
+            return false
+        }
+
+        func isBusy() -> Bool {
+            phase.contains { phase in
+                if case .prechecking = phase { return true }
+                if case .muxing = phase { return true }
+                return false
+            }
+        }
+
+        func mark(_ offset: Int, _ status: JobStatus) {
+            guard !recorded[offset] else { return }
+            recorded[offset] = true
+            phase[offset] = .settled
+            log(status, index: offset + 1, total: jobs.count)
+            summary.record(status)
+            if status == .notRun || status == .canceled { summary.stopped = true }
+            onEvent(.finished(id: jobs[offset].id, status: status))
+        }
+
+        func settleLeftovers() {
+            for offset in jobs.indices where !recorded[offset] {
+                mark(offset, .notRun)
+            }
+        }
+
+        func startMux(_ offset: Int) {
+            phase[offset] = .muxing
+            let index = offset + 1
+            let job = jobs[offset]
+            wave.beginMux(index)
             let publisher = ETAPublisher(
                 finished: finishedDurations,
                 queuedAfterCurrent: jobs.count - index,
                 isCancelled: { [stopFlag] in stopFlag.isSet },
-                onEvent: onEvent,
+                onEvent: { [wave] event in
+                    guard wave.isLead(index) else { return }
+                    onEvent(event)
+                },
                 clock: clock
             )
-            let status: JobStatus
-            do {
-                status = try await runOne(job, publisher: publisher)
-            } catch {
-                // Only cancellation reaches here: a hard stop. Quit keeps `.canceled`.
-                // An immediate cancel already set the flag, so the row goes back to Ready.
-                status = stopFlag.isImmediate ? .notRun : .canceled
-                summary.stopped = true
+            // Tickets are dense and issued in queue order. The task waits until the
+            // previous mux has entered mkvmerge, then releases the next one from
+            // inside that call (see `MuxEntry`). Creating the task is not "started":
+            // a later task can be scheduled first when a middle precheck fails fast.
+            let ticket = muxOrder.issue()
+            let task: Task<Void, Never> = Task {
+                await muxOrder.wait(ticket)
+                let release: @Sendable () -> Void = { muxOrder.entered(ticket) }
+                let tick: MuxTick
+                do {
+                    let status = try await MuxEntry.$note.withValue(release) {
+                        try await self.execute(job, sourceTracks: job.sourceInfo.tracks, publisher: publisher)
+                    }
+                    release()
+                    tick = .finished(status, publisher.muxDuration)
+                } catch is CancellationError {
+                    release()
+                    tick = .cancelled(publisher.muxDuration)
+                } catch {
+                    release()
+                    tick = .finished(.failed(reason: "mkvmerge could not be started", detail: error.localizedDescription), publisher.muxDuration)
+                }
+                continuation.yield(.mux(offset: offset, result: tick))
             }
-            if let duration = publisher.muxDuration {
-                finishedDurations.append(duration)
-            }
-            log(status, index: index, total: jobs.count)
-            summary.record(status)
-            onEvent(.finished(id: job.id, status: status))
+            wave.storeMux(offset, task)
         }
-        if stopFlag.isSet { summary.stopped = true }
+
+        func startReadyMuxes() {
+            for offset in jobs.indices {
+                switch phase[offset] {
+                case .muxing, .settled:
+                    continue
+                case .pending, .prechecking:
+                    return
+                case .ready:
+                    if muxingCount() >= cap { return }
+                    if outputBusy(jobs[offset].outputPath) { return }
+                    startMux(offset)
+                }
+            }
+        }
+
+        func startPrecheckIfNeeded() {
+            var candidate: Int?
+            for offset in jobs.indices {
+                switch phase[offset] {
+                case .muxing, .settled:
+                    continue
+                case .prechecking, .ready:
+                    return
+                case .pending:
+                    candidate = offset
+                }
+                if candidate != nil { break }
+            }
+            guard let offset = candidate else { return }
+            let overlapped = muxingCount() > 0
+            phase[offset] = .prechecking
+            let job = jobs[offset]
+            let index = offset + 1
+            onEvent(.started(id: job.id, index: index, total: jobs.count))
+            DebugLog.shared.record(.work, "File \(index) of \(jobs.count) started")
+            if overlapped {
+                DebugLog.shared.record(.queue, "mux workers \(cap)")
+            }
+            let task: Task<Void, Never> = Task {
+                let tick: PrecheckTick
+                do {
+                    if let failure = try await self.precheck(job) {
+                        tick = .failed(failure)
+                    } else if self.stopFlag.isSet || Task.isCancelled {
+                        tick = .cancelled
+                    } else {
+                        tick = .passed
+                    }
+                } catch is CancellationError {
+                    tick = .cancelled
+                } catch {
+                    tick = .failed(.failed(reason: "mkvmerge could not be started", detail: error.localizedDescription))
+                }
+                continuation.yield(.precheck(offset: offset, result: tick))
+            }
+            wave.storePrecheck(task)
+        }
+
+        func apply(_ notice: WaveNotice) {
+            switch notice {
+            case let .precheck(offset, result):
+                guard !recorded[offset] else { return }
+                switch result {
+                case .passed:
+                    phase[offset] = .ready
+                case let .failed(status):
+                    mark(offset, status)
+                case .cancelled:
+                    mark(offset, .notRun)
+                }
+            case let .mux(offset, result):
+                wave.endMux(offset + 1)
+                guard !recorded[offset] else { return }
+                switch result {
+                case let .finished(status, duration):
+                    if let duration { finishedDurations.append(duration) }
+                    mark(offset, status)
+                case let .cancelled(duration):
+                    if let duration { finishedDurations.append(duration) }
+                    // A hard stop marks the mux row cancelled. Immediate stop puts it back to Ready.
+                    let status: JobStatus = stopFlag.isImmediate ? .notRun : .canceled
+                    if status == .canceled { hardStop = true }
+                    mark(offset, status)
+                    wave.cancelAll()
+                }
+            }
+        }
+
+        while recorded.contains(false) {
+            if Task.isCancelled { hardStop = true }
+            let stopping = stopFlag.isSet || hardStop
+            if stopFlag.isImmediate || hardStop {
+                wave.cancelAll()
+            } else if stopFlag.isSet {
+                wave.cancelPrecheck()
+            }
+            if !stopping {
+                startReadyMuxes()
+                startPrecheckIfNeeded()
+            }
+            if !recorded.contains(false) { break }
+            if !isBusy() {
+                settleLeftovers()
+                break
+            }
+            guard let notice = await iterator.next() else {
+                settleLeftovers()
+                break
+            }
+            apply(notice)
+        }
+        // In-flight mux tasks delete their own temps once they see the cancel, but
+        // that work is unstructured. On Linux the cancelled run can settle and return
+        // before the second task runs `removeIfPresent`, leaving a partial behind.
+        // Cancel again (a task that started after the last `cancelAll` is stored by
+        // now), wait until those tasks finish, then delete every temp on this task.
+        if stopFlag.isImmediate || hardStop || Task.isCancelled {
+            hardStop = true
+            await wave.cancelAndWait()
+            for job in jobs {
+                removeIfPresent(job.tempPath)
+            }
+        }
+        continuation.finish()
+        wave.reset()
+        if stopFlag.isSet || hardStop { summary.stopped = true }
         DebugLog.shared.record(.queue, "Run \(modeName) \(summary.stopped ? "stopped" : "finished"): \(summary.text)")
         onEvent(.batchFinished(summary))
         return summary
@@ -359,6 +569,170 @@ final class ETAPublisher: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return duration
+    }
+}
+
+/// Set by `BatchRunner` around `tool.run`. The tool calls `noteStarted` once the
+/// mux has actually begun so the next file may enter mkvmerge. Nil outside a batch mux.
+enum MuxEntry {
+    @TaskLocal static var note: (@Sendable () -> Void)?
+
+    static func noteStarted() {
+        note?()
+    }
+}
+
+/// Dense tickets so mux N cannot enter mkvmerge until mux N-1 has. A precheck
+/// failure never takes a ticket, which keeps the sequence gap-free.
+private final class MuxStartOrder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var nextTicket = 0
+    /// Highest ticket that has entered mkvmerge, or -1 before the first.
+    private var enteredTicket = -1
+    private var waiters: [Int: CheckedContinuation<Void, Never>] = [:]
+
+    func issue() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        let ticket = nextTicket
+        nextTicket += 1
+        return ticket
+    }
+
+    func wait(_ ticket: Int) async {
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            lock.lock()
+            if enteredTicket >= ticket - 1 {
+                lock.unlock()
+                cont.resume()
+                return
+            }
+            waiters[ticket] = cont
+            lock.unlock()
+        }
+    }
+
+    /// Idempotent. Wakes the next ticket, if it is already waiting.
+    func entered(_ ticket: Int) {
+        lock.lock()
+        guard ticket == enteredTicket + 1 else {
+            lock.unlock()
+            return
+        }
+        enteredTicket = ticket
+        let next = waiters.removeValue(forKey: ticket + 1)
+        lock.unlock()
+        next?.resume()
+    }
+}
+
+private enum WavePhase {
+    case pending
+    case prechecking
+    case ready
+    case muxing
+    case settled
+}
+
+private enum PrecheckTick: Sendable {
+    case passed
+    case failed(JobStatus)
+    case cancelled
+}
+
+private enum MuxTick: Sendable {
+    case finished(JobStatus, TimeInterval?)
+    case cancelled(TimeInterval?)
+}
+
+private enum WaveNotice: Sendable {
+    case precheck(offset: Int, result: PrecheckTick)
+    case mux(offset: Int, result: MuxTick)
+}
+
+/// Handles for the one precheck and the muxes that are running. Safe from any thread.
+private final class WaveTasks: @unchecked Sendable {
+    private let lock = NSLock()
+    private var precheck: Task<Void, Never>?
+    private var muxes: [Int: Task<Void, Never>] = [:]
+    /// 1-based queue indexes whose mux has started and not yet reported back.
+    private var muxingIndices: Set<Int> = []
+
+    func reset() {
+        cancelAll()
+        lock.lock()
+        precheck = nil
+        muxes.removeAll()
+        muxingIndices.removeAll()
+        lock.unlock()
+    }
+
+    func storePrecheck(_ task: Task<Void, Never>) {
+        lock.lock()
+        precheck = task
+        lock.unlock()
+    }
+
+    func storeMux(_ offset: Int, _ task: Task<Void, Never>) {
+        lock.lock()
+        muxes[offset] = task
+        lock.unlock()
+    }
+
+    func beginMux(_ index: Int) {
+        lock.lock()
+        muxingIndices.insert(index)
+        lock.unlock()
+    }
+
+    func endMux(_ index: Int) {
+        lock.lock()
+        muxingIndices.remove(index)
+        lock.unlock()
+    }
+
+    /// The progress caption belongs to the lower queue index while two muxes run.
+    func isLead(_ index: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let lead = muxingIndices.min() else { return false }
+        return lead == index
+    }
+
+    func cancelPrecheck() {
+        lock.lock()
+        let task = precheck
+        lock.unlock()
+        task?.cancel()
+    }
+
+    func cancelAll() {
+        let (precheckTask, muxTasks) = snapshot()
+        precheckTask?.cancel()
+        for task in muxTasks { task.cancel() }
+    }
+
+    /// Cancels every in-flight precheck and mux, then waits until those tasks have
+    /// finished. `run` uses this before it deletes temps so a partial cannot be
+    /// recreated after the delete, and cannot outlive the batch.
+    func cancelAndWait() async {
+        let (precheckTask, muxTasks) = snapshot()
+        precheckTask?.cancel()
+        for task in muxTasks { task.cancel() }
+        if let precheckTask {
+            await precheckTask.value
+        }
+        for task in muxTasks {
+            await task.value
+        }
+    }
+
+    private func snapshot() -> (Task<Void, Never>?, [Task<Void, Never>]) {
+        lock.lock()
+        let precheckTask = precheck
+        let muxTasks = Array(muxes.values)
+        lock.unlock()
+        return (precheckTask, muxTasks)
     }
 }
 

@@ -65,5 +65,15 @@ final class SettingsEssentialsUITests: BaseUITest {
             settings.clickSendNotification()
             settings.waitUntilSwitch(named: "Send a notification", isOn: true)
         }
+
+        XCTContext.runActivity(named: "Experimental two files at a time starts off") { _ in
+            settings.requireExperimentalSection()
+            settings.requireTwoFilesAtATimeToggle()
+            settings.waitUntilSwitch(named: "Two files at a time", isOn: false)
+            settings.clickTwoFilesAtATime()
+            settings.waitUntilSwitch(named: "Two files at a time", isOn: true)
+            settings.clickTwoFilesAtATime()
+            settings.waitUntilSwitch(named: "Two files at a time", isOn: false)
+        }
     }
 }

@@ -144,6 +144,11 @@ final class AppModel: ObservableObject {
         ScanChildFoldersLock.isLocked(activity: workflow.activity)
     }
 
+    /// Two files at a time is off during any scan or batch. Changing it does not clear the queue.
+    var twoFilesAtATimeLocked: Bool {
+        TwoFilesAtATimeLock.isLocked(activity: workflow.activity)
+    }
+
     /// Set after a pick so the queue selects that pair and focuses its checkbox. Cleared by the view.
     @Published private(set) var matchFocusRowID: String?
 
@@ -358,6 +363,7 @@ final class AppModel: ObservableObject {
         guard workflow.startRun(mode: mode, total: jobs.count) else { return }
         mutate(mode) { $0.beginRun(jobs) }
         let flagged = modeState.flaggedCount
+        let twoFilesAtATime = settings.twoFilesAtATime
         let runner = BatchRunner(executable: tool)
         self.runner = runner
         if settings.notifyWhenFinished { requestNotificationAuthorizationIfNeeded() }
@@ -368,7 +374,7 @@ final class AppModel: ObservableObject {
             }
         }
         runTask = Task {
-            await runner.run(jobs, flaggedCount: flagged, onEvent: { eventInput.yield($0) })
+            await runner.run(jobs, flaggedCount: flagged, twoFilesAtATime: twoFilesAtATime, onEvent: { eventInput.yield($0) })
             eventInput.finish()
             // The batch is over only when every event has been shown.
             await pump.value
@@ -588,6 +594,15 @@ final class AppModel: ObservableObject {
         settings.save(to: defaults)
         DebugLog.shared.record(.lifecycle, "Cancel stops immediately \(on ? "on" : "off")")
         refreshCommands()
+    }
+
+    /// Experimental. On muxes two files at once. Does not clear the queue.
+    /// Locked while a scan or a batch is running.
+    func setTwoFilesAtATime(_ on: Bool) {
+        guard !twoFilesAtATimeLocked, on != settings.twoFilesAtATime else { return }
+        settings.twoFilesAtATime = on
+        settings.save(to: defaults)
+        DebugLog.shared.record(.lifecycle, "Two files at a time \(on ? "on" : "off")")
     }
 
     // MARK: Choose Match (v2.2 §B)

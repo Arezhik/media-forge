@@ -100,10 +100,11 @@ final class AppSettingsTests: XCTestCase {
         settings.setFolder("/Users/secret/Rips", .split, .source)
         settings.chosenToolPath = "/Users/secret/mkvmerge"
         XCTAssertFalse(settings.summary.contains("secret"))
-        XCTAssertEqual(settings.summary, "mode Split, folders Split 1/2 Remux 0/3, mkvmerge chosen, notification on, Dock bounce on, match on MKA name on, scan child folders off, cancel stops immediately off")
-        XCTAssertEqual(AppSettings.Key.all.count, 12)
+        XCTAssertEqual(settings.summary, "mode Split, folders Split 1/2 Remux 0/3, mkvmerge chosen, notification on, Dock bounce on, match on MKA name on, scan child folders off, cancel stops immediately off, two files at a time off")
+        XCTAssertEqual(AppSettings.Key.all.count, 13)
         XCTAssertTrue(AppSettings.Key.all.contains(AppSettings.Key.scanChildFolders))
         XCTAssertTrue(AppSettings.Key.all.contains(AppSettings.Key.cancelStopsImmediately))
+        XCTAssertTrue(AppSettings.Key.all.contains(AppSettings.Key.twoFilesAtATime))
     }
 
     /// Issue #19: off when the key is missing, and a saved on comes back on.
@@ -134,6 +135,32 @@ final class AppSettingsTests: XCTestCase {
         settings.cancelStopsImmediately = false
         settings.save(to: defaults)
         XCTAssertFalse(AppSettings.load(from: defaults, folderExists: { _ in true }).settings.cancelStopsImmediately)
+    }
+
+    /// Issue #75: off when the key is missing, and a saved on comes back on.
+    /// The switch locks during a scan or a batch. The key is the experimental name.
+    func testTwoFilesAtATimeDefaultsOffAndPersistsOn() {
+        XCTAssertFalse(AppSettings().twoFilesAtATime)
+        XCTAssertEqual(AppSettings.Key.twoFilesAtATime, "experimental.twoFilesAtATime")
+        let (fresh, _) = AppSettings.load(from: defaults, folderExists: { _ in true })
+        XCTAssertFalse(fresh.twoFilesAtATime, "a missing key stays off")
+        var settings = AppSettings()
+        settings.twoFilesAtATime = true
+        settings.save(to: defaults)
+        XCTAssertTrue(defaults.bool(forKey: AppSettings.Key.twoFilesAtATime))
+        XCTAssertTrue(AppSettings.load(from: defaults, folderExists: { _ in true }).settings.twoFilesAtATime)
+        settings.twoFilesAtATime = false
+        settings.save(to: defaults)
+        XCTAssertFalse(AppSettings.load(from: defaults, folderExists: { _ in true }).settings.twoFilesAtATime)
+        XCTAssertFalse(TwoFilesAtATimeLock.isLocked(activity: .idle))
+        XCTAssertTrue(TwoFilesAtATimeLock.isLocked(activity: .running))
+        XCTAssertTrue(TwoFilesAtATimeLock.isLocked(activity: .cancelling))
+        XCTAssertEqual(TwoFilesAtATime.label, "Two files at a time")
+        XCTAssertEqual(TwoFilesAtATime.identifier, "twoFilesAtATime")
+        XCTAssertEqual(TwoFilesAtATime.section, "Experimental")
+        XCTAssertEqual(TwoFilesAtATime.footer, "Experimental features may change or be removed. Defaults are unchanged while these are off.")
+        XCTAssertEqual(TwoFilesAtATime.help, "Off runs one file at a time. The next file is still checked while the current one runs. On runs two files at once.")
+        XCTAssertEqual(TwoFilesAtATime.disabledHelp, "Available when nothing is running.")
     }
 }
 
