@@ -1,4 +1,5 @@
 import XCTest
+import MediaCore
 @testable import MP4SubRipCore
 
 final class SubtitleEngineTests: XCTestCase {
@@ -535,6 +536,18 @@ final class SubtitleEngineTests: XCTestCase {
         try assertNoPartials(in: directory)
     }
 
+    /// Parallel extraction still reads a hard disk one file at a time.
+    func testParallelExtractsOnASlowVolumeReadOneFileAtATime() async throws {
+        let seen = try await extractionOverlap(kind: .hdd)
+        XCTAssertEqual(seen, 1)
+    }
+
+    /// The same parallel calls overlap on an SSD.
+    func testParallelExtractsOnSSDReadTogether() async throws {
+        let seen = try await extractionOverlap(kind: .ssd)
+        XCTAssertEqual(seen, 2)
+    }
+
     func testChosenTrackThatIsMissingThrows() async throws {
         let directory = try makeDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -546,6 +559,27 @@ final class SubtitleEngineTests: XCTestCase {
         } catch let SubtitleExtractionError.unreadable(message) {
             XCTAssertTrue(message.contains("9"))
         }
+    }
+
+    private func extractionOverlap(kind: VolumeKind) async throws -> Int {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let first = try touchMovie(in: directory, name: "A.mp4")
+        let second = try touchMovie(in: directory, name: "B.mp4")
+        let reader = HoldingInspector(track: text(1, "eng"))
+        let engine = SubtitleEngine(reader: reader)
+        let gate = VolumeReadGate(classifier: MapVolumeClassifier(entries: [
+            .init(prefix: directory.path, identity: VolumeIdentity(key: "disk", kind: kind))
+        ]))
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for file in [first, second] {
+                group.addTask {
+                    _ = try await engine.extract(file: file, readGate: gate)
+                }
+            }
+            try await group.waitForAll()
+        }
+        return reader.maxSeen
     }
 
     private func reader(text: String) -> ScriptedReader {
@@ -605,6 +639,51 @@ final class SubtitleEngineTests: XCTestCase {
         return url
     }
 
+}
+
+private final class HoldingInspector: SubtitleMediaReading, @unchecked Sendable {
+    private let lock = NSLock()
+    private var current = 0
+    private var maxOverlap = 0
+    let track: SubtitleTrack
+
+    init(track: SubtitleTrack) {
+        self.track = track
+    }
+
+    var maxSeen: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return maxOverlap
+    }
+
+    func inspect(file: URL) async throws -> MediaInspection {
+        enter()
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        leave()
+        return MediaInspection(tracks: [track], durationMilliseconds: 1_000)
+    }
+
+    private func enter() {
+        lock.lock()
+        current += 1
+        maxOverlap = max(maxOverlap, current)
+        lock.unlock()
+    }
+
+    private func leave() {
+        lock.lock()
+        current -= 1
+        lock.unlock()
+    }
+
+    func cues(
+        file: URL,
+        trackID: Int,
+        onSampleTime: @escaping @Sendable (Int) -> Void
+    ) -> AsyncThrowingStream<SubtitleCue, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
 }
 
 private struct ScriptedReader: SubtitleMediaReading {

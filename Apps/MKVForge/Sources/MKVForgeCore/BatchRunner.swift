@@ -7,7 +7,9 @@ import MediaCore
 //   one-ahead precheck: after a mux starts, the next file is checked during that mux.
 //   Its mux starts only after this mux has finished and its own precheck has passed.
 //   The next precheck waits until that mux has started. When the setting is on, at
-//   most two muxes run at once, still one precheck ahead, still in queue order.
+//   most two muxes run at once on an SSD, still one precheck ahead, still in queue
+//   order. A hard disk, a network share, or an unknown volume still reads one file
+//   at a time. Folder scans stay at their own probe cap and do not use this gate.
 //   A failed precheck never muxes. Later files still mux, and a mux does not enter
 //   mkvmerge until every earlier mux has entered, so a fast failure cannot start
 //   a later file first. A failed file doesn't stop the batch. Two jobs that share
@@ -104,11 +106,19 @@ public final class BatchRunner: Sendable {
     private let clock: @Sendable () -> Date
     /// In-flight precheck and mux tasks. Cancel reaches them from any thread.
     private let wave = WaveTasks()
+    /// Serializes mux reads on a slow volume. SSD stays at the mux cap above.
+    private let readGate: VolumeReadGate
 
-    public init(tool: any MKVMergeRunning, identifier: any TrackIdentifying, clock: @escaping @Sendable () -> Date = { Date() }) {
+    public init(
+        tool: any MKVMergeRunning,
+        identifier: any TrackIdentifying,
+        clock: @escaping @Sendable () -> Date = { Date() },
+        readGate: VolumeReadGate = VolumeReadGate()
+    ) {
         self.tool = tool
         self.identifier = identifier
         self.clock = clock
+        self.readGate = readGate
     }
 
     /// The installed mkvmerge for both running and identifying.
@@ -154,6 +164,9 @@ public final class BatchRunner: Sendable {
         let modeName = mode == .split ? "Split" : "Remux"
         DebugLog.shared.record(.queue, "Run \(modeName) started: \(jobs.count) files")
         DebugLog.shared.record(.queue, "mux workers \(cap)")
+        for line in VolumeReadLog.lines(for: jobs.map(\.sourcePath), classifier: readGate.classifier) {
+            DebugLog.shared.record(.queue, line)
+        }
         let (notices, continuation) = AsyncStream<WaveNotice>.makeStream()
         var iterator = notices.makeAsyncIterator()
         let muxOrder = MuxStartOrder()
@@ -440,9 +453,12 @@ public final class BatchRunner: Sendable {
         let started = publisher == nil ? nil : clock()
         let readClock = clock
         do {
-            result = try await tool.run(arguments) { percent in
-                guard let publisher, let started else { return }
-                publisher.receive(percent: percent, elapsed: readClock().timeIntervalSince(started))
+            let source = job.sourcePath
+            result = try await readGate.withPermit(for: source) {
+                try await self.tool.run(arguments) { percent in
+                    guard let publisher, let started else { return }
+                    publisher.receive(percent: percent, elapsed: readClock().timeIntervalSince(started))
+                }
             }
         } catch is CancellationError {
             removeIfPresent(temp)
