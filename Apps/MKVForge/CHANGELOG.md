@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-05 (build 20)
+### Added
+- Hard drives and network volumes are read one file at a time, so a parallel batch does not thrash a slow disk. (#14)
+
 ## [1.3.0] - 2026-12-01 (build 19)
 ### Added
 - While one file is muxing, MKVForge checks the next file. Settings › Experimental, the last section, has "Two files at a time" (off by default). On runs two files at once and never more. Off still runs one file at a time. The switch locks while a scan or a batch is running, and changing it does not clear the queue (#75).

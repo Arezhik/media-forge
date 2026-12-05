@@ -329,14 +329,23 @@ enum RotationalMedium {
     private static func bsdName(path: String) -> String? {
         var stats = statfs()
         guard path.withCString({ statfs($0, &stats) }) == 0 else { return nil }
-        let device = withUnsafePointer(to: &stats.f_mntfromname) {
-            $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: stats.f_mntfromname)) {
-                String(cString: $0)
-            }
-        }
+        // Copy the char tuple out first. Addressing `stats.f_mntfromname` while
+        // reading it in the same call is an exclusivity violation on macOS.
+        let device = cString(from: stats.f_mntfromname)
         guard device.hasPrefix("/dev/disk") else { return nil }
         let name = String(device.dropFirst("/dev/".count))
         return name.isEmpty ? nil : name
+    }
+
+    /// Reads a `statfs` char-array tuple as a C string without an exclusivity violation.
+    private static func cString<T>(from field: T) -> String {
+        var field = field
+        let count = MemoryLayout<T>.size
+        return withUnsafePointer(to: &field) { pointer in
+            pointer.withMemoryRebound(to: CChar.self, capacity: count) {
+                String(cString: $0)
+            }
+        }
     }
 
     private static func mediumType(bsdName: String) -> Bool? {
