@@ -125,4 +125,61 @@ final class ConversionCommandTests: XCTestCase {
             XCTAssertEqual(error as? ConversionCommandError, .unexpectedArgument("extra"))
         }
     }
+
+    func testParallelFlagsResolveWorkersAndKeepTheOldPathParse() throws {
+        let parsed = try ConversionCommand.parse([
+            "pgs2srt",
+            "--parallel-cues", "auto",
+            "--parallel-files", "2",
+            "--jobs", "8",
+            "--compute", "metal-main",
+            "Films/One.sup",
+            "Films/Two.mkv"
+        ])
+        guard case let .convert(command) = parsed else {
+            return XCTFail("expected a conversion")
+        }
+        XCTAssertEqual(command.parallelCues, .auto)
+        XCTAssertEqual(command.parallelFiles, .count(2))
+        XCTAssertEqual(command.inputs.map(\.inputPath), ["Films/One.sup", "Films/Two.mkv"])
+        XCTAssertEqual(command.inputs.map(\.outputPath), ["Films/One.srt", "Films/Two.srt"])
+        let plan = command.resolvedPlan(probedCores: 8)
+        // Auto cues for 8 cores is 6. Two file workers make 12 passes, above the cap of 8, so cues drop to 4.
+        XCTAssertEqual(plan.cueWorkers, 4)
+        XCTAssertEqual(plan.fileWorkers, 2)
+        XCTAssertEqual(plan.inFlightCap, 8)
+        XCTAssertTrue(plan.ignoresMetal)
+        XCTAssertEqual(command.effectiveRoute(plan: plan), .automatic)
+
+        let manual = try ConversionCommand.parse(["pgs2srt", "--parallel-cues=3", "Movie.sup"])
+        guard case let .convert(manualCommand) = manual else {
+            return XCTFail("expected a conversion")
+        }
+        XCTAssertEqual(manualCommand.resolvedPlan(probedCores: 16).cueWorkers, 3)
+        XCTAssertEqual(manualCommand.resolvedPlan(probedCores: 16).fileWorkers, 1)
+        XCTAssertEqual(manualCommand.outputPath, "Movie.srt")
+
+        let benchmark = try ConversionCommand.parse([
+            "pgs2srt", "--benchmark", "--parallel-cues", "auto", "--parallel-files", "auto", "--jobs", "8", "Movie.sup"
+        ])
+        guard case let .convert(benchmarkCommand) = benchmark else {
+            return XCTFail("expected a conversion")
+        }
+        XCTAssertEqual(benchmarkCommand.runLimit, 1)
+        let serial = benchmarkCommand.resolvedPlan(probedCores: 16)
+        XCTAssertEqual(serial.cueWorkers, 1)
+        XCTAssertEqual(serial.fileWorkers, 1)
+
+        XCTAssertTrue(ConversionCommand.helpText.contains("--parallel-cues"))
+        XCTAssertTrue(ConversionCommand.helpText.contains("--parallel-files"))
+        XCTAssertThrowsError(try ConversionCommand.parse(["pgs2srt", "a.sup", "--parallel-files", "5"])) { error in
+            XCTAssertEqual(error as? ConversionCommandError, .invalidParallelFiles("5"))
+        }
+        XCTAssertThrowsError(try ConversionCommand.parse(["pgs2srt", "a.sup", "--parallel-cues"])) { error in
+            XCTAssertEqual(error as? ConversionCommandError, .missingParallelCues)
+        }
+        XCTAssertThrowsError(try ConversionCommand.parse(["pgs2srt", "a.sup", "--parallel-cues", "0"])) { error in
+            XCTAssertEqual(error as? ConversionCommandError, .invalidParallelCues("0"))
+        }
+    }
 }

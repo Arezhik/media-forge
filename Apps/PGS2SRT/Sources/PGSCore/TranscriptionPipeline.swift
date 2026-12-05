@@ -86,6 +86,8 @@ public struct TranscriptionPipeline: Sendable {
     /// When true, each captured cue keeps its bitmap so the review window can show it.
     /// The command-line tool leaves this off.
     public var keepPictures: Bool
+    /// Seconds spent in one cue's recognizer call. Nil skips the sample. Subtitle text is not included.
+    public var onCueTiming: (@Sendable (TimeInterval) -> Void)?
 
     public static let noTextMessage = "no text recognized"
 
@@ -95,7 +97,8 @@ public struct TranscriptionPipeline: Sendable {
         lineEnding: SRTLineEnding = .crlf,
         italics: Bool = false,
         keepPictures: Bool = false,
-        cleaner: OCRTextCleaner? = nil
+        cleaner: OCRTextCleaner? = nil,
+        onCueTiming: (@Sendable (TimeInterval) -> Void)? = nil
     ) {
         self.languages = languages
         self.maxConcurrent = max(1, maxConcurrent)
@@ -103,6 +106,7 @@ public struct TranscriptionPipeline: Sendable {
         self.italics = italics
         self.keepPictures = keepPictures
         self.cleaner = cleaner ?? OCRTextCleaner(fixEnglishPronounI: OCRTextCleaner.usesEnglish(languages))
+        self.onCueTiming = onCueTiming
     }
 
     /// Decode a .sup file, recognize every cue, and assemble the SRT text.
@@ -236,8 +240,10 @@ public struct TranscriptionPipeline: Sendable {
         recognizer: any SubtitleRecognizing
     ) async throws -> CueOutcome {
         try Task.checkCancellation()
+        let started = Date()
         do {
             let recognized = try await recognizer.recognize(image: cue.image, languages: languages)
+            onCueTiming?(Date().timeIntervalSince(started))
             switch recognized.retry {
             case .notAttempted:
                 break
@@ -268,6 +274,7 @@ public struct TranscriptionPipeline: Sendable {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            onCueTiming?(Date().timeIntervalSince(started))
             let message = Self.flatten((error as? LocalizedError)?.errorDescription ?? String(describing: error))
             let failure = CueRecognitionFailure(
                 cueIndex: index,
