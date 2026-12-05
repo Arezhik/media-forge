@@ -32,9 +32,18 @@ final class ParallelWorkPlanTests: XCTestCase {
             ParallelWorkPlan.autoFileWorkersLabel(probedCores: 8, parallelCues: false),
             "Auto (2 on this Mac)"
         )
-        // Sixteen cores would pick four file workers. With Parallel cues on, the cap lowers that to two.
+        // Sixteen cores would pick four file workers. Recognition 4 makes 4×4 pictures,
+        // which is over the cap, so Auto shows the three files this Mac will use.
         XCTAssertEqual(
             ParallelWorkPlan.autoFileWorkersLabel(probedCores: 16, parallelCues: false),
+            "Auto (3 on this Mac)"
+        )
+        XCTAssertEqual(
+            ParallelWorkPlan.autoFileWorkersLabel(probedCores: 24, parallelCues: false, recognitionConcurrency: 4),
+            "Auto (3 on this Mac)"
+        )
+        XCTAssertEqual(
+            ParallelWorkPlan.autoFileWorkersLabel(probedCores: 16, parallelCues: false, recognitionConcurrency: 1),
             "Auto (4 on this Mac)"
         )
         XCTAssertEqual(
@@ -75,6 +84,36 @@ final class ParallelWorkPlanTests: XCTestCase {
         XCTAssertEqual(plan.fileWorkers, 2)
         XCTAssertEqual(plan.cueWorkers, 6)
         XCTAssertEqual(plan.inFlightPasses, 12)
+    }
+
+    func testWorkloadSummaryNamesTheResolvedPlan() {
+        let single = ParallelWorkPlan.resolve(request(cues: false, files: false, recognition: 4, cores: 24))
+        XCTAssertEqual(single.workloadSummary, "4 pictures at a time")
+        let onePicture = ParallelWorkPlan.resolve(request(cues: false, files: false, recognition: 1, cores: 8))
+        XCTAssertEqual(onePicture.workloadSummary, "1 picture at a time")
+
+        var preferences = ConversionPreferences.default
+        preferences.parallelFiles = true
+        preferences.parallelCues = false
+        preferences.concurrency = 4
+        XCTAssertEqual(preferences.workloadSummary(probedCores: 24), "3 files × 4 pictures")
+        XCTAssertTrue(preferences.logDescription(probedCores: 24).contains("3 files × 4 pictures"))
+        XCTAssertEqual(ConversionPreferences.default.workloadSummary(probedCores: 24), "4 pictures at a time")
+
+        var oneEach = ConversionPreferences.default
+        oneEach.parallelFiles = true
+        oneEach.parallelFilesMode = .manual
+        oneEach.parallelFilesCount = 2
+        oneEach.concurrency = 1
+        XCTAssertEqual(oneEach.workloadSummary(probedCores: 16), "2 files × 1 picture")
+
+        XCTAssertTrue(
+            ConversionPreferences.recognitionPicturesCaption(parallelFiles: false)
+                .contains("Files still convert one at a time")
+        )
+        let together = ConversionPreferences.recognitionPicturesCaption(parallelFiles: true)
+        XCTAssertFalse(together.contains("one at a time"))
+        XCTAssertTrue(together.contains("each file"))
     }
 
     func testParallelFilesOnWithRecognitionStepperIsCapped() {

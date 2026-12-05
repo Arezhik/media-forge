@@ -253,6 +253,8 @@ public extension TranscriptionPipeline {
 public final class ConversionQueue {
     public private(set) var items: [ConversionItem] = []
     public private(set) var banners: [String] = []
+    /// Warning for unsupported files in the latest drop. A later supported-only drop leaves it.
+    public private(set) var skippedDropBanner: SkippedDropBanner?
     public var onChange: (@MainActor () -> Void)?
     public var onBatchFinished: (@MainActor (BatchOutcome) -> Void)?
     public var onBatchStarted: (@MainActor () -> Void)?
@@ -380,6 +382,14 @@ public final class ConversionQueue {
         for notice in intake.notices where !notice.isFile {
             banners.append(notice.message(fileDescription: SubtitleFiles.fileDescription))
             DebugLog.shared.record(.queue, notice.message(fileDescription: SubtitleFiles.fileDescription))
+        }
+        let skippedFileCount = intake.notices.reduce(into: 0) { count, notice in
+            if notice.isFile, notice.path != nil {
+                count += 1
+            }
+        }
+        if let banner = SkippedDropBanner.recorded(skippedFileCount: skippedFileCount, queuedCount: fresh.count) {
+            skippedDropBanner = banner
         }
         publish()
         if !fresh.isEmpty {
@@ -510,6 +520,7 @@ public final class ConversionQueue {
             }
         }
         guard changed else { return }
+        skippedDropBanner = nil
         clearSummary()
         if items.isEmpty {
             batchOpen = false
@@ -520,6 +531,13 @@ public final class ConversionQueue {
     public func dismissBanner(at index: Int) {
         guard banners.indices.contains(index) else { return }
         banners.remove(at: index)
+        publish()
+    }
+
+    /// Hides the skipped-drop warning. The skipped rows stay until Clear Finished or Remove.
+    public func dismissSkippedDropBanner() {
+        guard skippedDropBanner != nil else { return }
+        skippedDropBanner = nil
         publish()
     }
 
@@ -648,19 +666,7 @@ public final class ConversionQueue {
     }
 
     private func currentPlan() -> ParallelWorkPlan {
-        let preferences = storedPreferences
-        return ParallelWorkPlan.resolve(
-            ParallelWorkRequest(
-                parallelCues: preferences.parallelCues,
-                cuesMode: preferences.parallelCuesMode,
-                cuesManualCount: preferences.parallelCuesCount,
-                parallelFiles: preferences.parallelFiles,
-                filesMode: preferences.parallelFilesMode,
-                filesManualCount: preferences.parallelFilesCount,
-                recognitionConcurrency: preferences.concurrency,
-                probedCores: probedPerformanceCores()
-            )
-        )
+        ParallelWorkPlan.resolve(storedPreferences.parallelRequest(probedCores: probedPerformanceCores()))
     }
 
     private func noteMetalIgnored() {
@@ -1259,6 +1265,9 @@ public final class ConversionQueue {
 
     /// Asks only when a callback is installed. Otherwise Overwrite replaces the file.
     /// Overwrite prompts stay one at a time. A file that does not need a prompt does not wait.
+    ///
+    /// The remembered answer is stored before the turn is released. A file that was
+    /// already waiting then uses that answer instead of asking again.
     private func askToReplace(_ path: String) async -> OverwriteAnswer {
         guard let confirmReplace else { return .replace(applyToAll: false) }
         await dialogTurn.acquire()
@@ -1266,7 +1275,19 @@ public final class ConversionQueue {
         if Task.isCancelled {
             return .cancel
         }
-        return await confirmReplace(path)
+        if let remembered = rememberedOverwrite {
+            switch remembered {
+            case .replace:
+                return .replace(applyToAll: true)
+            case .skip:
+                return .skip(applyToAll: true)
+            }
+        }
+        let answer = await confirmReplace(path)
+        if let remembered = OverwriteConfirmation.remember(answer) {
+            rememberedOverwrite = remembered
+        }
+        return answer
     }
 
     /// Reading, decoding, recognition, and disk access run in a child task so the
@@ -1466,6 +1487,11 @@ public final class ConversionQueue {
         held.savedPath = path
         heldReviews[id] = held
         markSaved(id: id, path: path, document: held.document)
+    }
+
+    /// Replace or Skip chosen with Apply to all, for this batch. Nil until that happens.
+    public var rememberedOverwriteChoice: RememberedOverwrite? {
+        rememberedOverwrite
     }
 
     public func rememberOverwriteAnswer(_ answer: OverwriteAnswer) {

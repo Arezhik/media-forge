@@ -452,11 +452,81 @@ final class ConversionQueueTests: XCTestCase {
         await queue.add(paths: ["/clips"])
         let banners = await queue.banners
         XCTAssertEqual(banners, ["No .sup or .mkv files were found in clips."])
+        let skippedBanner = await queue.skippedDropBanner
+        XCTAssertNil(skippedBanner)
         let queued = await queue.items
         XCTAssertTrue(queued.isEmpty)
         await queue.dismissBanner(at: 0)
         let remaining = await queue.banners
         XCTAssertTrue(remaining.isEmpty)
+    }
+
+    func testUnsupportedDropRecordsASkippedBannerUntilDismissed() async {
+        let queue = await makeQueue(script: Script()) { _ in sampleResult() }
+        await queue.add(paths: ["/films/Notes.txt", "/films/Other.srt"])
+        let banner = await queue.skippedDropBanner
+        XCTAssertEqual(banner?.skippedCount, 2)
+        XCTAssertEqual(banner?.queuedCount, 0)
+        XCTAssertEqual(banner?.detail, SkippedDropBanner.skippedOnlyDetail)
+        XCTAssertEqual(banner?.title, "2 files skipped: not .sup or .mkv")
+        let info = await queue.banners
+        XCTAssertTrue(info.isEmpty)
+        let rows = await queue.items
+        XCTAssertEqual(rows.count, 2)
+
+        await queue.dismissSkippedDropBanner()
+        let dismissed = await queue.skippedDropBanner
+        XCTAssertNil(dismissed)
+        let kept = await queue.items
+        XCTAssertEqual(kept.count, 2)
+
+        await queue.add(paths: ["/films/One.txt"])
+        let replaced = await queue.skippedDropBanner
+        XCTAssertEqual(replaced?.skippedCount, 1)
+        XCTAssertEqual(replaced?.title, "1 file skipped: not .sup or .mkv")
+        await queue.clearFinished()
+        let cleared = await queue.skippedDropBanner
+        XCTAssertNil(cleared)
+        let empty = await queue.items
+        XCTAssertTrue(empty.isEmpty)
+    }
+
+    func testMixedDropKeepsOneBannerLineAndASupportedDropDoesNotReplaceIt() async {
+        let queue = await makeQueue(script: Script()) { _ in sampleResult(cues: 1, failures: 0) }
+        await queue.add(paths: ["/films/Movie.sup", "/films/Notes.txt"])
+        let mixed = await queue.skippedDropBanner
+        XCTAssertEqual(mixed?.skippedCount, 1)
+        XCTAssertEqual(mixed?.queuedCount, 1)
+        XCTAssertNil(mixed?.detail)
+        let info = await queue.banners
+        XCTAssertTrue(info.isEmpty)
+
+        let finished = await waitUntil(queue) { queue in
+            queue.items.contains { item in
+                if case .done = item.status { return true }
+                return false
+            }
+        }
+        XCTAssertTrue(finished)
+        await queue.add(paths: ["/films/Second.sup"])
+        let still = await queue.skippedDropBanner
+        XCTAssertEqual(still, mixed)
+    }
+
+    func testExistingFileSkipDoesNotUseTheSkippedDropBanner() async {
+        let script = Script(files: ["/films/Movie.srt"])
+        let asks = AnswerBox(answer: .skip(applyToAll: false))
+        let queue = await promptedQueue(script: script, asks: asks)
+        await queue.add(paths: ["/films/Movie.sup"])
+        let finished = await waitUntil(queue) { queue in
+            if case .skipped = queue.items.first?.status { return true }
+            return false
+        }
+        XCTAssertTrue(finished)
+        let banner = await queue.skippedDropBanner
+        XCTAssertNil(banner)
+        let info = await queue.banners
+        XCTAssertTrue(info.isEmpty)
     }
 
     func testAnActiveFileIsNotQueuedTwice() async {
@@ -696,6 +766,50 @@ final class ConversionQueueTests: XCTestCase {
             ]
         )
         XCTAssertEqual(script.writes.map(\.0), ["/films/One.srt", "/films/Two.srt"])
+    }
+
+    func testParallelApplyToAllAsksOnceForThreeFiles() async {
+        let script = Script(files: ["/films/One.srt", "/films/Two.srt", "/films/Three.srt"])
+        let replace = PromptHold(answer: .replace(applyToAll: true))
+        let queue = await parallelOverwriteQueue(script: script, hold: replace)
+        await queue.add(paths: ["/films/One.sup", "/films/Two.sup", "/films/Three.sup"])
+        let parked = await replace.waitUntilEntered(1)
+        XCTAssertTrue(parked)
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertEqual(replace.count, 1)
+        replace.finish()
+        let finished = await waitUntil(queue, timeoutSeconds: 5) { queue in
+            queue.items.count == 3 && !queue.items.contains(where: \.status.isActive)
+        }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(replace.count, 1)
+        let remembered = await queue.rememberedOverwriteChoice
+        XCTAssertEqual(remembered, .replace)
+        XCTAssertEqual(Set(script.writes.map(\.0)), ["/films/One.srt", "/films/Two.srt", "/films/Three.srt"])
+    }
+
+    func testParallelSkipApplyToAllAsksOnceAndSkipsTheOtherFiles() async {
+        let script = Script(files: ["/films/One.srt", "/films/Two.srt", "/films/Three.srt"])
+        let skip = PromptHold(answer: .skip(applyToAll: true))
+        let queue = await parallelOverwriteQueue(script: script, hold: skip)
+        await queue.add(paths: ["/films/One.sup", "/films/Two.sup", "/films/Three.sup"])
+        let parked = await skip.waitUntilEntered(1)
+        XCTAssertTrue(parked)
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertEqual(skip.count, 1)
+        skip.finish()
+        let finished = await waitUntil(queue, timeoutSeconds: 5) { queue in
+            queue.items.count == 3 && !queue.items.contains(where: \.status.isActive)
+        }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(skip.count, 1)
+        let remembered = await queue.rememberedOverwriteChoice
+        XCTAssertEqual(remembered, .skip)
+        XCTAssertTrue(script.writes.isEmpty)
+        let items = await queue.items
+        XCTAssertEqual(items[0].status, .skipped("One.srt already exists, so this file was skipped."))
+        XCTAssertEqual(items[1].status, .skipped("Two.srt already exists, so this file was skipped."))
+        XCTAssertEqual(items[2].status, .skipped("Three.srt already exists, so this file was skipped."))
     }
 
     func testSkipApplyToAllSkipsLaterExistingFilesAndStillWritesANewOne() async {
@@ -1594,6 +1708,94 @@ private final class TrackBox: @unchecked Sendable {
         defer { lock.unlock() }
         return storedTracks
     }
+}
+
+/// Parks every overwrite prompt until `finish`, so the test can see how many
+/// files asked while the first dialog was still open.
+private final class PromptHold: @unchecked Sendable {
+    private let lock = NSLock()
+    private let answer: OverwriteAnswer
+    private var calls = 0
+    private var released = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(answer: OverwriteAnswer) {
+        self.answer = answer
+    }
+
+    func enter(_: String) async -> OverwriteAnswer {
+        if shouldWait() {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                if self.enqueueOrAlreadyReleased(continuation) {
+                    continuation.resume()
+                }
+            }
+        }
+        return answer
+    }
+
+    /// Records one prompt. True when this caller must wait for `finish`.
+    /// The lock is taken only inside `withLock`, never from the async function.
+    private func shouldWait() -> Bool {
+        lock.withLock {
+            calls += 1
+            return !released
+        }
+    }
+
+    /// True when `finish` already ran and the caller should resume immediately.
+    private func enqueueOrAlreadyReleased(_ continuation: CheckedContinuation<Void, Never>) -> Bool {
+        lock.withLock {
+            if released { return true }
+            waiters.append(continuation)
+            return false
+        }
+    }
+
+    func waitUntilEntered(_ needed: Int, timeoutSeconds: Double = 2) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        while Date() < deadline {
+            if count >= needed { return true }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return false
+    }
+
+    func finish() {
+        lock.lock()
+        released = true
+        let pending = waiters
+        waiters.removeAll()
+        lock.unlock()
+        for waiter in pending {
+            waiter.resume()
+        }
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return calls
+    }
+}
+
+private func parallelOverwriteQueue(script: Script, hold: PromptHold) async -> ConversionQueue {
+    var preferences = ConversionPreferences.default
+    preferences.concurrency = 1
+    preferences.parallelFiles = true
+    preferences.parallelFilesMode = .manual
+    preferences.parallelFilesCount = 3
+    let queue = await makeQueue(preferences: preferences, script: script) { work in
+        script.record(work)
+        return sampleResult(cues: 1, failures: 0)
+    }
+    await MainActor.run {
+        queue.probedPerformanceCores = { 16 }
+        queue.confirmReplace = { _ in
+            await hold.enter("")
+        }
+    }
+    return queue
 }
 
 private func promptedQueue(

@@ -13,6 +13,8 @@ enum UITestingLaunch {
     static let mainWindowID = "pgs2srt.queue"
     static let inputKey = UITestLaunch.Key.inputDirectory
     static let outputKey = UITestLaunch.Key.outputDirectory
+    /// Newline-separated file paths added as a drop, not as a folder search.
+    static let extraPathsKey = "UITEST_EXTRA_PATHS"
 
     static var isActive: Bool {
         UITestLaunch.isActive
@@ -47,6 +49,17 @@ enum UITestingLaunch {
             from: environment,
             directoryExists: directoryExists
         )
+    }
+
+    /// Loose files for a UI test drop. Empty unless `--uitesting` is set.
+    static func extraPaths(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> [String] {
+        guard isActive else { return [] }
+        let raw = environment[extraPathsKey] ?? ""
+        return raw.split(whereSeparator: \.isNewline).map(String.init).filter { path in
+            FileManager.default.fileExists(atPath: path)
+        }
     }
 
     static func directoryExists(_ path: String) -> Bool {

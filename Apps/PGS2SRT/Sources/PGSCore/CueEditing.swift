@@ -672,6 +672,12 @@ public enum ReviewBatchOrder {
         return (offset + 1, ids.count)
     }
 
+    /// Hide “File N of M to review” at 900 pt in batch mode so Next Problem stays on screen.
+    /// A single file has no caption. Wider than 900 pt keeps it.
+    public static func showsBatchFileCaption(windowWidth: Double, reviewingFileCount: Int) -> Bool {
+        reviewingFileCount >= 2 && windowWidth > 900
+    }
+
     /// The next file that needs review, after `id`, wrapping once. Nil when
     /// there is not another one.
     public static func nextReviewFile(after id: UUID, in entries: [ReviewQueueEntry]) -> UUID? {
@@ -692,6 +698,8 @@ public enum ReviewBatchOrder {
 public enum ReviewWritePlan: Equatable, Sendable {
     case write
     case confirmReplace
+    /// Apply to all was Skip. Leave the existing file and do not ask again.
+    case leaveExisting
 }
 
 public enum ReviewWritePlanner {
@@ -699,11 +707,21 @@ public enum ReviewWritePlanner {
         path: String,
         plannedPath: String,
         savedPath: String?,
-        fileExists: (String) -> Bool
+        fileExists: (String) -> Bool,
+        remembered: RememberedOverwrite? = nil
     ) -> ReviewWritePlan {
         if let savedPath, path == savedPath { return .write }
         if savedPath == nil, path == plannedPath { return .write }
-        if fileExists(path) { return .confirmReplace }
+        if fileExists(path) {
+            switch remembered {
+            case .replace:
+                return .write
+            case .skip:
+                return .leaveExisting
+            case nil:
+                return .confirmReplace
+            }
+        }
         return .write
     }
 }

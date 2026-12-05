@@ -61,6 +61,9 @@ SwiftUI `Text` exposes its string as `value`. Use `matchingLabelOrValue`. Never 
 | `queueHint` | Hint under the toolbar. The window title is PGS2SRT; there is no in-window heading |
 | `emptyDrop` | The drop screen shown when the queue is empty |
 | `intakeBanner` | One intake notice. The sentence is the text value |
+| `skippedDropBanner` | Warning when a drop skips files that are not .sup or .mkv. Stays until Dismiss |
+| `skippedDropBannerDismiss` | Bordered Dismiss on that warning. Label: Dismiss skipped files warning |
+| `reviewNextProblemButton` | Review toolbar Next Problem. Orange glyph plus the label |
 | `settingsSummary` | Footer line: language, output place, pictures at a time |
 | `batchLine` | Footer after a batch, such as `1 failed in 0s` |
 | `queueRow` | One queued file. The file name is a static text inside it |

@@ -201,7 +201,7 @@ private struct RecognitionSettings: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Pictures to read at once")
-                        Text("1 to 8. Files still convert one at a time; this is how many pictures of the current file are read together.")
+                        Text(ConversionPreferences.recognitionPicturesCaption(parallelFiles: model.preferences.parallelFiles))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -359,7 +359,8 @@ private struct ExperimentalSettings: View {
                     Picker("Parallel files limit", selection: $parallelFilesMode) {
                         Text(ParallelWorkPlan.autoFileWorkersLabel(
                             probedCores: MachineCoreProbe.performanceCores(),
-                            parallelCues: parallelCues
+                            parallelCues: parallelCues,
+                            recognitionConcurrency: model.preferences.concurrency
                         ))
                             .tag(ParallelScalingMode.auto.rawValue)
                         Text("Manual").tag(ParallelScalingMode.manual.rawValue)

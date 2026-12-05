@@ -14,6 +14,8 @@ import VisionOCR
 final class AppModel: ObservableObject {
     @Published private(set) var items: [ConversionItem] = []
     @Published private(set) var banners: [String] = []
+    /// Unsupported files in the latest drop. Stays until Dismiss or Clear Finished.
+    @Published private(set) var skippedDropBanner: SkippedDropBanner?
     @Published private(set) var preferences: ConversionPreferences
     @Published var selectedItemID: UUID?
     @Published private(set) var reviewRevision = 0
@@ -145,7 +147,8 @@ final class AppModel: ObservableObject {
             place = path.isEmpty ? "choose a folder in Settings" : path
         }
         let italics = preferences.experimentalItalics ? " · Experimental italics on" : ""
-        return "\(language) · \(place) · \(preferences.concurrency) pictures at a time\(italics)"
+        let workload = preferences.workloadSummary(probedCores: MachineCoreProbe.performanceCores())
+        return "\(language) · \(place) · \(workload)\(italics)"
     }
 
     func importURLs(_ urls: [URL]) {
@@ -175,6 +178,10 @@ final class AppModel: ObservableObject {
 
     func dismissBanner(at index: Int) {
         queue.dismissBanner(at: index)
+    }
+
+    func dismissSkippedDropBanner() {
+        queue.dismissSkippedDropBanner()
     }
 
     func reveal(_ item: ConversionItem) {
@@ -285,11 +292,16 @@ final class AppModel: ObservableObject {
         if let input = UITestingLaunch.inputDirectory() {
             add(paths: [input.path])
         }
+        let extra = UITestingLaunch.extraPaths()
+        if !extra.isEmpty {
+            add(paths: extra)
+        }
     }
 
     private func refresh() {
         items = queue.items
         banners = queue.banners
+        skippedDropBanner = queue.skippedDropBanner
         batchLine = queue.batchLine
         let ids = Set(reviewIDs(in: items))
         for id in ids where reviewFiles[id] == nil && queue.hasReview(for: id) {
@@ -476,19 +488,34 @@ final class AppModel: ObservableObject {
             path: path,
             plannedPath: file.plannedPath,
             savedPath: file.savedPath,
-            fileExists: { FileManager.default.fileExists(atPath: $0) }
+            fileExists: { FileManager.default.fileExists(atPath: $0) },
+            remembered: queue.rememberedOverwriteChoice
         )
-        if case .confirmReplace = plan {
+        switch plan {
+        case .leaveExisting:
+            DebugLog.shared.record(.lifecycle, "Review save left the existing file \(name)")
+            IssueDiagnosticLog.recordSave(phase: "end", result: "skipped", dirty: nil)
+            return false
+        case .confirmReplace:
             switch await OverwritePrompt.ask(outputPath: path, host: host) {
             case let .replace(applyToAll):
                 if applyToAll {
                     queue.rememberOverwriteAnswer(.replace(applyToAll: true))
                 }
-            case .skip, .cancel:
+            case let .skip(applyToAll):
+                if applyToAll {
+                    queue.rememberOverwriteAnswer(.skip(applyToAll: true))
+                }
+                DebugLog.shared.record(.lifecycle, "Review save skipped \(name)")
+                IssueDiagnosticLog.recordSave(phase: "end", result: "skipped", dirty: nil)
+                return false
+            case .cancel:
                 DebugLog.shared.record(.lifecycle, "Review save cancelled \(name)")
                 IssueDiagnosticLog.recordSave(phase: "end", result: "cancelled", dirty: nil)
                 return false
             }
+        case .write:
+            break
         }
         do {
             try await queue.saveReview(id: file.itemID, to: path)

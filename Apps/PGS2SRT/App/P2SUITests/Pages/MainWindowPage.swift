@@ -13,6 +13,7 @@ final class MainWindowPage: MediaTesting.MainWindowPage {
     override var root: XCUIElement { app.queueWindow }
 
     var banner: IntakeBannerComponent { IntakeBannerComponent(app: app) }
+    var skippedDrop: SkippedDropBannerComponent { SkippedDropBannerComponent(app: app) }
     var queue: QueueRowComponent { QueueRowComponent(app: app) }
     var footer: FooterSummaryComponent { FooterSummaryComponent(app: app) }
 

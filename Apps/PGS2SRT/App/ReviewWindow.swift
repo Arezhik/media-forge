@@ -474,6 +474,8 @@ private struct ReviewEditor: View {
     @EnvironmentObject private var model: AppModel
     @State private var focusRequest = 0
     @State private var editorActive = false
+    /// Default is the Review window's 1080 pt width, so the batch caption shows until measured.
+    @State private var windowWidth: CGFloat = 1080
     /// Controls keep their own state. The model is updated on the next turn so
     /// a picker or list write during a view update cannot publish immediately.
     @State private var scope = ReviewScope.all
@@ -519,6 +521,15 @@ private struct ReviewEditor: View {
             )
             ReturnToEditCatcher(enabled: file.orderedSelection.count == 1) {
                 focusRequest += 1
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { windowWidth = proxy.size.width }
+                    .onChange(of: proxy.size.width) { newValue in
+                        windowWidth = newValue
+                    }
             }
         }
         .searchable(text: $searchText, placement: .toolbar, prompt: "Search text")
@@ -632,10 +643,26 @@ private struct ReviewEditor: View {
             }
             .help("Next cue (⌥⌘↓)")
             .disabled(file.document.cues.isEmpty)
+            Divider()
             Button { file.moveProblem(by: 1) } label: {
-                Label("Next Problem", systemImage: "exclamationmark.triangle")
+                HStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(file.document.problemCues.isEmpty ? Color.secondary : WarningOrange.color)
+                        .accessibilityHidden(true)
+                    Text("Next Problem")
+                        .font(.system(size: 13, weight: .medium))
+                }
             }
+            .padding(.leading, 6)
             .disabled(file.document.problemCues.isEmpty)
+            .help(file.document.problemCues.isEmpty
+                ? "No flagged cues in this file"
+                : "Go to the next flagged cue (⌘')")
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Next Problem")
+            .accessibilityHint("Selects the next cue that needs checking.")
+            .accessibilityIdentifier("reviewNextProblemButton")
         }
         ToolbarItemGroup {
             Button { file.mergeSelection() } label: {
@@ -650,9 +677,12 @@ private struct ReviewEditor: View {
             .help("Delete cue (⌘⌫)")
             if model.finishedReviewCount >= 2 {
                 HStack(spacing: 8) {
-                    batchLabel
+                    if showsBatchCaption {
+                        batchLabel
+                    }
                     Button("Next File") { goToNextFile() }
                         .disabled(model.nextReviewFile(after: file.itemID) == nil)
+                        .help(batchCaptionText ?? "Next file that needs review")
                 }
                 .padding(.horizontal, 8)
             }
@@ -665,13 +695,27 @@ private struct ReviewEditor: View {
         }
     }
 
+    private var showsBatchCaption: Bool {
+        ReviewBatchOrder.showsBatchFileCaption(
+            windowWidth: Double(windowWidth),
+            reviewingFileCount: model.finishedReviewCount
+        )
+    }
+
+    private var batchCaptionText: String? {
+        if let position = model.batchPosition(for: file.itemID) {
+            return "File \(position.index) of \(position.total) to review"
+        }
+        if let total = model.batchPosition(for: model.nextReviewFile(after: file.itemID) ?? file.itemID)?.total, total > 0 {
+            return "\(total) to review"
+        }
+        return nil
+    }
+
     @ViewBuilder
     private var batchLabel: some View {
-        if let position = model.batchPosition(for: file.itemID) {
-            Text("File \(position.index) of \(position.total) to review")
-                .foregroundStyle(.secondary)
-        } else if let total = model.batchPosition(for: model.nextReviewFile(after: file.itemID) ?? file.itemID)?.total, total > 0 {
-            Text("\(total) to review")
+        if let text = batchCaptionText {
+            Text(text)
                 .foregroundStyle(.secondary)
         }
     }
@@ -804,7 +848,11 @@ private struct ReviewEditor: View {
                 Text("Problem \(index + 1) of \(problems.count)")
             } else if !problems.isEmpty {
                 Text("Next problem ⌘'")
+            } else {
+                Text("No flagged cues")
             }
+        } else if file.document.problemCues.isEmpty {
+            Text("No flagged cues")
         }
     }
 
