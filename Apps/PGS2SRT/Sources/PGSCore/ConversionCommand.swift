@@ -1,10 +1,29 @@
 import Foundation
 
+/// One input file and the `.srt` path written for it.
+public struct ConversionCommandInput: Equatable, Sendable {
+    public var inputPath: String
+    public var outputPath: String
+
+    public init(inputPath: String, outputPath: String) {
+        self.inputPath = inputPath
+        self.outputPath = outputPath
+    }
+}
+
+/// `--parallel-cues` and `--parallel-files`. Absent means the flag was not passed.
+public enum ParallelDegree: Equatable, Sendable {
+    case auto
+    case count(Int)
+}
+
 /// Arguments for the `pgs2srt` command. Parsing lives here so it can be tested
 /// without a Mac. The command itself calls Apple Vision and only converts on macOS.
 public struct ConversionCommand: Equatable, Sendable {
     public var inputPath: String
     public var outputPath: String
+    /// Every file this command converts. Without `--parallel-files` this is one input.
+    public var inputs: [ConversionCommandInput]
     public var languages: [String]
     public var jobs: Int
     /// Experimental. Wrap leaning lines in `<i>`. Off unless `--italics` is passed.
@@ -17,10 +36,15 @@ public struct ConversionCommand: Equatable, Sendable {
     public var handoff: OCRHandoff
     /// When true, pictures are read one at a time and timings are printed. `jobs` is still stored.
     public var benchmark: Bool
+    /// Nil keeps cue workers on `--jobs`. `auto` or a count replaces that for the run.
+    public var parallelCues: ParallelDegree?
+    /// Nil keeps one file at a time and the optional output path. Set means every positional is an input.
+    public var parallelFiles: ParallelDegree?
 
     /// Pictures read at once. `--benchmark` forces 1 and does not change `jobs`.
+    /// Parallel cues uses the real core count. Pass `resolvedPlan(probedCores:)` when the count is known.
     public var runLimit: Int {
-        benchmark ? 1 : jobs
+        resolvedPlan(probedCores: MachineCoreProbe.performanceCores()).cueWorkers
     }
 
     public init(
@@ -32,7 +56,10 @@ public struct ConversionCommand: Equatable, Sendable {
         retryIfNoText: Bool = true,
         compute: OCRComputeRoute = .automatic,
         handoff: OCRHandoff = .cgimage,
-        benchmark: Bool = false
+        benchmark: Bool = false,
+        parallelCues: ParallelDegree? = nil,
+        parallelFiles: ParallelDegree? = nil,
+        inputs: [ConversionCommandInput]? = nil
     ) {
         self.inputPath = inputPath
         self.outputPath = outputPath
@@ -43,6 +70,36 @@ public struct ConversionCommand: Equatable, Sendable {
         self.compute = compute
         self.handoff = handoff
         self.benchmark = benchmark
+        self.parallelCues = parallelCues
+        self.parallelFiles = parallelFiles
+        self.inputs = inputs ?? [ConversionCommandInput(inputPath: inputPath, outputPath: outputPath)]
+    }
+
+    /// Cue and file workers for this command. `probedCores` is the performance-core count.
+    public func resolvedPlan(probedCores: Int) -> ParallelWorkPlan {
+        let cues = parallelChoice(parallelCues)
+        let files = parallelChoice(parallelFiles)
+        return ParallelWorkPlan.resolve(
+            ParallelWorkRequest(
+                parallelCues: parallelCues != nil,
+                cuesMode: cues.mode,
+                cuesManualCount: cues.count,
+                parallelFiles: parallelFiles != nil,
+                filesMode: files.mode,
+                filesManualCount: files.count,
+                recognitionConcurrency: max(1, jobs),
+                probedCores: probedCores,
+                forcesSerial: benchmark
+            )
+        )
+    }
+
+    /// Metal is dropped for this run when either parallel flag was passed.
+    public func effectiveRoute(plan: ParallelWorkPlan) -> OCRRequestRoute {
+        if plan.ignoresMetal {
+            return .automatic
+        }
+        return OCRRequestRoute(compute: compute, handoff: handoff)
     }
 
     public enum ParseOutcome: Equatable, Sendable {
@@ -56,8 +113,10 @@ public struct ConversionCommand: Equatable, Sendable {
     Usage:
       pgs2srt <input.sup> [output.srt] [--lang <tag>]... [--jobs <n>] [--italics] [--no-retry]
           [--compute <route>] [--handoff <kind>] [--benchmark]
+          [--parallel-cues <auto|n>] [--parallel-files <auto|n>]
 
     The .srt file is written next to the .sup file when you leave out output.srt.
+    With --parallel-files, every path is an input and each .srt is written next to its source.
     Text recognition uses Apple Vision and only runs on a Mac.
 
     Options:
@@ -72,12 +131,23 @@ public struct ConversionCommand: Equatable, Sendable {
                      automatic (default), metal-main, or metal-all.
                      metal-main and metal-all ask Vision to use the GPU.
                      Without a GPU, recognition stays on the automatic path.
+                     Ignored while --parallel-cues or --parallel-files is set.
       --handoff <kind>
                      cgimage (default) or ciimage. ciimage needs Metal.
                      Without Metal, the picture is handed off as a CGImage.
+                     Ignored while --parallel-cues or --parallel-files is set.
+      --parallel-cues <auto|n>
+                     Experimental. Off unless this flag is passed.
+                     auto uses a conservative count from this Mac's performance cores.
+                     n is 1...32 and replaces --jobs for that run.
+      --parallel-files <auto|n>
+                     Experimental. Off unless this flag is passed.
+                     auto converts several files at once, up to a conservative count.
+                     n is 1...4. Every remaining path is an input file.
       --benchmark    Read one picture at a time and print timings.
                      The first two cues are left out of the summary.
                      --jobs is stored but does not raise that limit.
+                     Forces one picture and one file, then prints performance metrics.
       -h, --help     Show this help
     """
 
@@ -87,8 +157,7 @@ public struct ConversionCommand: Equatable, Sendable {
         if args.contains(where: { $0 == "-h" || $0 == "--help" }) {
             return .help
         }
-        var input: String?
-        var output: String?
+        var positionals: [String] = []
         var languages: [String] = []
         var jobs = 4
         var italics = false
@@ -96,6 +165,8 @@ public struct ConversionCommand: Equatable, Sendable {
         var compute = OCRComputeRoute.automatic
         var handoff = OCRHandoff.cgimage
         var benchmark = false
+        var parallelCues: ParallelDegree?
+        var parallelFiles: ParallelDegree?
         var index = 0
         while index < args.count {
             let argument = args[index]
@@ -129,20 +200,40 @@ public struct ConversionCommand: Equatable, Sendable {
                 jobs = try jobCount(args[index])
             } else if argument.hasPrefix("--jobs=") {
                 jobs = try jobCount(String(argument.dropFirst("--jobs=".count)))
+            } else if argument == "--parallel-cues" {
+                index += 1
+                guard index < args.count else { throw ConversionCommandError.missingParallelCues }
+                parallelCues = try parallelCuesValue(args[index])
+            } else if argument.hasPrefix("--parallel-cues=") {
+                parallelCues = try parallelCuesValue(String(argument.dropFirst("--parallel-cues=".count)))
+            } else if argument == "--parallel-files" {
+                index += 1
+                guard index < args.count else { throw ConversionCommandError.missingParallelFiles }
+                parallelFiles = try parallelFilesValue(args[index])
+            } else if argument.hasPrefix("--parallel-files=") {
+                parallelFiles = try parallelFilesValue(String(argument.dropFirst("--parallel-files=".count)))
             } else if argument.hasPrefix("-") {
                 throw ConversionCommandError.unknownOption(argument)
-            } else if input == nil {
-                input = argument
-            } else if output == nil {
-                output = argument
             } else {
-                throw ConversionCommandError.unexpectedArgument(argument)
+                positionals.append(argument)
             }
             index += 1
         }
-        guard let input else { throw ConversionCommandError.missingInput }
+        guard let input = positionals.first else { throw ConversionCommandError.missingInput }
         if languages.isEmpty { languages = ["en-US"] }
-        let outputPath = output ?? defaultOutputPath(for: input)
+        let inputs: [ConversionCommandInput]
+        let outputPath: String
+        if parallelFiles != nil {
+            inputs = positionals.map { path in
+                ConversionCommandInput(inputPath: path, outputPath: defaultOutputPath(for: path))
+            }
+            outputPath = inputs[0].outputPath
+        } else if positionals.count > 2 {
+            throw ConversionCommandError.unexpectedArgument(positionals[2])
+        } else {
+            outputPath = positionals.count == 2 ? positionals[1] : defaultOutputPath(for: input)
+            inputs = [ConversionCommandInput(inputPath: input, outputPath: outputPath)]
+        }
         return .convert(
             ConversionCommand(
                 inputPath: input,
@@ -153,7 +244,10 @@ public struct ConversionCommand: Equatable, Sendable {
                 retryIfNoText: retryIfNoText,
                 compute: compute,
                 handoff: handoff,
-                benchmark: benchmark
+                benchmark: benchmark,
+                parallelCues: parallelCues,
+                parallelFiles: parallelFiles,
+                inputs: inputs
             )
         )
     }
@@ -170,6 +264,15 @@ public struct ConversionCommand: Equatable, Sendable {
         return path.appendingPathExtension("srt") ?? (inputPath + ".srt")
     }
 
+    private func parallelChoice(_ degree: ParallelDegree?) -> (mode: ParallelScalingMode, count: Int) {
+        switch degree {
+        case nil, .auto:
+            return (.auto, jobs)
+        case let .count(value):
+            return (.manual, value)
+        }
+    }
+
     private static func language(_ value: String) throws -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { throw ConversionCommandError.missingLanguage }
@@ -181,6 +284,22 @@ public struct ConversionCommand: Equatable, Sendable {
             throw ConversionCommandError.invalidJobs(value)
         }
         return number
+    }
+
+    private static func parallelCuesValue(_ value: String) throws -> ParallelDegree {
+        if value == "auto" { return .auto }
+        guard let number = Int(value), (1...32).contains(number) else {
+            throw ConversionCommandError.invalidParallelCues(value)
+        }
+        return .count(number)
+    }
+
+    private static func parallelFilesValue(_ value: String) throws -> ParallelDegree {
+        if value == "auto" { return .auto }
+        guard let number = Int(value), (1...4).contains(number) else {
+            throw ConversionCommandError.invalidParallelFiles(value)
+        }
+        return .count(number)
     }
 
     private static func computeRoute(_ value: String) throws -> OCRComputeRoute {
@@ -209,6 +328,10 @@ public enum ConversionCommandError: Error, Equatable, CustomStringConvertible, L
     case invalidCompute(String)
     case missingHandoff
     case invalidHandoff(String)
+    case missingParallelCues
+    case invalidParallelCues(String)
+    case missingParallelFiles
+    case invalidParallelFiles(String)
 
     public var description: String {
         switch self {
@@ -232,6 +355,14 @@ public enum ConversionCommandError: Error, Equatable, CustomStringConvertible, L
             return "Add a handoff after --handoff: cgimage or ciimage."
         case let .invalidHandoff(value):
             return "Handoff must be cgimage or ciimage, not \"\(value)\"."
+        case .missingParallelCues:
+            return "Add auto or a number after --parallel-cues."
+        case let .invalidParallelCues(value):
+            return "Parallel cues must be auto or a whole number from 1 to 32, not \"\(value)\"."
+        case .missingParallelFiles:
+            return "Add auto or a number after --parallel-files."
+        case let .invalidParallelFiles(value):
+            return "Parallel files must be auto or a whole number from 1 to 4, not \"\(value)\"."
         }
     }
 

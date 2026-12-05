@@ -71,6 +71,12 @@ SwiftUI `Text` exposes its string as `value`. Use `matchingLabelOrValue`. Never 
 | `chooseMKVTrackToggle` | Settings "Choose subtitle tracks for each MKV" |
 | `batchNotificationPicker` | Settings "Send a notification" |
 | `metalGPUSwitch` | Settings › Experimental "Metal GPU". Off by default |
+| `parallelCuesSwitch` | Settings › Experimental "Parallel cues". Off by default |
+| `parallelCuesMode` | Auto or Manual while Parallel cues is on |
+| `parallelCuesStepper` | Manual cue workers, 2 to 8 |
+| `parallelFilesSwitch` | Settings › Experimental "Parallel files". Off by default |
+| `parallelFilesMode` | Auto or Manual while Parallel files is on |
+| `parallelFilesStepper` | Manual file workers, 2 to 4 |
 
 Toolbar titles are `Open…` (ellipsis), `Cancel All`, and `Clear Finished`. There is no tool-missing banner. MKVToolNix is a fallback, not a gate.
 
@@ -86,6 +92,6 @@ Toolbar titles are `Open…` (ellipsis), `Cancel All`, and `Clear Finished`. The
 
 `EmptyMKVFailureUITests` seeds `sample.mkv`. The row settles. The footer contains `failed` or `skipped`. The exact sentence depends on whether MKVToolNix is installed.
 
-`SettingsEssentialsUITests` opens Settings from the PGS2SRT menu. It checks the output folder, the existing-file picker, the MKV track switch, the language picker, italics, the pictures stepper, the notification picker, and the Experimental Metal GPU switch. It does not click Choose… or Open System Settings.
+`SettingsEssentialsUITests` opens Settings from the PGS2SRT menu. It checks the output folder, the existing-file picker, the MKV track switch, the language picker, italics, the pictures stepper, the notification picker, the Experimental Metal GPU switch, and the Parallel cues and Parallel files switches. It does not click Choose… or Open System Settings.
 
 Edge cases stay in `PGSCoreTests`.

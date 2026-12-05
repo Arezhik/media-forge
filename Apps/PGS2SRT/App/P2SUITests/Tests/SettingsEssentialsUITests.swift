@@ -68,6 +68,22 @@ final class SettingsEssentialsUITests: BaseUITest {
             settings.requireMetalGPU(isOn: true)
             settings.clickMetalGPU()
             settings.requireMetalGPU(isOn: false)
+            settings.requireParallelCues(isOn: false)
+            settings.clickParallelCues()
+            settings.requireParallelCues(isOn: true)
+            settings.chooseParallelMode("parallelCuesMode", title: "Manual")
+            settings.requireParallelStepper("parallelCuesStepper")
+            settings.requireDiminishingReturns()
+            settings.clickParallelCues()
+            settings.requireParallelCues(isOn: false)
+            settings.requireParallelFiles(isOn: false)
+            settings.clickParallelFiles()
+            settings.requireParallelFiles(isOn: true)
+            settings.chooseParallelMode("parallelFilesMode", title: "Manual")
+            settings.requireParallelStepper("parallelFilesStepper")
+            settings.requireDiminishingReturns()
+            settings.clickParallelFiles()
+            settings.requireParallelFiles(isOn: false)
         }
     }
 }

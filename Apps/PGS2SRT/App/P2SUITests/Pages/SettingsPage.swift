@@ -152,6 +152,90 @@ final class SettingsPage: MediaTesting.SettingsPage {
         )
     }
 
+    func requireParallelCues(isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        requireSwitch(
+            "parallelCuesSwitch",
+            fallback: "Parallel cues",
+            isOn: isOn,
+            message: "The Parallel cues switch never showed up",
+            file: file,
+            line: line
+        )
+    }
+
+    func clickParallelCues() {
+        clickSwitch(
+            "parallelCuesSwitch",
+            fallback: "Parallel cues",
+            message: "The Parallel cues switch never showed up"
+        )
+    }
+
+    func requireParallelFiles(isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        requireSwitch(
+            "parallelFilesSwitch",
+            fallback: "Parallel files",
+            isOn: isOn,
+            message: "The Parallel files switch never showed up",
+            file: file,
+            line: line
+        )
+    }
+
+    func clickParallelFiles() {
+        clickSwitch(
+            "parallelFilesSwitch",
+            fallback: "Parallel files",
+            message: "The Parallel files switch never showed up"
+        )
+    }
+
+    func chooseParallelMode(_ identifier: String, title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let picker = identified(identifier, types: [.radioGroup, .group, .segmentedControl, .popUpButton, .other])
+        let scoped = picker?.radioButtons[title] ?? picker?.buttons[title]
+        let button = (scoped?.exists == true ? scoped : nil) ?? root.radioButtons[title]
+        button.requireExists(timeout: UITestTimeout.standard, message: "The \(title) parallel choice never showed up", file: file, line: line)
+        reveal(button)
+        if button.isHittable {
+            button.click()
+        } else {
+            clickHittable(button)
+        }
+    }
+
+    func requireDiminishingReturns(file: StaticString = #filePath, line: UInt = #line) {
+        let warning = root.staticTexts.matchingLabelOrValue(containing: "diminishing returns").firstMatch
+        warning.requireExists(
+            timeout: UITestTimeout.standard,
+            message: "The diminishing-returns warning never showed up",
+            file: file,
+            line: line
+        )
+    }
+
+    func requireParallelStepper(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
+        let stepper = identified(identifier, types: [.stepper, .group, .other]) ?? root.steppers[identifier]
+        stepper.requireExists(timeout: UITestTimeout.standard, message: "The \(identifier) stepper never showed up", file: file, line: line)
+    }
+
+    private func requireSwitch(
+        _ identifier: String,
+        fallback: String,
+        isOn: Bool,
+        message: String,
+        file: StaticString,
+        line: UInt
+    ) {
+        let toggle = switchControl(identifier, fallback: fallback)
+        toggle.requireExists(timeout: UITestTimeout.standard, message: message, file: file, line: line)
+        toggle.waitUntilSwitch(
+            isOn: isOn,
+            message: "\(fallback) did not become \(isOn ? "on" : "off")",
+            file: file,
+            line: line
+        )
+    }
+
     func requireExperimentalFooter(file: StaticString = #filePath, line: UInt = #line) {
         let footer = root.staticTexts.matchingLabelOrValue(containing: "Experimental features may change").firstMatch
         footer.requireExists(timeout: UITestTimeout.standard, message: "The Experimental footer never showed up", file: file, line: line)
