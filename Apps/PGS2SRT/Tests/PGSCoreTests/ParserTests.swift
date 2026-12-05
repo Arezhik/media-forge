@@ -274,6 +274,73 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(sets[0].pcs.state, .epochStart)
         XCTAssertEqual(sets[0].pcs.objects.count, 0)
     }
+
+    /// pgsgen writes DTS = 0. A file whose DTS equals PTS still times cues from PTS.
+    func testDecoderTimesCuesFromPTSWhenDTSEqualsPTS() throws {
+        let pts: UInt32 = 90_090
+        let clearPTS: UInt32 = 270_270
+        let object = singlePixelObject()
+        let rle = [UInt8](encodeRLE(pixels: object.pixels, width: object.width, height: object.height, padLines: true))
+        var ods: [UInt8] = []
+        ods.append(contentsOf: be16(Int(object.id)))
+        ods.append(object.version)
+        ods.append(0xC0)
+        ods.append(contentsOf: be24(rle.count + 4))
+        ods.append(contentsOf: be16(object.width))
+        ods.append(contentsOf: be16(object.height))
+        ods.append(contentsOf: rle)
+
+        var file = SUPFile()
+        let showObjects = pcsPayload(
+            videoWidth: 1920,
+            videoHeight: 1080,
+            frameRate: 0x10,
+            compositionNumber: 0,
+            state: 0x80,
+            paletteUpdate: false,
+            paletteID: 0,
+            objects: [object]
+        )
+        file.appendSegment(pts: pts, dts: pts, type: SegmentKind.pcs, payload: showObjects)
+        file.appendSegment(
+            pts: pts,
+            dts: pts,
+            type: SegmentKind.wds,
+            payload: wdsPayload([WindowSpec(id: 0, x: object.x, y: object.y, width: object.width, height: object.height)])
+        )
+        file.appendSegment(
+            pts: pts,
+            dts: pts,
+            type: SegmentKind.pds,
+            payload: pdsPayload(id: 0, version: 0, entries: [.limitedWhite(1)])
+        )
+        file.appendSegment(pts: pts, dts: pts, type: SegmentKind.ods, payload: ods)
+        file.appendSegment(pts: pts, dts: pts, type: SegmentKind.end, payload: [])
+        file.appendSegment(
+            pts: clearPTS,
+            dts: clearPTS,
+            type: SegmentKind.pcs,
+            payload: pcsPayload(
+                videoWidth: 1920,
+                videoHeight: 1080,
+                frameRate: 0x10,
+                compositionNumber: 1,
+                state: 0x00,
+                paletteUpdate: false,
+                paletteID: 0,
+                objects: []
+            )
+        )
+        file.appendSegment(pts: clearPTS, dts: clearPTS, type: SegmentKind.end, payload: [])
+
+        let sets = try SUPParser.parse(file.data)
+        XCTAssertEqual(sets.map(\.dts), [pts, clearPTS])
+        let cues = try PGSDecoder().decode(file.data)
+        XCTAssertEqual(cues.count, 1)
+        XCTAssertEqual(cues[0].startPTS, pts)
+        XCTAssertEqual(cues[0].endPTS, clearPTS)
+        XCTAssertEqual(cues[0].endReason, .clearingDisplaySet)
+    }
 }
 
 /// Drops bytes starting at the second ODS header so a multi-fragment object is left unfinished.
