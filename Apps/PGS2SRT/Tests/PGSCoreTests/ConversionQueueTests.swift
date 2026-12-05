@@ -1724,23 +1724,32 @@ private final class PromptHold: @unchecked Sendable {
     }
 
     func enter(_: String) async -> OverwriteAnswer {
-        lock.lock()
-        calls += 1
-        let already = released
-        lock.unlock()
-        if !already {
+        if shouldWait() {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                self.lock.lock()
-                if self.released {
-                    self.lock.unlock()
+                if self.enqueueOrAlreadyReleased(continuation) {
                     continuation.resume()
-                } else {
-                    self.waiters.append(continuation)
-                    self.lock.unlock()
                 }
             }
         }
         return answer
+    }
+
+    /// Records one prompt. True when this caller must wait for `finish`.
+    /// The lock is taken only inside `withLock`, never from the async function.
+    private func shouldWait() -> Bool {
+        lock.withLock {
+            calls += 1
+            return !released
+        }
+    }
+
+    /// True when `finish` already ran and the caller should resume immediately.
+    private func enqueueOrAlreadyReleased(_ continuation: CheckedContinuation<Void, Never>) -> Bool {
+        lock.withLock {
+            if released { return true }
+            waiters.append(continuation)
+            return false
+        }
     }
 
     func waitUntilEntered(_ needed: Int, timeoutSeconds: Double = 2) async -> Bool {
