@@ -322,8 +322,39 @@ public enum ConversionPreferenceStore {
 }
 
 extension ConversionPreferences {
+    /// The plan inputs for these settings. The footer, the debug log, and the queue share this.
+    public func parallelRequest(probedCores: Int) -> ParallelWorkRequest {
+        ParallelWorkRequest(
+            parallelCues: parallelCues,
+            cuesMode: parallelCuesMode,
+            cuesManualCount: parallelCuesCount,
+            parallelFiles: parallelFiles,
+            filesMode: parallelFilesMode,
+            filesManualCount: parallelFilesCount,
+            recognitionConcurrency: concurrency,
+            probedCores: probedCores
+        )
+    }
+
+    /// “4 pictures at a time”, or “3 files × 4 pictures” when several files run together.
+    public func workloadSummary(probedCores: Int) -> String {
+        ParallelWorkPlan.resolve(parallelRequest(probedCores: probedCores)).workloadSummary
+    }
+
+    /// Recognition stepper caption. “One at a time” is said only while Parallel files is off.
+    public static func recognitionPicturesCaption(parallelFiles: Bool) -> String {
+        if parallelFiles {
+            return "1 to 8. This is how many pictures of each file are read together."
+        }
+        return "1 to 8. Files still convert one at a time; this is how many pictures of the current file are read together."
+    }
+
     /// One line for the debug log. A folder path is still full here; the log shortens the home folder.
     public var logDescription: String {
+        logDescription(probedCores: MachineCoreProbe.performanceCores())
+    }
+
+    public func logDescription(probedCores: Int) -> String {
         let place: String
         switch placement {
         case .nextToSource:
@@ -357,7 +388,8 @@ extension ConversionPreferences {
         case .never:
             notifications = "off"
         }
-        return "language \(language), save \(place), if the .srt exists \(existing), \(concurrency) pictures at a time, italics \(italics), choose MKV track \(choose), after conversion \(when), notifications \(notifications), retry if no text \(retry), flag lines below 60% \(flag), metal GPU \(metal), parallel cues \(cues), parallel files \(files)"
+        let workload = workloadSummary(probedCores: probedCores)
+        return "language \(language), save \(place), if the .srt exists \(existing), \(workload), italics \(italics), choose MKV track \(choose), after conversion \(when), notifications \(notifications), retry if no text \(retry), flag lines below 60% \(flag), metal GPU \(metal), parallel cues \(cues), parallel files \(files)"
     }
 
     private static func parallelText(on: Bool, mode: ParallelScalingMode, count: Int) -> String {

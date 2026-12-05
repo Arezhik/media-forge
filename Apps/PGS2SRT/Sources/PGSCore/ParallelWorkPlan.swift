@@ -72,6 +72,17 @@ public struct ParallelWorkPlan: Equatable, Sendable {
     /// Pictures in flight across the files that are converting together.
     public var inFlightPasses: Int { cueWorkers * fileWorkers }
 
+    /// Footer and debug-log phrase. One file reads as “4 pictures at a time”.
+    /// Several files read as “3 files × 4 pictures”.
+    public var workloadSummary: String {
+        if fileWorkers <= 1 {
+            return cueWorkers == 1 ? "1 picture at a time" : "\(cueWorkers) pictures at a time"
+        }
+        let fileWord = fileWorkers == 1 ? "file" : "files"
+        let pictureWord = cueWorkers == 1 ? "picture" : "pictures"
+        return "\(fileWorkers) \(fileWord) × \(cueWorkers) \(pictureWord)"
+    }
+
     public static func resolve(_ request: ParallelWorkRequest) -> ParallelWorkPlan {
         let cores = max(1, request.probedCores)
         let cap = min(12, max(8, cores))
@@ -117,23 +128,31 @@ public struct ParallelWorkPlan: Equatable, Sendable {
 
     /// Settings › Experimental Auto choice for Parallel files.
     ///
-    /// The count is `autoFileWorkers`, not the combined in-flight cap. When Parallel
-    /// cues is also on and that cap lowers the Auto file count, the label adds
+    /// The number is the file count this Mac will actually use. When Parallel cues
+    /// is off, Recognition can lower that count, and the label shows the lowered
+    /// number (`Auto (3 on this Mac)`). When Parallel cues is on and the cap lowers
+    /// the Auto file count, the label keeps the uncapped Auto number and adds
     /// ` (capped to N with Parallel cues on)`.
-    public static func autoFileWorkersLabel(probedCores: Int, parallelCues: Bool) -> String {
+    public static func autoFileWorkersLabel(
+        probedCores: Int,
+        parallelCues: Bool,
+        recognitionConcurrency: Int = ConversionPreferences.defaultConcurrency
+    ) -> String {
         let auto = autoFileWorkers(probedCores: probedCores)
-        let base = "Auto (\(auto) on this Mac)"
-        guard parallelCues else { return base }
         let capped = resolve(
             ParallelWorkRequest(
-                parallelCues: true,
+                parallelCues: parallelCues,
                 parallelFiles: true,
-                recognitionConcurrency: 1,
+                recognitionConcurrency: recognitionConcurrency,
                 probedCores: probedCores
             )
         ).fileWorkers
-        guard capped < auto else { return base }
-        return "\(base) (capped to \(capped) with Parallel cues on)"
+        if parallelCues {
+            let base = "Auto (\(auto) on this Mac)"
+            guard capped < auto else { return base }
+            return "\(base) (capped to \(capped) with Parallel cues on)"
+        }
+        return "Auto (\(capped) on this Mac)"
     }
 
     private static func cueWorkers(_ request: ParallelWorkRequest, cores: Int) -> Int {

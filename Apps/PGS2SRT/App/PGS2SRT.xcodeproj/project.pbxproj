@@ -18,6 +18,7 @@
 		5655ECB26B8EC1E623202168 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088EC1EB401E40E110B61E58 /* ContentView.swift */; };
 		5E607D2FD2DC60AC81858C61 /* BaseUITest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3944F635271035DAD040DB1A /* BaseUITest.swift */; };
 		64C3066E2213D86925850965 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53426FD9A8516E79D50009F8 /* SettingsView.swift */; };
+		6CFDBD996E1A8EC02F8B2CE0 /* WarningOrange.swift in Sources */ = {isa = PBXBuildFile; fileRef = B789B182E608F87D8D0997C9 /* WarningOrange.swift */; };
 		7B640681DBA88C57E5565C3A /* DebugLogSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5CB42CD5C41B83824AFB9C /* DebugLogSupport.swift */; };
 		8242417A4A1C7A50825DAE93 /* MainWindowPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A91CC74B228F651198DEB2 /* MainWindowPage.swift */; };
 		88288834D8B9CCF3342D107C /* IntakeBannerComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B015921685DCB7B260210EDD /* IntakeBannerComponent.swift */; };
@@ -30,6 +31,7 @@
 		AEA904C862F53F39AF3D16D2 /* PGS2SRTCLI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 661BD66372C350983C3B59AF /* PGS2SRTCLI.swift */; };
 		B84E478FA5D403EA4B9EB527 /* SettingsEssentialsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B427043CAD84611C575FE9 /* SettingsEssentialsUITests.swift */; };
 		BFCF8EE42578FCC9C3C07557 /* ReviewWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0B66D179ABB3841EC90534 /* ReviewWindow.swift */; };
+		C051F1A4E9BDEBD4296DFC65 /* SkippedDropBannerComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE8A283207451837C2A9B7E3 /* SkippedDropBannerComponent.swift */; };
 		C4BFF063E986F3C7944BF240 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6BA2AF6045D61B8F6C7A401F /* Assets.xcassets */; };
 		C61915848D5B358A3F139864 /* PGS2SRTApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14BBC33ADB45DD9569486789 /* PGS2SRTApp.swift */; };
 		CACEE416C3FFDB1A7BF9DAEF /* FooterSummaryComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF131B0BD2CB022BD6341C15 /* FooterSummaryComponent.swift */; };
@@ -72,6 +74,7 @@
 		9E4C571CE16BB8DB4778E604 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A0B427043CAD84611C575FE9 /* SettingsEssentialsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsEssentialsUITests.swift; sourceTree = "<group>"; };
 		B015921685DCB7B260210EDD /* IntakeBannerComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntakeBannerComponent.swift; sourceTree = "<group>"; };
+		B789B182E608F87D8D0997C9 /* WarningOrange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarningOrange.swift; sourceTree = "<group>"; };
 		BA5CB42CD5C41B83824AFB9C /* DebugLogSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLogSupport.swift; sourceTree = "<group>"; };
 		BE667445FEF49956B476B08E /* IssueDiagnosticLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueDiagnosticLog.swift; sourceTree = "<group>"; };
 		C5D2406BD838B96B653BDEE0 /* RetryIfNoTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetryIfNoTextUITests.swift; sourceTree = "<group>"; };
@@ -82,6 +85,7 @@
 		D0C41E0642900486484F2613 /* SettingsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPage.swift; sourceTree = "<group>"; };
 		D48F84F763A969232E1F173B /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		D8055B4760909A7CA4EB9CC5 /* QueueWindowChromeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueWindowChromeUITests.swift; sourceTree = "<group>"; };
+		DE8A283207451837C2A9B7E3 /* SkippedDropBannerComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkippedDropBannerComponent.swift; sourceTree = "<group>"; };
 		E7C6BDE4944E8BAC57D9E5BD /* UnsupportedFileUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsupportedFileUITests.swift; sourceTree = "<group>"; };
 		F174FADF49F79DE59DD274B9 /* CueTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueTextEditor.swift; sourceTree = "<group>"; };
 		F47288C196CAEAECDFB73C0E /* pgs2srt */ = {isa = PBXFileReference; includeInIndex = 0; path = pgs2srt; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -173,6 +177,7 @@
 				CD0B66D179ABB3841EC90534 /* ReviewWindow.swift */,
 				53426FD9A8516E79D50009F8 /* SettingsView.swift */,
 				8F630CEFE46790BBB409D33F /* UITestingLaunch.swift */,
+				B789B182E608F87D8D0997C9 /* WarningOrange.swift */,
 			);
 			name = App;
 			path = .;
@@ -247,6 +252,7 @@
 				CF131B0BD2CB022BD6341C15 /* FooterSummaryComponent.swift */,
 				B015921685DCB7B260210EDD /* IntakeBannerComponent.swift */,
 				FCD55B90941F4369EC7445D2 /* QueueRowComponent.swift */,
+				DE8A283207451837C2A9B7E3 /* SkippedDropBannerComponent.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -390,6 +396,7 @@
 				E26BD97F94B6A533C302637B /* ReviewWindowDelegateProxy.m in Sources */,
 				64C3066E2213D86925850965 /* SettingsView.swift in Sources */,
 				95A8FDF8E2E8F5FB5DC954CB /* UITestingLaunch.swift in Sources */,
+				6CFDBD996E1A8EC02F8B2CE0 /* WarningOrange.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -409,6 +416,7 @@
 				D0168FDD269B65E86379881D /* RetryIfNoTextUITests.swift in Sources */,
 				B84E478FA5D403EA4B9EB527 /* SettingsEssentialsUITests.swift in Sources */,
 				E8149AA95A89223FEA053978 /* SettingsPage.swift in Sources */,
+				C051F1A4E9BDEBD4296DFC65 /* SkippedDropBannerComponent.swift in Sources */,
 				919BC7CAAB7937F2F794666F /* UnsupportedFileUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -445,7 +453,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -461,7 +469,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.5.0;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pgs2srt.PGS2SRT;
 				PRODUCT_NAME = PGS2SRT;
@@ -586,7 +594,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -602,7 +610,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.5.0;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pgs2srt.PGS2SRT;
 				PRODUCT_NAME = PGS2SRT;
@@ -680,7 +688,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -688,7 +696,7 @@
 					"@executable_path",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.5.0;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pgs2srt.pgs2srt;
 				PRODUCT_NAME = pgs2srt;
@@ -710,7 +718,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 17;
+				CURRENT_PROJECT_VERSION = 18;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -718,7 +726,7 @@
 					"@executable_path",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.5.0;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.pgs2srt.pgs2srt;
 				PRODUCT_NAME = pgs2srt;

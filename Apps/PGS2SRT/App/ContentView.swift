@@ -7,6 +7,8 @@ import MediaUI
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var targeted = false
 
     var body: some View {
@@ -38,7 +40,7 @@ struct ContentView: View {
     private var queueChrome: some View {
         VStack(spacing: 0) {
             header
-            if !model.banners.isEmpty {
+            if model.skippedDropBanner != nil || !model.banners.isEmpty {
                 bannerList
             }
             // No rows left, including after Clear Finished or the last remove, is the drop screen.
@@ -104,6 +106,9 @@ struct ContentView: View {
 
     private var bannerList: some View {
         VStack(spacing: 8) {
+            if let banner = model.skippedDropBanner {
+                skippedDropBanner(banner)
+            }
             ForEach(Array(model.banners.enumerated()), id: \.offset) { index, banner in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: "info.circle")
@@ -127,6 +132,63 @@ struct ContentView: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+        .animation(reduceMotion ? nil : .default, value: model.skippedDropBanner)
+        .onChange(of: model.skippedDropBanner) { banner in
+            guard let banner else { return }
+            postSkippedDropAnnouncement(banner)
+        }
+    }
+
+    private func skippedDropBanner(_ banner: SkippedDropBanner) -> some View {
+        let dark = colorScheme == .dark
+        return HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 16))
+                .foregroundStyle(WarningOrange.color)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(banner.title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = banner.detail {
+                    Text(detail)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(banner.accessibilityLabel)
+            .accessibilityIdentifier("skippedDropBanner")
+            Button("Dismiss") { model.dismissSkippedDropBanner() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .accessibilityIdentifier("skippedDropBannerDismiss")
+                .accessibilityLabel("Dismiss skipped files warning")
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .background {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(dark ? Color.orange.opacity(0.16) : Color(red: 1, green: 242.0 / 255.0, blue: 224.0 / 255.0))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(WarningOrange.color.opacity(dark ? 0.42 : 0.32), lineWidth: 0.5)
+        }
+    }
+
+    private func postSkippedDropAnnouncement(_ banner: SkippedDropBanner) {
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: banner.accessibilityLabel,
+                .priority: NSAccessibilityPriorityLevel.high.rawValue
+            ]
+        )
     }
 
     private var emptyDrop: some View {
@@ -498,6 +560,12 @@ private struct QueueRow: View {
 
     private var statusLine: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if isSkipped {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(WarningOrange.color)
+                    .accessibilityHidden(true)
+            }
             Text(linkedDetail)
                 .font(.system(size: 13))
                 .foregroundStyle(detailColor)
@@ -583,9 +651,16 @@ private struct QueueRow: View {
             return Color(nsColor: .systemGreen)
         case .awaitingReview:
             return .primary
+        case .skipped:
+            return WarningOrange.color
         default:
             return .secondary
         }
+    }
+
+    private var isSkipped: Bool {
+        if case .skipped = item.status { return true }
+        return false
     }
 
     @ViewBuilder
@@ -636,9 +711,15 @@ private struct TrackSubrow: View {
                 }
             }
             Spacer(minLength: 8)
+            if isSkipped {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(WarningOrange.color)
+                    .accessibilityHidden(true)
+            }
             Text(statusText)
                 .font(.system(size: 13))
-                .foregroundStyle(isFailed ? Color.red : Color.secondary)
+                .foregroundStyle(trackStatusColor)
                 .multilineTextAlignment(.trailing)
             if summary != nil {
                 reviewButton
@@ -702,6 +783,17 @@ private struct TrackSubrow: View {
     private var isFailed: Bool {
         if case .failed = track.status { return true }
         return false
+    }
+
+    private var isSkipped: Bool {
+        if case .skipped = track.status { return true }
+        return false
+    }
+
+    private var trackStatusColor: Color {
+        if isFailed { return .red }
+        if isSkipped { return WarningOrange.color }
+        return .secondary
     }
 
     private var secondary: String {

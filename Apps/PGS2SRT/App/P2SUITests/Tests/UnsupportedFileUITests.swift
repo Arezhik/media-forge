@@ -28,5 +28,9 @@ final class UnsupportedFileUITests: BaseUITest {
             page.queue.assertNoRows()
             page.queue.assertNoRow(named: "notes.txt")
         }
+
+        XCTContext.runActivity(named: "No skipped-drop warning for a folder of other files") { _ in
+            page.skippedDrop.assertAbsent()
+        }
     }
 }

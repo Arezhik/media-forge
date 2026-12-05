@@ -258,6 +258,68 @@ final class CueEditingTests: XCTestCase {
         )
     }
 
+    /// Save As across several files uses one Apply to all answer. The planned path
+    /// still writes without asking. A different path that already exists asks only
+    /// until that answer is remembered.
+    func testReviewSaveAsHonorsRememberedAnswerAcrossFiles() {
+        let exists: (String) -> Bool = { path in
+            path == "/films/One.srt" || path == "/films/Two.srt" || path == "/films/Three.srt"
+        }
+        XCTAssertEqual(
+            ReviewWritePlanner.plan(
+                path: "/films/One.srt",
+                plannedPath: "/films/Movie.srt",
+                savedPath: nil,
+                fileExists: exists
+            ),
+            .confirmReplace
+        )
+        XCTAssertEqual(
+            ReviewWritePlanner.plan(
+                path: "/films/Two.srt",
+                plannedPath: "/films/Movie.srt",
+                savedPath: nil,
+                fileExists: exists,
+                remembered: .replace
+            ),
+            .write
+        )
+        XCTAssertEqual(
+            ReviewWritePlanner.plan(
+                path: "/films/Three.srt",
+                plannedPath: "/films/Other.srt",
+                savedPath: "/films/Other.srt",
+                fileExists: exists,
+                remembered: .replace
+            ),
+            .write
+        )
+        XCTAssertEqual(
+            ReviewWritePlanner.plan(
+                path: "/films/Two.srt",
+                plannedPath: "/films/Movie.srt",
+                savedPath: nil,
+                fileExists: exists,
+                remembered: .skip
+            ),
+            .leaveExisting
+        )
+        XCTAssertEqual(
+            ReviewWritePlanner.plan(
+                path: "/films/Fresh.srt",
+                plannedPath: "/films/Movie.srt",
+                savedPath: nil,
+                fileExists: exists,
+                remembered: .skip
+            ),
+            .write
+        )
+        XCTAssertFalse(ReviewBatchOrder.showsBatchFileCaption(windowWidth: 900, reviewingFileCount: 2))
+        XCTAssertTrue(ReviewBatchOrder.showsBatchFileCaption(windowWidth: 901, reviewingFileCount: 2))
+        XCTAssertTrue(ReviewBatchOrder.showsBatchFileCaption(windowWidth: 1080, reviewingFileCount: 3))
+        XCTAssertFalse(ReviewBatchOrder.showsBatchFileCaption(windowWidth: 1200, reviewingFileCount: 1))
+    }
+
     func testClockParsesSRTTimesAndStepsByATenthOfASecond() {
         XCTAssertEqual(CueClock.parse("00:00:01,000"), 90_000)
         XCTAssertEqual(CueClock.parse("00:00:01.500"), 135_000)
