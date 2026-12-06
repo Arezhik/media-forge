@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-05 (build 21)
+### Added
+- Hard drives and network volumes are read one file at a time, so a parallel batch does not thrash a slow disk. (#14)
+
 ## [1.2.0] - 2026-12-03 (build 20)
 ### Added
 - mp4subgen writes synthetic tx3g MP4 and discrete c608 MOV fixtures with multi-line cues, plus an optional expected SRT. (#82)

@@ -398,6 +398,42 @@ final class BatchRunnerTests: XCTestCase {
         XCTAssertTrue(text.contains("mux workers 2"))
     }
 
+    /// Two files at a time still reads a hard disk one file at a time.
+    func testTwoFilesAtATimeOnHDDReadsOneFile() async throws {
+        let jobs = try ["A", "B"].map { try RunFixture.split($0, in: folders) }
+        let logs = FileManager.default.temporaryDirectory.appendingPathComponent("mkvforge-hdd-\(UUID().uuidString)")
+        DebugLog.shared.reset()
+        DebugLog.shared.configure(appName: AppIdentity.name, directory: logs)
+        defer {
+            DebugLog.shared.reset()
+            try? FileManager.default.removeItem(at: logs)
+        }
+        let hold = MuxHold()
+        let probe = WaveProbe()
+        let tool = FakeMKVMerge(Dictionary(uniqueKeysWithValues: jobs.map { ($0.baseName, FakeRun(hold: hold)) }))
+        tool.probe = probe
+        let identifier = ProbingIdentifier(jobs: jobs, probe: probe, afterMux: ["B"])
+        let runner = BatchRunner(tool: tool, identifier: identifier, readGate: volumeGate(.hdd))
+        tool.runner = runner
+        let task = Task {
+            await runner.run(jobs, flaggedCount: 0, twoFilesAtATime: true)
+        }
+        defer { hold.openAll() }
+        let first = await probe.waitUntil {
+            $0.muxInFlight.contains("A") && $0.precheckDone.contains("B") && !$0.muxStarted.contains("B")
+        }
+        XCTAssertEqual(first.maxMux, 1, "\(first)")
+        XCTAssertFalse(first.muxStarted.contains("B"))
+        hold.open("A")
+        let second = await probe.waitUntil { $0.muxInFlight.contains("B") && !$0.muxInFlight.contains("A") }
+        XCTAssertEqual(second.maxMux, 1, "\(second)")
+        hold.openAll()
+        _ = await task.value
+        let text = DebugLog.shared.recentText()
+        XCTAssertTrue(text.contains("read gate volume hdd kind hdd slots 1"))
+        XCTAssertTrue(text.contains("mux workers 2"))
+    }
+
     func testAFailedPrecheckSkipsThatMuxAndContinues() async throws {
         for twoAtOnce in [false, true] {
             let jobs = try ["A", "B", "C"].map { try RunFixture.split($0, in: folders) }
@@ -434,7 +470,7 @@ final class BatchRunnerTests: XCTestCase {
         tool.probe = probe
         let jobs = [first, second]
         let identifier = ProbingIdentifier(jobs: jobs, probe: probe, afterMux: ["B"])
-        let runner = BatchRunner(tool: tool, identifier: identifier)
+        let runner = BatchRunner(tool: tool, identifier: identifier, readGate: volumeGate(.ssd))
         tool.runner = runner
         let log = EventLog()
         let task = Task {
@@ -459,7 +495,7 @@ final class BatchRunnerTests: XCTestCase {
         let tool = FakeMKVMerge(Dictionary(uniqueKeysWithValues: jobs.map { ($0.baseName, FakeRun(hold: hold)) }))
         tool.probe = probe
         let identifier = ProbingIdentifier(jobs: jobs, probe: probe, afterMux: ["B", "C"])
-        let runner = BatchRunner(tool: tool, identifier: identifier)
+        let runner = BatchRunner(tool: tool, identifier: identifier, readGate: volumeGate(.ssd))
         tool.runner = runner
         let log = EventLog()
         let task = Task {
@@ -486,7 +522,7 @@ final class BatchRunnerTests: XCTestCase {
         let tool = FakeMKVMerge(Dictionary(uniqueKeysWithValues: jobs.map { ($0.baseName, FakeRun(hold: hold)) }))
         tool.probe = probe
         let identifier = ProbingIdentifier(jobs: jobs, probe: probe, afterMux: ["B", "C"])
-        let runner = BatchRunner(tool: tool, identifier: identifier)
+        let runner = BatchRunner(tool: tool, identifier: identifier, readGate: volumeGate(.ssd))
         tool.runner = runner
         let log = EventLog()
         let task = Task {
@@ -521,7 +557,7 @@ final class BatchRunnerTests: XCTestCase {
         let tool = FakeMKVMerge(Dictionary(uniqueKeysWithValues: jobs.map { ($0.baseName, FakeRun(hold: hold)) }))
         tool.probe = probe
         let identifier = ProbingIdentifier(jobs: jobs, probe: probe, afterMux: Set(jobs.dropFirst().map(\.baseName)))
-        let runner = BatchRunner(tool: tool, identifier: identifier)
+        let runner = BatchRunner(tool: tool, identifier: identifier, readGate: volumeGate(.ssd))
         tool.runner = runner
         let log = EventLog()
         let task = Task {
@@ -556,6 +592,12 @@ final class BatchRunnerTests: XCTestCase {
         hold.openAll()
         let summary = await task.value
         return (summary, log, probe, DebugLog.shared.recentText())
+    }
+
+    private func volumeGate(_ kind: VolumeKind) -> VolumeReadGate {
+        VolumeReadGate(classifier: MapVolumeClassifier(entries: [
+            .init(prefix: "/", identity: VolumeIdentity(key: kind.rawValue, kind: kind))
+        ]))
     }
 
     private func assertPrecheckFinishedBeforeMux(_ order: [String], names: [String], file: StaticString = #filePath, line: UInt = #line) {
