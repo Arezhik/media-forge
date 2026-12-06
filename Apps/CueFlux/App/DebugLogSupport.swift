@@ -88,6 +88,7 @@ enum DebugMachine {
 }
 
 /// Writes the debug log to the Desktop, then confirms. A save panel is the fallback.
+@MainActor
 enum DebugLogExporter {
     static func write(text: String, fileName: String) {
         let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
