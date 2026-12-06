@@ -8,7 +8,7 @@
 #     - "Apps/mkvforge/**"
 #     - "Packages/MediaForge/**"
 #     - ".github/workflows/ci.yml"
-# Same idea for Apps/pgs2srt/** and Apps/mp4subrip/**.
+# Same idea for Apps/pgs2srt/**, Apps/mp4subrip/**, and Apps/CueFlux/**.
 # Do not add working path filters until Phase 1.
 name: CI
 

@@ -1,0 +1,118 @@
+# Source of truth for App/CueFlux.xcodeproj. Never hand-edit project.pbxproj:
+# change this file, then run ./scripts/verify-linux.sh cueflux (XcodeGen 2.48.0).
+# A second run must change nothing, and the project must have no TEMP_ object IDs.
+# The Xcode project must not sit next to Package.swift, and the package
+# must not be named CueFlux, or Xcode reports the products as missing.
+name: CueFlux
+options:
+  bundleIdPrefix: com.arezhik
+  deploymentTarget:
+    macOS: "15.0"
+  # Off: with `path: .`, intermediate groups leave files under random TEMP_ IDs
+  # so every `xcodegen generate` writes a different project (same as mkv-forge L33).
+  createIntermediateGroups: false
+  defaultConfig: Release
+settings:
+  # XcodeGen ignores plain keys next to configs:, so project-wide keys go under base:.
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    SDKROOT: macosx
+    SUPPORTED_PLATFORMS: macosx
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    SWIFT_VERSION: "5.0"
+  configs:
+    Debug:
+      # Do not set ARCHS here. Debug follows the run destination (My Mac),
+      # so the app and the package module are the same chip.
+      ONLY_ACTIVE_ARCH: YES
+    Release:
+      ONLY_ACTIVE_ARCH: NO
+packages:
+  CorePackage:
+    path: ..
+  MediaForge:
+    path: ../../../Packages/MediaForge
+targets:
+  CueFlux:
+    type: application
+    platform: macOS
+    sources:
+      - path: .
+        includes:
+          - "*.swift"
+          - Info.plist
+        excludes:
+          - "CueFluxUITests/**"
+      - path: Assets.xcassets
+        buildPhase: resources
+    dependencies:
+      - package: CorePackage
+        product: CueFluxCore
+      - package: MediaForge
+        product: MediaCore
+      - package: MediaForge
+        product: MediaUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arezhik.CueFlux
+        PRODUCT_NAME: CueFlux
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Info.plist
+        CODE_SIGN_ENTITLEMENTS: CueFlux.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Version: the first release is 1.0.0 (1). Closeout must not bump it again.
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: YES
+        ENABLE_HARDENED_RUNTIME: NO
+        INFOPLIST_KEY_CFBundleDisplayName: CueFlux
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        ENABLE_PREVIEWS: YES
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
+      configs:
+        Debug:
+          ONLY_ACTIVE_ARCH: YES
+        Release:
+          ONLY_ACTIVE_ARCH: NO
+          ARCHS: [arm64, x86_64]
+    scheme:
+      gatherCoverageData: false
+  CueFluxUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      # Recurses into Tests, Pages, Components, and Base.
+      # README.md is documentation. Leave it out of the test bundle.
+      - path: CueFluxUITests
+        excludes:
+          - "README.md"
+          - "**/*.md"
+    dependencies:
+      - target: CueFlux
+      - package: MediaForge
+        product: MediaTesting
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arezhik.CueFluxUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: CueFlux
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
+schemes:
+  CueFlux-UITests:
+    build:
+      targets:
+        CueFlux: all
+        CueFluxUITests: [test]
+    test:
+      targets:
+        - CueFluxUITests

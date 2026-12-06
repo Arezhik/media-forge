@@ -18,7 +18,6 @@
 		5655ECB26B8EC1E623202168 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088EC1EB401E40E110B61E58 /* ContentView.swift */; };
 		5E607D2FD2DC60AC81858C61 /* BaseUITest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3944F635271035DAD040DB1A /* BaseUITest.swift */; };
 		64C3066E2213D86925850965 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53426FD9A8516E79D50009F8 /* SettingsView.swift */; };
-		6CFDBD996E1A8EC02F8B2CE0 /* WarningOrange.swift in Sources */ = {isa = PBXBuildFile; fileRef = B789B182E608F87D8D0997C9 /* WarningOrange.swift */; };
 		7B640681DBA88C57E5565C3A /* DebugLogSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5CB42CD5C41B83824AFB9C /* DebugLogSupport.swift */; };
 		8242417A4A1C7A50825DAE93 /* MainWindowPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59A91CC74B228F651198DEB2 /* MainWindowPage.swift */; };
 		88288834D8B9CCF3342D107C /* IntakeBannerComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B015921685DCB7B260210EDD /* IntakeBannerComponent.swift */; };
@@ -74,7 +73,6 @@
 		9E4C571CE16BB8DB4778E604 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A0B427043CAD84611C575FE9 /* SettingsEssentialsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsEssentialsUITests.swift; sourceTree = "<group>"; };
 		B015921685DCB7B260210EDD /* IntakeBannerComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntakeBannerComponent.swift; sourceTree = "<group>"; };
-		B789B182E608F87D8D0997C9 /* WarningOrange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WarningOrange.swift; sourceTree = "<group>"; };
 		BA5CB42CD5C41B83824AFB9C /* DebugLogSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLogSupport.swift; sourceTree = "<group>"; };
 		BE667445FEF49956B476B08E /* IssueDiagnosticLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueDiagnosticLog.swift; sourceTree = "<group>"; };
 		C5D2406BD838B96B653BDEE0 /* RetryIfNoTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetryIfNoTextUITests.swift; sourceTree = "<group>"; };
@@ -177,7 +175,6 @@
 				CD0B66D179ABB3841EC90534 /* ReviewWindow.swift */,
 				53426FD9A8516E79D50009F8 /* SettingsView.swift */,
 				8F630CEFE46790BBB409D33F /* UITestingLaunch.swift */,
-				B789B182E608F87D8D0997C9 /* WarningOrange.swift */,
 			);
 			name = App;
 			path = .;
@@ -396,7 +393,6 @@
 				E26BD97F94B6A533C302637B /* ReviewWindowDelegateProxy.m in Sources */,
 				64C3066E2213D86925850965 /* SettingsView.swift in Sources */,
 				95A8FDF8E2E8F5FB5DC954CB /* UITestingLaunch.swift in Sources */,
-				6CFDBD996E1A8EC02F8B2CE0 /* WarningOrange.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
