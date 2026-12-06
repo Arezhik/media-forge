@@ -186,7 +186,7 @@ jobs:
           echo "mkclean architectures: $MK_ARCHS"
           echo "$MK_ARCHS" | grep -qw arm64
           echo "$MK_ARCHS" | grep -qw x86_64
-          MK_VERSION="$("$APP/Contents/Helpers/mkclean" --version 2>&1)"
+          MK_VERSION="$("$APP/Contents/Helpers/mkclean" --version 2>&1 || true)"
           echo "$MK_VERSION"
           echo "$MK_VERSION" | grep -q '0.9.0'
           ! nm "$APP/Contents/Helpers/mkclean" | grep -i lzo1x
