@@ -881,9 +881,9 @@ final class AppModel: ObservableObject {
         alert.buttons[1].keyEquivalent = ""
         alert.buttons[2].keyEquivalent = "\u{1b}"
         alert.window.identifier = NSUserInterfaceItemIdentifier("cueflux.quitAlert")
-        alert.buttons[0].accessibilityIdentifier = "cueflux.quitAlert.finish"
-        alert.buttons[1].accessibilityIdentifier = "cueflux.quitAlert.quit"
-        alert.buttons[2].accessibilityIdentifier = "cueflux.quitAlert.cancel"
+        alert.buttons[0].setAccessibilityIdentifier("cueflux.quitAlert.finish")
+        alert.buttons[1].setAccessibilityIdentifier("cueflux.quitAlert.quit")
+        alert.buttons[2].setAccessibilityIdentifier("cueflux.quitAlert.cancel")
         installQuitPeriodMonitor()
         alert.beginSheetModal(for: window) { [weak self] response in
             let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
