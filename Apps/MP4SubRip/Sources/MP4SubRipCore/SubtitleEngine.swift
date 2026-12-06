@@ -135,8 +135,23 @@ public struct SubtitleEngine: Sendable {
         alwaysIncludeLanguageCode: Bool = false,
         conflict: OutputConflictPolicy = .skip,
         reservation: OutputReservation? = nil,
+        readGate: VolumeReadGate? = nil,
         progress: (@Sendable (Int, Int) -> Void)? = nil
     ) async throws -> ExtractionOutcome {
+        if let readGate {
+            return try await readGate.withPermit(for: file.path) {
+                try await self.extract(
+                    file: file,
+                    trackIDs: trackIDs,
+                    outputDirectory: outputDirectory,
+                    alwaysIncludeLanguageCode: alwaysIncludeLanguageCode,
+                    conflict: conflict,
+                    reservation: reservation,
+                    readGate: nil,
+                    progress: progress
+                )
+            }
+        }
         try Task.checkCancellation()
         try requireFile(file)
         let directory = try outputFolder(outputDirectory, near: file)

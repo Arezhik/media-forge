@@ -190,6 +190,155 @@ final class ConversionQueueTests: XCTestCase {
         XCTAssertEqual(script.writes.map(\.0), ["/films/First.srt"])
     }
 
+    /// Parallel files still reads a hard disk one file at a time. Both rows start.
+    func testParallelFilesOnASlowVolumeReadOneFileAtATime() async {
+        var preferences = ConversionPreferences.default
+        preferences.parallelFiles = true
+        preferences.parallelFilesMode = .manual
+        preferences.parallelFilesCount = 2
+        let peak = PeakCounter()
+        let hold = Gate()
+        defer { hold.openAll() }
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pgs-gate-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            DebugLog.shared.reset()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        DebugLog.shared.configure(appName: AppIdentity.name, directory: directory)
+        let script = Script()
+        let readGate = VolumeReadGate(classifier: MapVolumeClassifier(entries: [
+            .init(prefix: "/films", identity: VolumeIdentity(key: "disk", kind: .hdd))
+        ]))
+        let queue = await makeQueue(preferences: preferences, script: script, readGate: readGate, read: { _ in
+            peak.enter()
+            defer { peak.leave() }
+            try await hold.wait()
+            return Data()
+        }) { _ in
+            sampleResult(cues: 1, failures: 0)
+        }
+        await queue.add(paths: ["/films/First.sup", "/films/Second.sup"])
+        let bothStarted = await waitUntil(queue) { queue in
+            queue.items.count == 2 && queue.items.allSatisfy { item in
+                if case .converting = item.status { return true }
+                return false
+            }
+        }
+        XCTAssertTrue(bothStarted)
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        XCTAssertEqual(peak.peakValue, 1)
+        let text = DebugLog.shared.recentText()
+        XCTAssertTrue(text.contains("read gate volume disk kind hdd slots 1"), text)
+        hold.openAll()
+        let finished = await waitUntil(queue) { queue in
+            !queue.items.contains(where: \.status.isActive)
+        }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(peak.peakValue, 1)
+    }
+
+    /// The same parallel setting overlaps reads on an SSD.
+    func testParallelFilesOnSSDReadTogether() async {
+        var preferences = ConversionPreferences.default
+        preferences.parallelFiles = true
+        preferences.parallelFilesMode = .manual
+        preferences.parallelFilesCount = 2
+        let peak = PeakCounter()
+        let hold = Gate()
+        defer { hold.openAll() }
+        let script = Script()
+        let readGate = VolumeReadGate(classifier: MapVolumeClassifier(entries: [
+            .init(prefix: "/films", identity: VolumeIdentity(key: "flash", kind: .ssd))
+        ]))
+        let queue = await makeQueue(preferences: preferences, script: script, readGate: readGate, read: { _ in
+            peak.enter()
+            defer { peak.leave() }
+            try await hold.wait()
+            return Data()
+        }) { _ in
+            sampleResult(cues: 1, failures: 0)
+        }
+        await queue.add(paths: ["/films/First.sup", "/films/Second.sup"])
+        let overlapped = await waitUntil(queue) { _ in
+            peak.peakValue >= 2
+        }
+        XCTAssertTrue(overlapped)
+        hold.openAll()
+        let finished = await waitUntil(queue) { queue in
+            !queue.items.contains(where: \.status.isActive)
+        }
+        XCTAssertTrue(finished)
+    }
+
+    /// A file still listing its tracks blocks the rows behind it, so a faster
+    /// later file cannot start first.
+    func testLaterFileWaitsUntilTheEarlierTrackListFinishes() async {
+        var preferences = ConversionPreferences.default
+        preferences.parallelFiles = true
+        preferences.parallelFilesMode = .manual
+        preferences.parallelFilesCount = 2
+        let latch = ListingLatch()
+        defer { latch.openAll() }
+        let track = PGSSubtitleTrack(
+            id: 0,
+            number: 1,
+            language: "eng",
+            languageIETF: "en",
+            name: "English",
+            forced: false,
+            isDefault: true
+        )
+        let native = MKVNativeClient(
+            listTracks: { path in
+                latch.enter(path)
+                return [track]
+            },
+            extract: { _, ids, _ in
+                Dictionary(uniqueKeysWithValues: ids.map { ($0, Data([0x50])) })
+            }
+        )
+        let script = Script()
+        let readGate = VolumeReadGate(classifier: MapVolumeClassifier(entries: [
+            .init(prefix: "/films", identity: VolumeIdentity(key: "flash", kind: .ssd))
+        ]))
+        let queue = await makeQueue(
+            preferences: preferences,
+            script: script,
+            native: native,
+            readGate: readGate
+        ) { _ in
+            sampleResult(cues: 1, failures: 0)
+        }
+        await queue.add(paths: ["/films/First.mkv", "/films/Second.mkv"])
+        let listed = await latch.waitUntilEntered(2)
+        XCTAssertTrue(listed)
+        let blocked = await waitUntil(queue) { queue in
+            guard queue.items.count == 2 else { return false }
+            return queue.items[0].awaitsTrackList
+                && queue.items[0].status == .waiting
+                && queue.items[1].awaitsTrackList == false
+                && queue.items[1].status == .waiting
+        }
+        XCTAssertTrue(blocked, "the later file must not start while the earlier track list is still running")
+        latch.openAll()
+        let firstStarted = await waitUntil(queue) { queue in
+            queue.items.first?.status != .waiting
+        }
+        XCTAssertTrue(firstStarted)
+        let started = await queue.items
+        XCTAssertNotEqual(started[0].status, .waiting)
+        if started[1].status != .waiting {
+            XCTAssertNotEqual(started[0].status, .waiting)
+        }
+        let finished = await waitUntil(queue) { queue in
+            !queue.items.contains(where: \.status.isActive)
+        }
+        XCTAssertTrue(finished)
+        let done = await queue.items
+        XCTAssertEqual(done.map(\.name), ["First.mkv", "Second.mkv"])
+    }
+
     func testParallelCuesAutoUsesProbedCoresAndLogsPerformanceWithoutMetal() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("pgs-parallel-\(UUID().uuidString)", isDirectory: true)
@@ -318,12 +467,17 @@ final class ConversionQueueTests: XCTestCase {
             return sampleResult()
         }
         await queue.add(paths: ["/films/First.sup", "/films/Second.sup"])
+        // Converting is published before the read gate returns, so the work
+        // closure has not recorded yet. Wait until the first file has entered
+        // conversion, then cancel the row that is still waiting.
         let started = await waitUntil(queue) { queue in
-            if case .converting = queue.items.first?.status { return true }
-            return false
+            guard case .converting = queue.items.first?.status else { return false }
+            return script.works.count == 1
         }
         XCTAssertTrue(started)
         let second = await queue.items[1].id
+        let secondStillWaiting = await queue.items[1].status
+        XCTAssertEqual(secondStillWaiting, .waiting)
         await queue.cancel(id: second)
         let secondStatus = await queue.items[1].status
         XCTAssertEqual(secondStatus, .cancelled)
@@ -1852,17 +2006,20 @@ private func makeQueue(
     script: Script,
     mkv: MKVClient = .unavailable,
     native: MKVNativeClient = .live,
+    readGate: VolumeReadGate = VolumeReadGate(),
+    read: (@Sendable (String) async throws -> Data)? = nil,
     convert: @escaping @Sendable (ConversionWork) async throws -> TranscriptionResult
 ) async -> ConversionQueue {
     let listing = script.listing
+    let readBody: @Sendable (String) async throws -> Data = read ?? { path in
+        if let data = script.bytes[path] { return data }
+        if FileManager.default.fileExists(atPath: path) {
+            return (try? Data(contentsOf: URL(fileURLWithPath: path))) ?? Data()
+        }
+        return Data()
+    }
     let services = ConversionServices(
-        read: { path in
-            if let data = script.bytes[path] { return data }
-            if FileManager.default.fileExists(atPath: path) {
-                return (try? Data(contentsOf: URL(fileURLWithPath: path))) ?? Data()
-            }
-            return Data()
-        },
+        read: readBody,
         write: { path, text in
             script.noteWrite(path, text)
         },
@@ -1873,7 +2030,7 @@ private func makeQueue(
         mkv: mkv,
         native: native
     )
-    return await ConversionQueue(preferences: preferences, services: services)
+    return await ConversionQueue(preferences: preferences, services: services, readGate: readGate)
 }
 
 private func finish(
@@ -2034,6 +2191,55 @@ private final class PeakCounter: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return peak
+    }
+}
+
+/// Blocks one track list until `openAll`. Other paths return immediately.
+private final class ListingLatch: @unchecked Sendable {
+    private let condition = NSCondition()
+    private var open = false
+    private var entered = 0
+
+    func enter(_ path: String) {
+        condition.lock()
+        entered += 1
+        condition.broadcast()
+        let pause = path.hasSuffix("First.mkv") && !open
+        condition.unlock()
+        // Pause on this thread so the later file can finish listing first.
+        // `openAll` is only a backstop if the test bails out early.
+        if pause {
+            let deadline = Date().addingTimeInterval(1.0)
+            while Date() < deadline {
+                condition.lock()
+                let stop = open
+                condition.unlock()
+                if stop { return }
+                Thread.sleep(forTimeInterval: 0.02)
+            }
+        }
+    }
+
+    func waitUntilEntered(_ count: Int, timeoutSeconds: Double = 2) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        while Date() < deadline {
+            if enteredCount() >= count { return true }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return enteredCount() >= count
+    }
+
+    private func enteredCount() -> Int {
+        condition.lock()
+        defer { condition.unlock() }
+        return entered
+    }
+
+    func openAll() {
+        condition.lock()
+        open = true
+        condition.broadcast()
+        condition.unlock()
     }
 }
 

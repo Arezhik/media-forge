@@ -30,8 +30,19 @@ public enum MKVReadError: Error, Equatable, LocalizedError {
 /// Video and audio blocks are skipped. Each selected track comes back as the bytes of a `.sup` file.
 public enum MKVReader {
     /// PGS tracks in TrackEntry order. `id` is that order, starting at 0. `number` is the Matroska track number.
+    /// Stops once Tracks is parsed, or seeks there from SeekHead. The walk is capped
+    /// so a huge file cannot be scanned just to list tracks.
     public static func listTracks(at path: String) throws -> [PGSSubtitleTrack] {
-        try Parser(path: path).listTracks()
+        let started = Date()
+        let parser = try Parser(path: path)
+        defer {
+            let scan = parser.listingScan
+            DebugLog.shared.record(
+                .mkv,
+                "Listing scan \(scan.bytesRead) bytes, \(scan.elements) elements, \(DebugLogFormatting.duration(since: started))"
+            )
+        }
+        return try parser.listTracks()
     }
 
     /// One pass over the clusters. Keys are the track `id` values from `listTracks`.
@@ -90,6 +101,17 @@ private final class Parser {
     private var scale: UInt64 = 1_000_000
     private var tracks: [RawTrack] = []
     private var sawTracks = false
+    private var listingElements = 0
+
+    /// Top-level elements and bytes actually read while listing. A sized cluster
+    /// is skipped, not read. Past either cap the listing stops instead of walking the file.
+    static let maxListingElements = 4_096
+    static let maxListingBytes: Int64 = 32 * 1024 * 1024
+    static let listingStopped = "Track listing stopped before the tracks element."
+
+    var listingScan: (bytesRead: Int64, elements: Int) {
+        (stream.bytesRead, listingElements)
+    }
 
     init(path: String) throws {
         stream = try MKVStream(path: path)
@@ -120,14 +142,50 @@ private final class Parser {
         output: inout [Int: Data],
         onProgress: (@Sendable (Int64, Int64) -> Void)?
     ) throws {
-        let segmentEnd = try readHeader()
+        let segment = try readHeader()
+        let listing = trackIDs == nil
+        var tracksAt: Int64?
+        var didSeekToTracks = false
         var deferred: [ClusterSpan] = []
         var lastProgress = Date.distantPast
-        while stream.offset + 1 < segmentEnd {
-            if segmentEnd - stream.offset < 2 { break }
+        while stream.offset + 1 < segment.end {
+            if segment.end - stream.offset < 2 { break }
+            if listing {
+                listingElements += 1
+                if listingElements > Self.maxListingElements || stream.bytesRead > Self.maxListingBytes {
+                    throw MKVReadError.unsupported(Self.listingStopped)
+                }
+            }
             let mark = stream.offset
             let element = try stream.readElement()
             if element.id == ID.cluster {
+                // A track list does not need clusters. Stop once Tracks is known,
+                // or jump to it when SeekHead already said where it is.
+                // A known-size cluster is skipped. An unknown-size one would mean
+                // reading the rest of the file, so the listing stops instead.
+                if listing {
+                    if sawTracks { break }
+                    // SeekHead names Tracks. A cluster in front is not read.
+                    // `readElement` leaves the cursor on the cluster payload, which
+                    // is Tracks itself when that payload is not in the file.
+                    if let tracksAt, !didSeekToTracks {
+                        didSeekToTracks = true
+                        if tracksAt != stream.offset {
+                            if tracksAt < segment.start || tracksAt >= segment.end {
+                                throw MKVReadError.truncated
+                            }
+                            try stream.seek(tracksAt)
+                        }
+                        continue
+                    }
+                    if let size = element.size {
+                        try stream.skip(size)
+                    } else {
+                        throw MKVReadError.unsupported(Self.listingStopped)
+                    }
+                    if stream.offset <= mark { throw MKVReadError.truncated }
+                    continue
+                }
                 if let size = element.size {
                     let span = ClusterSpan(start: element.dataOffset, end: element.dataOffset + size)
                     if sawTracks, trackIDs != nil {
@@ -145,11 +203,19 @@ private final class Parser {
                     }
                 }
                 try noteProgress(onProgress, last: &lastProgress, force: false)
+            } else if element.id == ID.seekHead {
+                if let position = try tracksSeek(element), listing, tracksAt == nil {
+                    let absolute = segment.start + position
+                    if absolute >= segment.start, absolute < segment.end {
+                        tracksAt = absolute
+                    }
+                }
             } else if element.id == ID.info {
                 try readInfo(element)
             } else if element.id == ID.tracks {
                 try readTracks(element)
                 sawTracks = true
+                if listing { break }
             } else if element.id == ID.void || element.id == ID.crc {
                 try stream.skipPayload(of: element)
             } else if element.id == ID.ebml || element.id == ID.segment {
@@ -160,7 +226,7 @@ private final class Parser {
             if stream.offset <= mark {
                 throw MKVReadError.truncated
             }
-            if stream.offset > segmentEnd {
+            if stream.offset > segment.end {
                 throw MKVReadError.truncated
             }
         }
@@ -190,7 +256,7 @@ private final class Parser {
         }
     }
 
-    private func readHeader() throws -> Int64 {
+    private func readHeader() throws -> SegmentBounds {
         let ebml = try stream.readElement()
         guard ebml.id == ID.ebml else { throw MKVReadError.notMatroska }
         var docType = ""
@@ -207,10 +273,11 @@ private final class Parser {
             let mark = stream.offset
             let next = try stream.readElement()
             if next.id == ID.segment {
+                let start = next.dataOffset
                 if let size = next.size {
-                    return next.dataOffset + size
+                    return SegmentBounds(start: start, end: start + size)
                 }
-                return stream.length
+                return SegmentBounds(start: start, end: stream.length)
             }
             if next.id == ID.void || next.id == ID.crc {
                 try stream.skipPayload(of: next)
@@ -220,6 +287,42 @@ private final class Parser {
             if stream.offset <= mark { throw MKVReadError.truncated }
         }
         throw MKVReadError.notMatroska
+    }
+
+    /// SeekPosition of the Tracks element, relative to the segment payload. Nil when this SeekHead does not name it.
+    private func tracksSeek(_ element: Element) throws -> Int64? {
+        var position: Int64?
+        try stream.readMaster(element) { child in
+            guard child.id == ID.seek else {
+                try stream.skipPayload(of: child)
+                return
+            }
+            var isTracks = false
+            var seekPosition: Int64?
+            try stream.readMaster(child) { field in
+                switch field.id {
+                case ID.seekID:
+                    let data = try stream.readData(field)
+                    isTracks = Self.elementID(data) == ID.tracks
+                case ID.seekPosition:
+                    seekPosition = Int64(try stream.readUInt(field))
+                default:
+                    try stream.skipPayload(of: field)
+                }
+            }
+            if isTracks, let seekPosition, position == nil {
+                position = seekPosition
+            }
+        }
+        return position
+    }
+
+    private static func elementID(_ data: Data) -> UInt64 {
+        var value: UInt64 = 0
+        for byte in data.prefix(8) {
+            value = (value << 8) | UInt64(byte)
+        }
+        return value
     }
 
     private func readInfo(_ element: Element) throws {
@@ -600,6 +703,9 @@ private enum ID {
     static let docType: UInt64 = 0x4282
     static let segment: UInt64 = 0x18538067
     static let seekHead: UInt64 = 0x114D9B74
+    static let seek: UInt64 = 0x4DBB
+    static let seekID: UInt64 = 0x53AB
+    static let seekPosition: UInt64 = 0x53AC
     static let info: UInt64 = 0x1549A966
     static let timestampScale: UInt64 = 0x2AD7B1
     static let tracks: UInt64 = 0x1654AE6B
@@ -636,6 +742,11 @@ private enum ID {
     ]
 }
 
+private struct SegmentBounds {
+    var start: Int64
+    var end: Int64
+}
+
 private struct Element {
     var id: UInt64
     var size: Int64?
@@ -670,6 +781,8 @@ private final class MKVStream {
     let length: Int64
     private let handle: FileHandle
     private(set) var offset: Int64 = 0
+    /// Bytes returned by `read`. Seeks and sized skips do not count.
+    private(set) var bytesRead: Int64 = 0
     private var buffer = Data()
     private var bufferStart: Int64 = 0
 
@@ -819,6 +932,7 @@ private final class MKVStream {
             if take <= 0 { throw MKVReadError.truncated }
             result.append(buffer[buffer.startIndex + local ..< buffer.startIndex + local + take])
             offset += Int64(take)
+            bytesRead += Int64(take)
             need -= take
         }
         return result

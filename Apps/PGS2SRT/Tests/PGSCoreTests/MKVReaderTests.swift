@@ -1,3 +1,4 @@
+import MediaCore
 import XCTest
 @testable import PGSCore
 
@@ -137,6 +138,54 @@ final class MKVReaderTests: XCTestCase {
         let url = try write(file)
         let extracted = try MKVReader.extract(at: url.path, trackIDs: [0])
         XCTAssertEqual(extracted[0], expectedSUP(Data([0x80, 0x00, 0x00]), pts: 90_000))
+    }
+
+    func testListingStopsAtTracksAndDoesNotEnterALaterCluster() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pgs-list-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            DebugLog.shared.reset()
+            try? FileManager.default.removeItem(at: directory)
+        }
+        DebugLog.shared.configure(appName: AppIdentity.name, directory: directory)
+        let file = try MKVFixture.build(
+            tracks: [.pgs(number: 1, language: "eng", ietf: "en")],
+            blocks: [],
+            danglingCluster: true
+        )
+        let url = try write(file)
+        let tracks = try MKVReader.listTracks(at: url.path)
+        XCTAssertEqual(tracks.map(\.number), [1])
+        XCTAssertEqual(tracks.map(\.language), ["eng"])
+        let text = DebugLog.shared.recentText()
+        XCTAssertTrue(text.contains("Listing scan"), text)
+        XCTAssertTrue(text.contains("bytes"), text)
+        XCTAssertFalse(text.contains("8000000"))
+    }
+
+    /// SeekHead names Tracks, which sits after a cluster the file does not contain.
+    /// Listing must jump to Tracks. Skipping that cluster would throw.
+    func testListingSeeksToTracksAndSkipsAClusterInFront() throws {
+        let file = try MKVFixture.buildTracksBehindSeek(
+            tracks: [.pgs(number: 4, language: "fra", ietf: "fr")]
+        )
+        let url = try write(file)
+        let tracks = try MKVReader.listTracks(at: url.path)
+        XCTAssertEqual(tracks.map(\.number), [4])
+        XCTAssertEqual(tracks.map(\.language), ["fra"])
+    }
+
+    /// Thousands of top-level elements, then a cluster the file does not contain.
+    /// The cap stops the walk. Reading that cluster would report a truncated file.
+    func testListingCapsElementsBeforeATruncatedCluster() throws {
+        let file = try MKVFixture.buildTooManyElementsThenDanglingCluster()
+        let url = try write(file)
+        XCTAssertThrowsError(try MKVReader.listTracks(at: url.path)) { error in
+            XCTAssertEqual(
+                error as? MKVReadError,
+                .unsupported("Track listing stopped before the tracks element.")
+            )
+        }
     }
 
     func testUnreadableAndNonMatroska() throws {
@@ -350,7 +399,7 @@ private enum MKVFixture {
         var lacing: Lacing = .none
     }
 
-    static func build(tracks: [Track], blocks: [Block], unknownClusterSize: Bool = false) throws -> Data {
+    static func build(tracks: [Track], blocks: [Block], unknownClusterSize: Bool = false, danglingCluster: Bool = false) throws -> Data {
         var info = Data()
         info.append(EBML.uint(0x2AD7B1, 1_000_000))
         info.append(EBML.string(0x4D80, "pgs2srt"))
@@ -394,13 +443,80 @@ private enum MKVFixture {
         var segment = Data()
         segment.append(EBML.element(0x1549A966, info))
         segment.append(EBML.element(0x1654AE6B, trackBytes))
-        if unknownClusterSize {
+        if danglingCluster {
+            // A cluster header that claims megabytes the file does not contain.
+            // Listing must stop at Tracks; reading this header and skipping it throws.
+            segment.append(EBML.headerOnly(0x1F43B675, claimedSize: 8_000_000))
+        } else if unknownClusterSize {
             segment.append(EBML.unknown(0x1F43B675, cluster))
             segment.append(EBML.element(0x1C53BB6B, Data()))
         } else {
             segment.append(EBML.element(0x1F43B675, cluster))
         }
         return EBML.header() + EBML.element(0x18538067, segment)
+    }
+
+    /// SeekHead, then a cluster header that claims more bytes than the file has, then Tracks.
+    /// The seek position is the Tracks element, relative to the segment payload.
+    static func buildTracksBehindSeek(tracks: [Track]) throws -> Data {
+        let trackBytes = trackPayload(tracks)
+        let tracksElement = EBML.element(0x1654AE6B, trackBytes)
+        let dangling = EBML.headerOnly(0x1F43B675, claimedSize: 8_000_000)
+        var seek = Data()
+        var position = 0
+        for _ in 0..<6 {
+            seek = seekHead(position: position)
+            let next = seek.count + dangling.count
+            if next == position { break }
+            position = next
+        }
+        var segment = Data()
+        segment.append(seek)
+        segment.append(dangling)
+        segment.append(tracksElement)
+        return EBML.header() + EBML.element(0x18538067, segment)
+    }
+
+    /// More top-level voids than the listing cap, then a cluster the file does not contain.
+    static func buildTooManyElementsThenDanglingCluster() throws -> Data {
+        var segment = Data()
+        for _ in 0..<(5_000) {
+            segment.append(EBML.element(0xEC, Data()))
+        }
+        segment.append(EBML.headerOnly(0x1F43B675, claimedSize: 8_000_000))
+        segment.append(EBML.element(0x1654AE6B, trackPayload([.pgs(number: 1, language: "eng", ietf: "en")])))
+        return EBML.header() + EBML.element(0x18538067, segment)
+    }
+
+    private static func trackPayload(_ tracks: [Track]) -> Data {
+        var trackBytes = Data()
+        for (index, track) in tracks.enumerated() {
+            var entry = Data()
+            entry.append(EBML.uint(0xD7, UInt64(track.number)))
+            entry.append(EBML.uint(0x73C5, UInt64(index + 1)))
+            entry.append(EBML.uint(0x83, track.type))
+            entry.append(EBML.uint(0x88, track.isDefault ? 1 : 0))
+            entry.append(EBML.uint(0x55AA, track.forced ? 1 : 0))
+            if !track.language.isEmpty {
+                entry.append(EBML.string(0x22B59C, track.language))
+            }
+            if !track.ietf.isEmpty {
+                entry.append(EBML.string(0x22B59D, track.ietf))
+            }
+            if !track.name.isEmpty {
+                entry.append(EBML.string(0x536E, track.name))
+            }
+            entry.append(EBML.string(0x86, track.codec))
+            trackBytes.append(EBML.element(0xAE, entry))
+        }
+        return trackBytes
+    }
+
+    private static func seekHead(position: Int) -> Data {
+        var seek = Data()
+        seek.append(EBML.element(0x53AB, Data([0x16, 0x54, 0xAE, 0x6B])))
+        seek.append(EBML.uint(0x53AC, UInt64(position)))
+        return EBML.element(0x114D9B74, EBML.element(0x4DBB, seek))
     }
 
     private static func compression(algo: UInt64, settings: Data?) -> Data {
@@ -479,6 +595,13 @@ private enum EBML {
         payload.append(uint(0x4287, 4))
         payload.append(uint(0x4285, 2))
         return element(0x1A45DFA3, payload)
+    }
+
+    static func headerOnly(_ id: UInt64, claimedSize: Int) -> Data {
+        var out = Data()
+        out.append(contentsOf: idBytes(id))
+        out.append(contentsOf: size(claimedSize))
+        return out
     }
 
     static func element(_ id: UInt64, _ payload: Data) -> Data {

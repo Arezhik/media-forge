@@ -270,6 +270,14 @@ public final class ConversionQueue {
     }
 
     private let services: ConversionServices
+    /// One read at a time on a hard disk, a network share, or an unknown volume.
+    private let readGate: VolumeReadGate
+    private var loggedVolumes: Set<String> = []
+    /// Drop-time track lists. At most two run at once; the read gate may narrow that to one.
+    private var listingQueue: [(id: UUID, path: String)] = []
+    private var listingTasks: [UUID: Task<Void, Never>] = [:]
+    private var listingInFlight = 0
+    private let listingLimit = 2
     private let progressSink = ProgressSink()
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private var startedAt: [UUID: Date] = [:]
@@ -310,9 +318,14 @@ public final class ConversionQueue {
     private var heldReviews: [UUID: HeldReview] = [:]
     private let pictureSession = CuePictureSession()
 
-    public init(preferences: ConversionPreferences = .default, services: ConversionServices) {
+    public init(
+        preferences: ConversionPreferences = .default,
+        services: ConversionServices,
+        readGate: VolumeReadGate = VolumeReadGate()
+    ) {
         self.storedPreferences = preferences.normalized
         self.services = services
+        self.readGate = readGate
         self.forceMKVToolNixFallback = ProcessInfo.processInfo.environment["PGS2SRT_FORCE_MKV_FALLBACK"] == "1"
         progressSink.setApply { [weak self] id, completed, total in
             Task { @MainActor in
@@ -364,6 +377,7 @@ public final class ConversionQueue {
                 scheduleTrackList(id: id, path: path)
             }
         }
+        logReadGate(fresh)
         for notice in intake.notices where notice.isFile {
             guard let path = notice.path else { continue }
             let id = UUID()
@@ -403,6 +417,8 @@ public final class ConversionQueue {
         switch items[index].status {
         case .waiting:
             outputFolderOverrides.removeValue(forKey: items[index].sourcePath)
+            listingTasks[id]?.cancel()
+            listingTasks[id] = nil
             tasks[id]?.cancel()
             setStatus(id, .cancelled)
             finishBatchIfIdle()
@@ -656,13 +672,18 @@ public final class ConversionQueue {
         }
     }
 
+    /// The first waiting row that may start. A row still listing its tracks blocks
+    /// later rows, so files start in queue order rather than listing-finish order.
+    /// A track picker does not block the rows behind it.
     private func nextWaitingID() -> UUID? {
-        items.first { item in
-            guard case .waiting = item.status else { return false }
-            if claimedIDs.contains(item.id) { return false }
-            if item.awaitsTrackList || item.awaitsTrackChoice { return false }
-            return true
-        }?.id
+        for item in items {
+            if claimedIDs.contains(item.id) { continue }
+            guard case .waiting = item.status else { continue }
+            if item.awaitsTrackList { return nil }
+            if item.awaitsTrackChoice { continue }
+            return item.id
+        }
+        return nil
     }
 
     private func currentPlan() -> ParallelWorkPlan {
@@ -822,17 +843,58 @@ public final class ConversionQueue {
     }
 
     private func scheduleTrackList(id: UUID, path: String) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            let name = FileIntake.lastComponent(path)
-            do {
-                let tracks = try await self.listMKVTracks(source: path, fileName: name, log: false)
-                self.applyListedTracks(id: id, tracks: tracks)
-            } catch is CancellationError {
-                self.applyListedTracks(id: id, tracks: nil)
-            } catch {
-                self.applyListedTracks(id: id, tracks: nil)
+        listingQueue.append((id, path))
+        pumpListings()
+    }
+
+    private func pumpListings() {
+        while listingInFlight < listingLimit, !listingQueue.isEmpty {
+            let next = listingQueue.removeFirst()
+            listingInFlight += 1
+            let id = next.id
+            let path = next.path
+            let task = Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.runListing(id: id, path: path)
             }
+            listingTasks[id] = task
+        }
+    }
+
+    private func runListing(id: UUID, path: String) async {
+        defer {
+            listingTasks[id] = nil
+            listingInFlight = max(0, listingInFlight - 1)
+            pumpListings()
+        }
+        let name = FileIntake.lastComponent(path)
+        guard let item = items.first(where: { $0.id == id }), item.status.isActive else { return }
+        DebugLog.shared.record(.mkv, "Listing started \(name)")
+        let started = Date()
+        do {
+            let tracks = try await listMKVTracks(source: path, fileName: name, log: true)
+            DebugLog.shared.record(
+                .mkv,
+                "Listing finished \(name), \(DebugLogFormatting.duration(since: started)), tracks \(Self.trackSummary(tracks))"
+            )
+            applyListedTracks(id: id, tracks: tracks)
+        } catch is CancellationError {
+            DebugLog.shared.record(.mkv, "Listing cancelled \(name)")
+            applyListedTracks(id: id, tracks: nil)
+        } catch {
+            DebugLog.shared.record(
+                .mkv,
+                "Listing failed \(name): \(ConversionFailureText.message(for: error))",
+                isError: true
+            )
+            applyListedTracks(id: id, tracks: nil)
+        }
+    }
+
+    private func logReadGate(_ paths: [String]) {
+        let decisions = VolumeReadLog.decisions(for: paths, classifier: readGate.classifier)
+        for decision in decisions where loggedVolumes.insert(decision.volumeKey).inserted {
+            DebugLog.shared.record(.queue, decision.logLine)
         }
     }
 
@@ -862,8 +924,10 @@ public final class ConversionQueue {
                     DebugLog.shared.record(.mkv, "Native read started \(fileName)")
                 }
                 let native = self.services.native
-                let tracks = try await offMain {
-                    try native.listTracks(source)
+                let tracks = try await readGate.withPermit(for: source) {
+                    try await self.offMain {
+                        try native.listTracks(source)
+                    }
                 }
                 if log {
                     DebugLog.shared.record(
@@ -901,7 +965,10 @@ public final class ConversionQueue {
         if log {
             DebugLog.shared.record(.mkv, "Identify started \(fileName)")
         }
-        let json = try await services.mkv.identify(tools.mkvmerge, source)
+        let client = services.mkv
+        let json = try await readGate.withPermit(for: source) {
+            try await client.identify(tools.mkvmerge, source)
+        }
         let tracks = try MKVIdentify.tracks(in: json)
         if log {
             DebugLog.shared.record(
@@ -1012,8 +1079,10 @@ public final class ConversionQueue {
                 let started = Date()
                 DebugLog.shared.record(.mkv, "Native extract started \(fileName) tracks \(ids.sorted())")
                 let services = self.services
-                let data = try await offMain {
-                    try services.native.extract(source, ids) { _, _ in }
+                let data = try await readGate.withPermit(for: source) {
+                    try await self.offMain {
+                        try services.native.extract(source, ids) { _, _ in }
+                    }
                 }
                 DebugLog.shared.record(
                     .mkv,
@@ -1037,7 +1106,10 @@ public final class ConversionQueue {
         guard let tools = services.mkv.locate() else {
             throw MKVReadError.unreadable
         }
-        let json = try await services.mkv.identify(tools.mkvmerge, source)
+        let client = services.mkv
+        let json = try await readGate.withPermit(for: source) {
+            try await client.identify(tools.mkvmerge, source)
+        }
         let toolTracks = try MKVIdentify.tracks(in: json)
         let folder = try TemporaryExtract.create()
         temp.url = folder
@@ -1054,7 +1126,10 @@ public final class ConversionQueue {
         }
         let started = Date()
         DebugLog.shared.record(.mkv, "Extract started \(fileName) tracks \(pairs.map(\.0))")
-        try await services.mkv.extractMany(tools.mkvextract, source, pairs)
+        let extractPairs = pairs
+        try await readGate.withPermit(for: source) {
+            try await client.extractMany(tools.mkvextract, source, extractPairs)
+        }
         let readServices = self.services
         var data: [Int: Data] = [:]
         for (id, path) in paths {
@@ -1236,6 +1311,8 @@ public final class ConversionQueue {
     ) async {
         guard isStillRunning(id) else { return }
         reserved.insert(prepared.path)
+        // Flip to converting before the read. A slow volume has one read slot, so
+        // a row can sit here while an earlier file still holds that slot.
         if let trackID {
             setTrackStatus(itemID: id, trackID: trackID, .converting(completed: 0, total: 0))
             let name = items.first { $0.id == id }?.name ?? ""
@@ -1333,8 +1410,10 @@ public final class ConversionQueue {
             } else {
                 let readStarted = Date()
                 DebugLog.shared.record(.queue, "Read started \(fileName)")
-                data = try await offMain {
-                    try await services.read(readPath)
+                data = try await readGate.withPermit(for: readPath) {
+                    try await self.offMain {
+                        try await services.read(readPath)
+                    }
                 }
                 DebugLog.shared.record(
                     .queue,

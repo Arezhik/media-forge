@@ -97,6 +97,8 @@ final class AppModel: ObservableObject {
     private var highlightSerial = 0
 
     /// One at a Time or Parallel. Disabled while `commands.flags.isRunning` is true.
+    /// Shared by every file in a run. Slow volumes take one source read at a time.
+    private let readGate = VolumeReadGate()
     @Published private(set) var extractionMode: ExtractionMode = .oneAtATime
     /// Parallel slot count from Settings, already clamped to 2...8.
     @Published private(set) var parallelConcurrency: Int = ParallelConcurrency.minimum
@@ -469,6 +471,7 @@ final class AppModel: ObservableObject {
                 alwaysIncludeLanguageCode: request.alwaysIncludeLanguageCode,
                 conflict: request.conflict,
                 reservation: request.reservation,
+                readGate: request.readGate,
                 progress: { completed, total in
                     Task { @MainActor in
                         guard let model = AppModel.shared,
@@ -548,13 +551,15 @@ final class AppModel: ObservableObject {
             conflict = .skip
         }
         let languageCode = alwaysIncludeLanguageCode
+        let gate = readGate
         guard outputChoice.placement == SettingsKey.placementFolder else {
             return ExtractionRequest(
                 directory: nil,
                 conflict: conflict,
                 missingFolder: false,
                 reservation: reservation,
-                alwaysIncludeLanguageCode: languageCode
+                alwaysIncludeLanguageCode: languageCode,
+                readGate: gate
             )
         }
         if outputChoice.folderPath.isEmpty {
@@ -563,7 +568,8 @@ final class AppModel: ObservableObject {
                 conflict: conflict,
                 missingFolder: true,
                 reservation: reservation,
-                alwaysIncludeLanguageCode: languageCode
+                alwaysIncludeLanguageCode: languageCode,
+                readGate: gate
             )
         }
         return ExtractionRequest(
@@ -571,7 +577,8 @@ final class AppModel: ObservableObject {
             conflict: conflict,
             missingFolder: false,
             reservation: reservation,
-            alwaysIncludeLanguageCode: languageCode
+            alwaysIncludeLanguageCode: languageCode,
+            readGate: gate
         )
     }
 
@@ -1209,6 +1216,13 @@ final class AppModel: ObservableObject {
 
     private func logRunStart() {
         DebugLog.shared.record(.queue, "Run start mode \(extractionMode.title) limit \(slotLimit)")
+        let paths = items.compactMap { item -> String? in
+            guard item.status == .waiting, !held.contains(item.id) else { return nil }
+            return item.path
+        }
+        for line in VolumeReadLog.lines(for: paths, classifier: readGate.classifier) {
+            DebugLog.shared.record(.queue, line)
+        }
     }
 
     private func logRunEnd(_ reason: String) {
@@ -1256,6 +1270,7 @@ private struct ExtractionRequest: Sendable {
     var missingFolder: Bool
     var reservation: OutputReservation?
     var alwaysIncludeLanguageCode: Bool
+    var readGate: VolumeReadGate
 }
 
 /// The bit of an extraction result that can cross back to the main actor.
