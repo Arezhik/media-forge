@@ -299,6 +299,25 @@ final class OptimizeRunnerTests: XCTestCase {
         return root
     }
 
+    func testPassClockLogsCompletedPassesAndTheFileTotal() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let clock = OptimizePassClock(name: "Show.mkv", kind: .network, started: start)
+        let partial = OptimizeProgress(pass: 1, passCount: 2, percent: 40, fraction: 0.2)
+        XCTAssertEqual(clock.note(partial, now: start.addingTimeInterval(10)), [])
+        let next = OptimizeProgress(pass: 2, passCount: 2, percent: 0, fraction: 0.5)
+        XCTAssertEqual(
+            clock.note(next, now: start.addingTimeInterval(30)),
+            ["Optimize pass 1 of 2 Show.mkv network 30.0s"]
+        )
+        let done = OptimizeProgress(pass: 2, passCount: 2, percent: 100, fraction: 1)
+        XCTAssertEqual(
+            clock.note(done, now: start.addingTimeInterval(44)),
+            ["Optimize pass 2 of 2 Show.mkv network 14.0s"]
+        )
+        XCTAssertEqual(clock.fileLine(at: start.addingTimeInterval(44)), "Optimize file Show.mkv network 44.0s")
+        XCTAssertEqual(clock.note(done, now: start.addingTimeInterval(45)), [])
+    }
+
     private func write(_ data: Data, name: String, in folder: URL) throws -> URL {
         let url = folder.appendingPathComponent(name)
         try data.write(to: url)
@@ -436,11 +455,11 @@ private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {
     func run(
         input: URL,
         output: URL,
-        onProgress: @escaping @Sendable (Int?) -> Void
+        onProgress: @escaping @Sendable (OptimizeProgress) -> Void
     ) async throws -> MkcleanRunResult {
         let arguments = MkcleanInvocation.arguments(inputPath: input.path, outputPath: output.path)
         let shouldPause = beginRun(arguments: arguments, output: output)
-        onProgress(41)
+        onProgress(OptimizeProgress(pass: 1, passCount: 1, percent: 41, fraction: 0.41))
         if shouldPause {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in

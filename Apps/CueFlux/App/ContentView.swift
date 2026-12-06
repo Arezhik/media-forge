@@ -555,8 +555,8 @@ private struct CuesCell: View {
         switch activity {
         case .waiting:
             WaitingCues(emphasized: emphasized)
-        case let .optimizing(percent):
-            OptimizingCues(percent: percent, emphasized: emphasized)
+        case let .optimizing(progress):
+            OptimizingCues(progress: progress, emphasized: emphasized)
         case .verifying:
             VerifyingCues(emphasized: emphasized)
         case .optimized:
@@ -655,28 +655,35 @@ private struct WaitingCues: View {
 }
 
 private struct OptimizingCues: View {
-    var percent: Int?
+    var progress: OptimizeProgress?
     var emphasized: Bool
 
     var body: some View {
         HStack(spacing: 6) {
-            Text("Optimizing…")
+            Text(label)
                 .foregroundStyle(emphasized ? Color.white : Color.primary)
-            if let percent {
-                ProgressView(value: Double(percent), total: 100)
+                .lineLimit(1)
+            if let progress {
+                ProgressView(value: progress.fraction)
                     .progressViewStyle(.linear)
                     .controlSize(.mini)
                     .frame(width: 70)
-                Text("\(percent)%")
-                    .monospacedDigit()
-                    .foregroundStyle(emphasized ? Color.white : Color.secondary)
             } else {
                 ProgressView()
                     .controlSize(.small)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(percent.map { "Optimizing, \($0) percent" } ?? "Optimizing")
+        .accessibilityLabel(voiceOver)
+    }
+
+    private var label: String {
+        progress?.rowLabel ?? "Optimizing…"
+    }
+
+    private var voiceOver: String {
+        guard let progress else { return "Optimizing" }
+        return "Pass \(progress.pass) of \(progress.passCount), \(progress.percent) percent"
     }
 }
 

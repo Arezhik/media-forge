@@ -142,7 +142,7 @@ public struct OptimizeRunner: Sendable {
                         continuation.finish()
                         return
                     }
-                    continuation.yield(.update(path: job.url.path, activity: .optimizing(percent: nil)))
+                    continuation.yield(.update(path: job.url.path, activity: .optimizing(nil)))
                     let started = environment.now()
                     let outcome = await Self.process(
                         file: job,
@@ -152,8 +152,8 @@ public struct OptimizeRunner: Sendable {
                         inspector: inspector,
                         environment: environment,
                         stop: stop,
-                        reportProgress: { percent in
-                            continuation.yield(.update(path: job.url.path, activity: .optimizing(percent: percent)))
+                        reportProgress: { progress in
+                            continuation.yield(.update(path: job.url.path, activity: .optimizing(progress)))
                         },
                         reportVerifying: {
                             continuation.yield(.update(path: job.url.path, activity: .verifying))
@@ -237,11 +237,12 @@ public struct OptimizeRunner: Sendable {
         inspector: CuesInspector,
         environment: OptimizeEnvironment,
         stop: OptimizeStop,
-        reportProgress: @escaping @Sendable (Int?) -> Void,
+        reportProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         reportVerifying: @escaping @Sendable () -> Void
     ) async -> StepOutcome {
         let strategy = intendedStrategy(moveOriginalsToTrash: moveOriginalsToTrash, hasTrash: environment.hasTrash(file.url))
         let temp = OptimizeTemp.url(beside: file.url)
+        let volumeKind = await gate.decision(for: file.url.path).kind
         do {
             let kind = try await gate.withPermit(for: file.url.path) {
                 try await runFile(
@@ -252,6 +253,7 @@ public struct OptimizeRunner: Sendable {
                     inspector: inspector,
                     environment: environment,
                     stop: stop,
+                    volumeKind: volumeKind,
                     reportProgress: reportProgress,
                     reportVerifying: reportVerifying
                 )
@@ -280,7 +282,8 @@ public struct OptimizeRunner: Sendable {
         inspector: CuesInspector,
         environment: OptimizeEnvironment,
         stop: OptimizeStop,
-        reportProgress: @escaping @Sendable (Int?) -> Void,
+        volumeKind: VolumeKind,
+        reportProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         reportVerifying: @escaping @Sendable () -> Void
     ) async throws -> ReplaceKind {
         if stop.isAborting() { throw CancellationError() }
@@ -298,9 +301,18 @@ public struct OptimizeRunner: Sendable {
         let sizeBefore = (before?[.size] as? NSNumber)?.int64Value
         let modifiedBefore = before?[.modificationDate] as? Date
 
+        let clock = OptimizePassClock(name: file.name, kind: volumeKind, started: environment.now())
         let result: MkcleanRunResult
         do {
-            result = try await mkclean.run(input: file.url, output: temp, onProgress: reportProgress)
+            defer {
+                DebugLog.shared.record(.mkv, clock.fileLine(at: environment.now()))
+            }
+            result = try await mkclean.run(input: file.url, output: temp) { progress in
+                reportProgress(progress)
+                for line in clock.note(progress, now: environment.now()) {
+                    DebugLog.shared.record(.mkv, line)
+                }
+            }
         } catch is CancellationError {
             throw CancellationError()
         } catch {
@@ -373,6 +385,82 @@ public struct OptimizeRunner: Sendable {
         if moveOriginalsToTrash && hasTrash { return ReplaceKind.trash.rawValue }
         if moveOriginalsToTrash { return ReplaceKind.trashFellBackToOriginals.rawValue }
         return ReplaceKind.originals.rawValue
+    }
+}
+
+/// One debug line when a mkclean pass finishes, plus a total line for the file.
+public enum OptimizePassLog {
+    public static func pass(pass: Int, passCount: Int, name: String, kind: VolumeKind, seconds: Double) -> String {
+        "Optimize pass \(pass) of \(passCount) \(name) \(kind.rawValue) \(shown(seconds))s"
+    }
+
+    public static func file(name: String, kind: VolumeKind, seconds: Double) -> String {
+        "Optimize file \(name) \(kind.rawValue) \(shown(seconds))s"
+    }
+
+    private static func shown(_ seconds: Double) -> String {
+        String(format: "%.1f", seconds)
+    }
+}
+
+/// Times each mkclean pass. A pass closes at 100%, or when the next pass starts.
+public final class OptimizePassClock: @unchecked Sendable {
+    public let name: String
+    public let kind: VolumeKind
+    private let lock = NSLock()
+    private let fileStarted: Date
+    private var passStarted: Date
+    private var currentPass: Int?
+    private var passCount: Int
+    private var logged: Set<Int>
+
+    public init(name: String, kind: VolumeKind, started: Date) {
+        self.name = name
+        self.kind = kind
+        self.fileStarted = started
+        self.passStarted = started
+        self.passCount = 1
+        self.logged = []
+    }
+
+    public func note(_ progress: OptimizeProgress, now: Date) -> [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        var lines: [String] = []
+        if let current = currentPass, current != progress.pass {
+            if !logged.contains(current) {
+                lines.append(
+                    OptimizePassLog.pass(
+                        pass: current,
+                        passCount: passCount,
+                        name: name,
+                        kind: kind,
+                        seconds: now.timeIntervalSince(passStarted)
+                    )
+                )
+                logged.insert(current)
+            }
+            passStarted = now
+        }
+        currentPass = progress.pass
+        passCount = progress.passCount
+        if progress.percent >= 100, !logged.contains(progress.pass) {
+            lines.append(
+                OptimizePassLog.pass(
+                    pass: progress.pass,
+                    passCount: progress.passCount,
+                    name: name,
+                    kind: kind,
+                    seconds: now.timeIntervalSince(passStarted)
+                )
+            )
+            logged.insert(progress.pass)
+        }
+        return lines
+    }
+
+    public func fileLine(at now: Date) -> String {
+        OptimizePassLog.file(name: name, kind: kind, seconds: now.timeIntervalSince(fileStarted))
     }
 }
 

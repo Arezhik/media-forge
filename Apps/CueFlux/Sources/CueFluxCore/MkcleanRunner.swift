@@ -9,14 +9,13 @@ import Musl
 #endif
 
 /// Default-mode mkclean arguments. `--optimize` and `--optimize_nv` are never passed.
-/// The bundled helper is the Xcode `mkclean` tool target, built with `NDEBUG` defined.
+/// Quiet stays off so stderr can carry `Progress p/n: x%`. The bundled helper is the Xcode `mkclean` tool target, built with `NDEBUG` defined.
 public enum MkcleanInvocation: Sendable {
-    public static let quietFlag = "--quiet"
     public static let forbiddenFlags = ["--optimize", "--optimize_nv"]
 
-    /// `mkclean --quiet <in> <tmpOut>`.
+    /// `mkclean <in> <tmpOut>`.
     public static func arguments(inputPath: String, outputPath: String) -> [String] {
-        [quietFlag, inputPath, outputPath]
+        [inputPath, outputPath]
     }
 
     public static func containsForbiddenFlag(_ arguments: [String]) -> Bool {
@@ -53,32 +52,98 @@ public struct MkcleanRunResult: Equatable, Sendable {
     }
 }
 
+/// One parsed `Progress p/n: x%` update. `fraction` is the whole file, not one pass.
+public struct OptimizeProgress: Equatable, Sendable {
+    public var pass: Int
+    public var passCount: Int
+    public var percent: Int
+    /// `((pass - 1) + percent/100) / passCount`, already clamped.
+    public var fraction: Double
+
+    public init(pass: Int, passCount: Int, percent: Int, fraction: Double) {
+        self.pass = pass
+        self.passCount = passCount
+        self.percent = percent
+        self.fraction = fraction
+    }
+
+    /// Row label while mkclean is running. Verifying does not use this.
+    public var rowLabel: String {
+        "Pass \(pass) of \(passCount) · \(percent)%"
+    }
+}
+
 /// Runs mkclean. Tests inject a closure. The app uses `ProcessMkcleanRunner`.
 public protocol MkcleanRunning: Sendable {
     func run(
         input: URL,
         output: URL,
-        onProgress: @escaping @Sendable (Int?) -> Void
+        onProgress: @escaping @Sendable (OptimizeProgress) -> Void
     ) async throws -> MkcleanRunResult
 }
 
-/// Pulls the last `N%` out of mkclean's output. Missing output stays indeterminate.
+/// Parses mkclean's `Progress p/n: x%` lines. Other stderr (`Optimizing...`, `Remuxing...`) is ignored.
 public enum MkcleanProgressParser {
-    public static func percent(in text: String) -> Int? {
-        var latest: Int?
-        var digits = ""
-        for character in text {
-            if character.isNumber {
-                digits.append(character)
-                if digits.count > 3 { digits = String(digits.suffix(3)) }
-            } else if character == "%", let value = Int(digits), (0...100).contains(value) {
-                latest = value
-                digits = ""
+    public static func parse(line: String) -> OptimizeProgress? {
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = "Progress "
+        guard text.hasPrefix(prefix) else { return nil }
+        let body = text.dropFirst(prefix.count)
+        guard let slash = body.firstIndex(of: "/") else { return nil }
+        guard let pass = Int(body[..<slash]) else { return nil }
+        let afterSlash = body.index(after: slash)
+        guard afterSlash < body.endIndex else { return nil }
+        guard let colon = body[afterSlash...].firstIndex(of: ":") else { return nil }
+        guard let count = Int(body[afterSlash..<colon]), count > 0 else { return nil }
+        let afterColon = body.index(after: colon)
+        let percentBody = body[afterColon...].trimmingCharacters(in: .whitespaces)
+        guard percentBody.last == "%" else { return nil }
+        let digits = percentBody.dropLast().trimmingCharacters(in: .whitespaces)
+        guard !digits.isEmpty, digits.allSatisfy(isASCIIDigit), let rawPercent = Int(digits) else { return nil }
+        let percent = min(100, max(0, rawPercent))
+        let clampedPass = min(count, max(1, pass))
+        let fraction = (Double(clampedPass - 1) + Double(percent) / 100) / Double(count)
+        return OptimizeProgress(pass: clampedPass, passCount: count, percent: percent, fraction: fraction)
+    }
+
+    private static func isASCIIDigit(_ character: Character) -> Bool {
+        character >= "0" && character <= "9"
+    }
+}
+
+/// Splits stderr on newline characters, including the `\r\n` grapheme, and keeps a partial token for the next read.
+public struct MkcleanProgressBuffer: Equatable, Sendable {
+    public private(set) var remainder: String
+
+    public init() {
+        remainder = ""
+    }
+
+    public mutating func append(_ chunk: String) -> [OptimizeProgress] {
+        remainder.append(chunk)
+        var updates: [OptimizeProgress] = []
+        var line = ""
+        for character in remainder {
+            // `\r\n` is one Character. `== "\r"` and `== "\n"` both miss it.
+            if character.isNewline {
+                if let progress = MkcleanProgressParser.parse(line: line) {
+                    updates.append(progress)
+                }
+                line = ""
             } else {
-                digits = ""
+                line.append(character)
             }
         }
-        return latest
+        remainder = line
+        return updates
+    }
+
+    /// Parses a last line that arrived without a trailing CR or LF.
+    public mutating func finish() -> [OptimizeProgress] {
+        let line = remainder
+        remainder = ""
+        guard let progress = MkcleanProgressParser.parse(line: line) else { return [] }
+        return [progress]
     }
 }
 
@@ -137,7 +202,7 @@ public struct ProcessMkcleanRunner: MkcleanRunning, Sendable {
     public func run(
         input: URL,
         output: URL,
-        onProgress: @escaping @Sendable (Int?) -> Void
+        onProgress: @escaping @Sendable (OptimizeProgress) -> Void
     ) async throws -> MkcleanRunResult {
         let arguments = Self.arguments(input: input, output: output)
         let executable = self.executable
@@ -159,7 +224,7 @@ final class MkcleanProcess: @unchecked Sendable {
     static func run(
         executable: String,
         arguments: [String],
-        onProgress: @escaping @Sendable (Int?) -> Void,
+        onProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         control: MkcleanControl? = nil
     ) async throws -> MkcleanRunResult {
         let runner = MkcleanProcess()
@@ -184,7 +249,7 @@ final class MkcleanProcess: @unchecked Sendable {
     private func start(
         executable: String,
         arguments: [String],
-        onProgress: @escaping @Sendable (Int?) -> Void
+        onProgress: @escaping @Sendable (OptimizeProgress) -> Void
     ) async throws -> MkcleanRunResult {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<MkcleanRunResult, Error>) in
             let box = MkcleanResumeBox(continuation)
@@ -229,7 +294,7 @@ final class MkcleanProcess: @unchecked Sendable {
     private func blocking(
         executable: String,
         arguments: [String],
-        onProgress: @escaping @Sendable (Int?) -> Void
+        onProgress: @escaping @Sendable (OptimizeProgress) -> Void
     ) throws -> MkcleanRunResult {
         if isCancelled { throw CancellationError() }
         let process = Process()
@@ -262,15 +327,17 @@ final class MkcleanProcess: @unchecked Sendable {
     }
 }
 
-/// Reads both pipes while mkclean runs and reports the latest percent.
+/// Reads both pipes while mkclean runs. Progress lines are on stderr and may be split across reads.
 final class MkcleanOutputCollector: @unchecked Sendable {
     private let stdout: FileHandle
     private let stderr: FileHandle
-    private let onProgress: @Sendable (Int?) -> Void
-    private let lock = NSLock()
-    private var buffer = ""
+    private let onProgress: @Sendable (OptimizeProgress) -> Void
 
-    init(stdout: FileHandle, stderr: FileHandle, onProgress: @escaping @Sendable (Int?) -> Void) {
+    init(
+        stdout: FileHandle,
+        stderr: FileHandle,
+        onProgress: @escaping @Sendable (OptimizeProgress) -> Void
+    ) {
         self.stdout = stdout
         self.stderr = stderr
         self.onProgress = onProgress
@@ -280,19 +347,20 @@ final class MkcleanOutputCollector: @unchecked Sendable {
         let group = DispatchGroup()
         group.enter()
         DispatchQueue.global(qos: .utility).async {
-            self.drain(self.stdout)
+            self.drain(self.stdout, parseProgress: false)
             group.leave()
         }
         group.enter()
         DispatchQueue.global(qos: .utility).async {
-            self.drain(self.stderr)
+            self.drain(self.stderr, parseProgress: true)
             group.leave()
         }
         process.waitUntilExit()
         group.wait()
     }
 
-    private func drain(_ handle: FileHandle) {
+    private func drain(_ handle: FileHandle, parseProgress: Bool) {
+        var buffer = MkcleanProgressBuffer()
         while true {
             let chunk: Data
             do {
@@ -301,17 +369,16 @@ final class MkcleanOutputCollector: @unchecked Sendable {
             } catch {
                 break
             }
+            guard parseProgress else { continue }
             let text = String(data: chunk, encoding: .utf8) ?? ""
-            lock.lock()
-            buffer.append(text)
-            if buffer.count > 8_000 {
-                buffer = String(buffer.suffix(2_000))
+            guard !text.isEmpty else { continue }
+            for update in buffer.append(text) {
+                onProgress(update)
             }
-            let snapshot = buffer
-            lock.unlock()
-            if let percent = MkcleanProgressParser.percent(in: snapshot) {
-                onProgress(percent)
-            }
+        }
+        guard parseProgress else { return }
+        for update in buffer.finish() {
+            onProgress(update)
         }
     }
 }

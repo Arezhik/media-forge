@@ -962,8 +962,8 @@ final class AppModel: ObservableObject {
         case let .update(path, activity):
             activities[path] = activity
             switch activity {
-            case let .optimizing(percent):
-                noteOptimizing(path: path, percent: percent)
+            case let .optimizing(progress):
+                noteOptimizing(path: path, progress: progress)
             case .verifying:
                 refreshOptimizeFooter()
             case .optimized:
@@ -1005,16 +1005,17 @@ final class AppModel: ObservableObject {
         publish()
     }
 
-    private func noteOptimizing(path: String, percent: Int?) {
+    private func noteOptimizing(path: String, progress: OptimizeProgress?) {
         if currentFilePath != path {
             optimizeIndex += 1
             currentFilePath = path
         }
-        let completed = Double(max(optimizeIndex - 1, 0))
-        let part = Double(percent ?? 0) / 100
-        if optimizeTotal > 0 {
-            optimizeFraction = min(1, (completed + part) / Double(optimizeTotal))
-        }
+        let completed = max(optimizeIndex - 1, 0)
+        optimizeFraction = OptimizeBars.windowFraction(
+            completedFiles: completed,
+            fileFraction: progress?.fraction ?? 0,
+            fileCount: optimizeTotal
+        )
         refreshOptimizeFooter()
     }
 
@@ -1078,7 +1079,7 @@ private struct UnavailableMkclean: MkcleanRunning {
     func run(
         input: URL,
         output: URL,
-        onProgress: @escaping @Sendable (Int?) -> Void
+        onProgress: @escaping @Sendable (OptimizeProgress) -> Void
     ) async throws -> MkcleanRunResult {
         _ = input
         _ = output

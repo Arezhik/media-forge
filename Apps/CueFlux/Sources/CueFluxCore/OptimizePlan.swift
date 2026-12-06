@@ -110,10 +110,28 @@ public struct OptimizeFailure: Equatable, Sendable, Error {
 
 public enum OptimizeActivity: Equatable, Sendable {
     case waiting
-    case optimizing(percent: Int?)
+    /// Nil until the first `Progress` line. Verifying stays a separate indeterminate case.
+    case optimizing(OptimizeProgress?)
     case verifying
     case optimized
     case failed(OptimizeFailure)
+}
+
+/// The window bar is `(completedFiles + fileFraction) / fileCount`.
+public enum OptimizeBars {
+    public static func windowFraction(completedFiles: Int, fileFraction: Double, fileCount: Int) -> Double {
+        guard fileCount > 0 else { return 0 }
+        let completed = Double(max(0, completedFiles))
+        return min(1, (completed + fileFraction) / Double(fileCount))
+    }
+
+    /// The row draws a linear bar only after a pass line arrives. Verifying stays indeterminate.
+    public static func showsDeterminateBar(_ activity: OptimizeActivity) -> Bool {
+        if case let .optimizing(progress?) = activity {
+            return progress.passCount > 0
+        }
+        return false
+    }
 }
 
 public enum CheckboxHelp {
