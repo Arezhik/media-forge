@@ -53,6 +53,47 @@ public struct ScanSelection: Equatable, Sendable {
     public mutating func deselectAll() {
         checkedPaths.removeAll()
     }
+
+    public mutating func setChecked(path: String, _ checked: Bool) {
+        if checked {
+            checkedPaths.insert(path)
+        } else {
+            checkedPaths.remove(path)
+        }
+    }
+
+    /// Rescan rule (§4.2). A known optimizable path keeps its check. A new optimizable path starts checked.
+    /// Front and Unreadable are removed.
+    public mutating func applyArriving(
+        _ file: ScannedFile,
+        knownPaths: Set<String>,
+        previouslyChecked: Set<String>
+    ) {
+        let path = file.url.path
+        guard file.isOptimizable else {
+            checkedPaths.remove(path)
+            return
+        }
+        if knownPaths.contains(path) {
+            setChecked(path: path, previouslyChecked.contains(path))
+        } else {
+            checkedPaths.insert(path)
+        }
+    }
+
+    public mutating func noteOptimized(path: String) {
+        checkedPaths.remove(path)
+    }
+
+    /// Space on the highlighted rows. Disabled rows are ignored. If any eligible row is unchecked, check them all.
+    public mutating func toggleHighlighted(_ files: [ScannedFile]) {
+        let eligible = files.filter(\.isOptimizable)
+        guard !eligible.isEmpty else { return }
+        let check = eligible.contains { !isChecked($0) }
+        for file in eligible {
+            setChecked(path: file.url.path, check)
+        }
+    }
 }
 
 public enum ScanListFilter: String, Equatable, Sendable, CaseIterable {

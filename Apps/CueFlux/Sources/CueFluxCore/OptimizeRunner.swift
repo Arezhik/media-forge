@@ -1,0 +1,468 @@
+import Foundation
+import MediaCore
+
+public enum ReplaceKind: String, Equatable, Sendable {
+    case originals = "Originals"
+    case trash = "Trash"
+    case trashFellBackToOriginals = "Trash→Originals fallback"
+}
+
+public struct OptimizeEnvironment: Sendable {
+    public var freeBytes: @Sendable (URL) -> Int64
+    public var hasTrash: @Sendable (URL) -> Bool
+    public var trash: @Sendable (URL) throws -> URL
+    public var volumeName: @Sendable (URL) -> String
+    public var now: @Sendable () -> Date
+
+    public init(
+        freeBytes: @escaping @Sendable (URL) -> Int64,
+        hasTrash: @escaping @Sendable (URL) -> Bool,
+        trash: @escaping @Sendable (URL) throws -> URL,
+        volumeName: @escaping @Sendable (URL) -> String,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.freeBytes = freeBytes
+        self.hasTrash = hasTrash
+        self.trash = trash
+        self.volumeName = volumeName
+        self.now = now
+    }
+}
+
+public final class OptimizeStop: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stop = false
+
+    public init() {}
+
+    public func requestStop() {
+        lock.lock()
+        stop = true
+        lock.unlock()
+    }
+
+    /// Stop the file that is running now. Finish-first uses `requestStop()` and lets that file replace.
+    public func requestAbort() {
+        lock.lock()
+        stop = true
+        abort = true
+        lock.unlock()
+    }
+
+    public func isRequested() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return stop
+    }
+
+    public func isAborting() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return abort
+    }
+
+    public func reset() {
+        lock.lock()
+        stop = false
+        abort = false
+        lock.unlock()
+    }
+
+    private var abort = false
+}
+
+public struct OptimizeLogLine: Equatable, Sendable {
+    public var name: String
+    public var strategy: String
+    public var result: String
+    public var bytes: Int64
+    public var seconds: Double
+
+    public init(name: String, strategy: String, result: String, bytes: Int64, seconds: Double) {
+        self.name = name
+        self.strategy = strategy
+        self.result = result
+        self.bytes = bytes
+        self.seconds = seconds
+    }
+
+    public var message: String {
+        let shown = String(format: "%.1f", seconds)
+        return "Optimize \(name) \(strategy) \(result) \(bytes) bytes \(shown)s"
+    }
+}
+
+public enum OptimizeEvent: Equatable, Sendable {
+    case update(path: String, activity: OptimizeActivity)
+    case log(OptimizeLogLine)
+    case stopped(optimized: Int, total: Int)
+    case finished(optimized: Int, failed: Int, total: Int, movedToTrash: Bool, usedOriginals: Bool)
+}
+
+public struct OptimizeRunner: Sendable {
+    public var mkclean: any MkcleanRunning
+    public var gate: VolumeReadGate
+    public var inspector: CuesInspector
+    public var environment: OptimizeEnvironment
+    public var stop: OptimizeStop
+
+    public init(
+        mkclean: any MkcleanRunning,
+        gate: VolumeReadGate = VolumeReadGate(),
+        inspector: CuesInspector = CuesInspector(),
+        environment: OptimizeEnvironment,
+        stop: OptimizeStop = OptimizeStop()
+    ) {
+        self.mkclean = mkclean
+        self.gate = gate
+        self.inspector = inspector
+        self.environment = environment
+        self.stop = stop
+    }
+
+    public func run(files: [ScannedFile], moveOriginalsToTrash: Bool) -> AsyncStream<OptimizeEvent> {
+        let mkclean = self.mkclean
+        let gate = self.gate
+        let inspector = self.inspector
+        let environment = self.environment
+        let stop = self.stop
+        let jobs = files.filter(\.isOptimizable)
+        return AsyncStream { continuation in
+            let task = Task {
+                var optimized = 0
+                var failed = 0
+                var movedToTrash = false
+                var usedOriginals = false
+                for job in jobs {
+                    continuation.yield(.update(path: job.url.path, activity: .waiting))
+                }
+                for job in jobs {
+                    if Task.isCancelled || stop.isRequested() {
+                        continuation.yield(.stopped(optimized: optimized, total: jobs.count))
+                        continuation.finish()
+                        return
+                    }
+                    continuation.yield(.update(path: job.url.path, activity: .optimizing(percent: nil)))
+                    let started = environment.now()
+                    let outcome = await Self.process(
+                        file: job,
+                        moveOriginalsToTrash: moveOriginalsToTrash,
+                        mkclean: mkclean,
+                        gate: gate,
+                        inspector: inspector,
+                        environment: environment,
+                        stop: stop,
+                        reportProgress: { percent in
+                            continuation.yield(.update(path: job.url.path, activity: .optimizing(percent: percent)))
+                        },
+                        reportVerifying: {
+                            continuation.yield(.update(path: job.url.path, activity: .verifying))
+                        }
+                    )
+                    let seconds = environment.now().timeIntervalSince(started)
+                    switch outcome {
+                    case let .optimized(kind):
+                        optimized += 1
+                        if kind == .trash { movedToTrash = true } else { usedOriginals = true }
+                        continuation.yield(.update(path: job.url.path, activity: .optimized))
+                        let line = OptimizeLogLine(
+                            name: job.name,
+                            strategy: kind.rawValue,
+                            result: "Optimized",
+                            bytes: job.size,
+                            seconds: seconds
+                        )
+                        DebugLog.shared.record(.mkv, line.message)
+                        continuation.yield(.log(line))
+                    case let .failed(failure, strategy):
+                        failed += 1
+                        continuation.yield(.update(path: job.url.path, activity: .failed(failure)))
+                        let line = OptimizeLogLine(
+                            name: job.name,
+                            strategy: strategy,
+                            result: "Failed",
+                            bytes: job.size,
+                            seconds: seconds
+                        )
+                        DebugLog.shared.record(.mkv, line.message)
+                        continuation.yield(.log(line))
+                    case .cancelled:
+                        let line = OptimizeLogLine(
+                            name: job.name,
+                            strategy: Self.intendedStrategy(moveOriginalsToTrash: moveOriginalsToTrash, hasTrash: environment.hasTrash(job.url)),
+                            result: "Cancelled",
+                            bytes: job.size,
+                            seconds: seconds
+                        )
+                        DebugLog.shared.record(.mkv, line.message)
+                        continuation.yield(.log(line))
+                        continuation.yield(.stopped(optimized: optimized, total: jobs.count))
+                        continuation.finish()
+                        return
+                    }
+                    if stop.isRequested() {
+                        continuation.yield(.stopped(optimized: optimized, total: jobs.count))
+                        continuation.finish()
+                        return
+                    }
+                }
+                continuation.yield(
+                    .finished(
+                        optimized: optimized,
+                        failed: failed,
+                        total: jobs.count,
+                        movedToTrash: movedToTrash,
+                        usedOriginals: usedOriginals
+                    )
+                )
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in
+                task.cancel()
+            }
+        }
+    }
+
+    private enum StepOutcome: Sendable {
+        case optimized(ReplaceKind)
+        case failed(OptimizeFailure, String)
+        case cancelled
+    }
+
+    private static func process(
+        file: ScannedFile,
+        moveOriginalsToTrash: Bool,
+        mkclean: any MkcleanRunning,
+        gate: VolumeReadGate,
+        inspector: CuesInspector,
+        environment: OptimizeEnvironment,
+        stop: OptimizeStop,
+        reportProgress: @escaping @Sendable (Int?) -> Void,
+        reportVerifying: @escaping @Sendable () -> Void
+    ) async -> StepOutcome {
+        let strategy = intendedStrategy(moveOriginalsToTrash: moveOriginalsToTrash, hasTrash: environment.hasTrash(file.url))
+        let temp = OptimizeTemp.url(beside: file.url)
+        do {
+            let kind = try await gate.withPermit(for: file.url.path) {
+                try await runFile(
+                    file: file,
+                    temp: temp,
+                    moveOriginalsToTrash: moveOriginalsToTrash,
+                    mkclean: mkclean,
+                    inspector: inspector,
+                    environment: environment,
+                    stop: stop,
+                    reportProgress: reportProgress,
+                    reportVerifying: reportVerifying
+                )
+            }
+            return .optimized(kind)
+        } catch is CancellationError {
+            try? FileManager.default.removeItem(at: temp)
+            return .cancelled
+        } catch let failure as OptimizeFailure {
+            try? FileManager.default.removeItem(at: temp)
+            return .failed(failure, strategy)
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
+            if !FileManager.default.fileExists(atPath: file.url.path) {
+                return .failed(.shareDropped(volume: environment.volumeName(file.url)), strategy)
+            }
+            return .failed(.mkclean(code: -1), strategy)
+        }
+    }
+
+    private static func runFile(
+        file: ScannedFile,
+        temp: URL,
+        moveOriginalsToTrash: Bool,
+        mkclean: any MkcleanRunning,
+        inspector: CuesInspector,
+        environment: OptimizeEnvironment,
+        stop: OptimizeStop,
+        reportProgress: @escaping @Sendable (Int?) -> Void,
+        reportVerifying: @escaping @Sendable () -> Void
+    ) async throws -> ReplaceKind {
+        if stop.isAborting() { throw CancellationError() }
+        if FileManager.default.fileExists(atPath: temp.path) {
+            try? FileManager.default.removeItem(at: temp)
+        }
+        guard FileManager.default.fileExists(atPath: file.url.path) else {
+            throw OptimizeFailure.shareDropped(volume: environment.volumeName(file.url))
+        }
+        let needed = OptimizeSpace.bytesNeeded(largestFile: file.size)
+        if environment.freeBytes(file.url) < needed {
+            throw OptimizeFailure.diskFull(volume: environment.volumeName(file.url))
+        }
+        let before = try? FileManager.default.attributesOfItem(atPath: file.url.path)
+        let sizeBefore = (before?[.size] as? NSNumber)?.int64Value
+        let modifiedBefore = before?[.modificationDate] as? Date
+
+        let result: MkcleanRunResult
+        do {
+            result = try await mkclean.run(input: file.url, output: temp, onProgress: reportProgress)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if !FileManager.default.fileExists(atPath: file.url.path) {
+                throw OptimizeFailure.shareDropped(volume: environment.volumeName(file.url))
+            }
+            throw OptimizeFailure.mkclean(code: -1)
+        }
+        try Task.checkCancellation()
+        if stop.isAborting() { throw CancellationError() }
+        guard result.status == 0 else {
+            throw OptimizeFailure.mkclean(code: result.status)
+        }
+        guard MkcleanInvocation.containsForbiddenFlag(result.arguments) == false else {
+            throw OptimizeFailure.mkclean(code: -1)
+        }
+        let after = try? FileManager.default.attributesOfItem(atPath: file.url.path)
+        let sizeAfter = (after?[.size] as? NSNumber)?.int64Value
+        let modifiedAfter = after?[.modificationDate] as? Date
+        if sizeBefore != sizeAfter || modifiedBefore != modifiedAfter {
+            throw OptimizeFailure.fileChanged()
+        }
+        reportVerifying()
+        let inspection = inspector.inspectQuiet(url: temp)
+        guard case .front = inspection.status else {
+            throw OptimizeFailure.verify("Cues not at front")
+        }
+        let originalSummary: MatroskaSummary
+        let candidateSummary: MatroskaSummary
+        do {
+            originalSummary = try MatroskaSummaryReader.read(url: file.url, source: inspector.source)
+            candidateSummary = try MatroskaSummaryReader.read(url: temp, source: inspector.source)
+        } catch {
+            throw OptimizeFailure.verify("track count differs")
+        }
+        if let reason = MatroskaSummaryReader.difference(originalSummary, candidateSummary) {
+            throw OptimizeFailure.verify(reason)
+        }
+        try Task.checkCancellation()
+        if stop.isAborting() { throw CancellationError() }
+        do {
+            return try FileReplacer.replace(
+                original: file.url,
+                temp: temp,
+                preferTrash: moveOriginalsToTrash,
+                hasTrash: environment.hasTrash(file.url),
+                trash: environment.trash
+            )
+        } catch let error as VolumeTrashError {
+            let destination = moveOriginalsToTrash ? "the Trash" : "Originals"
+            switch error {
+            case .noTrash:
+                return try FileReplacer.replace(
+                    original: file.url,
+                    temp: temp,
+                    preferTrash: false,
+                    hasTrash: false,
+                    trash: environment.trash
+                )
+            case let .failed(reason):
+                throw OptimizeFailure.couldNotMove(destination: destination, reason: reason)
+            }
+        } catch let error as ReplaceFailure {
+            let destination = moveOriginalsToTrash ? "the Trash" : "Originals"
+            throw OptimizeFailure.couldNotMove(destination: destination, reason: error.reason)
+        }
+    }
+
+    static func intendedStrategy(moveOriginalsToTrash: Bool, hasTrash: Bool) -> String {
+        if moveOriginalsToTrash && hasTrash { return ReplaceKind.trash.rawValue }
+        if moveOriginalsToTrash { return ReplaceKind.trashFellBackToOriginals.rawValue }
+        return ReplaceKind.originals.rawValue
+    }
+}
+
+public struct ReplaceFailure: Error, Equatable {
+    public var reason: String
+
+    public init(reason: String) {
+        self.reason = reason
+    }
+}
+
+public enum FileReplacer {
+    public static func replace(
+        original: URL,
+        temp: URL,
+        preferTrash: Bool,
+        hasTrash: Bool,
+        trash: @Sendable (URL) throws -> URL
+    ) throws -> ReplaceKind {
+        if preferTrash && hasTrash {
+            let parked: URL
+            do {
+                parked = try trash(original)
+            } catch let error as VolumeTrashError {
+                if case .noTrash = error {
+                    _ = try moveToOriginals(original: original, temp: temp)
+                    return .trashFellBackToOriginals
+                }
+                throw error
+            }
+            do {
+                try FileManager.default.moveItem(at: temp, to: original)
+            } catch {
+                if !FileManager.default.fileExists(atPath: original.path) {
+                    try? FileManager.default.moveItem(at: parked, to: original)
+                }
+                try? FileManager.default.removeItem(at: temp)
+                throw ReplaceFailure(reason: error.localizedDescription)
+            }
+            return .trash
+        }
+        if preferTrash {
+            _ = try moveToOriginals(original: original, temp: temp)
+            return .trashFellBackToOriginals
+        }
+        _ = try moveToOriginals(original: original, temp: temp)
+        return .originals
+    }
+
+    public static func originalsDestination(folder: URL, name: String, exists: (String) -> Bool) -> URL {
+        let ext = (name as NSString).pathExtension
+        let base = (name as NSString).deletingPathExtension
+        var candidate = folder.appendingPathComponent(name)
+        var number = 2
+        while exists(candidate.path) {
+            let next = ext.isEmpty ? "\(base) (\(number))" : "\(base) (\(number)).\(ext)"
+            candidate = folder.appendingPathComponent(next)
+            number += 1
+        }
+        return candidate
+    }
+
+    private static func moveToOriginals(original: URL, temp: URL) throws -> URL {
+        let folder = original.deletingLastPathComponent().appendingPathComponent("Originals", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: folder.path) {
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            } catch {
+                try? FileManager.default.removeItem(at: temp)
+                throw ReplaceFailure(reason: error.localizedDescription)
+            }
+        }
+        let parked = originalsDestination(folder: folder, name: original.lastPathComponent) { path in
+            FileManager.default.fileExists(atPath: path)
+        }
+        do {
+            try FileManager.default.moveItem(at: original, to: parked)
+        } catch {
+            try? FileManager.default.removeItem(at: temp)
+            throw ReplaceFailure(reason: error.localizedDescription)
+        }
+        do {
+            try FileManager.default.moveItem(at: temp, to: original)
+        } catch {
+            if !FileManager.default.fileExists(atPath: original.path) {
+                try? FileManager.default.moveItem(at: parked, to: original)
+            }
+            try? FileManager.default.removeItem(at: temp)
+            throw ReplaceFailure(reason: error.localizedDescription)
+        }
+        return parked
+    }
+}
