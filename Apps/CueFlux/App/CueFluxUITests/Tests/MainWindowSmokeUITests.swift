@@ -1,7 +1,7 @@
 import MediaTesting
 import XCTest
 
-// No folder is chosen. Scan stays off. Phase 1 has no Optimize item and no checkbox column.
+// No folder is chosen. Scan stays off. Optimize Selected… is in the toolbar but disabled until a row is checked.
 // Does not open the folder panel.
 
 @MainActor
@@ -27,9 +27,9 @@ final class MainWindowSmokeUITests: BaseUITest {
             XCTAssertFalse(scan.isEnabled, "Scan was enabled with no folder")
         }
 
-        XCTContext.runActivity(named: "Phase 1 has no Optimize item or checkbox column") { _ in
-            XCTAssertFalse(page.optimizeButton().exists)
-            XCTAssertFalse(page.tableCheckbox().exists)
+        XCTContext.runActivity(named: "Optimize Selected… shows, disabled with nothing checked") { _ in
+            XCTAssertTrue(page.optimizeButton().exists, "Optimize Selected… never showed up")
+            XCTAssertFalse(page.optimizeButton().isEnabled, "Optimize Selected… was enabled with nothing checked")
         }
     }
 }

@@ -180,6 +180,16 @@ jobs:
           echo "Architectures: $ARCHS"
           echo "$ARCHS" | grep -qw arm64
           echo "$ARCHS" | grep -qw x86_64
+          test -f "$APP/Contents/Helpers/mkclean"
+          lipo -info "$APP/Contents/Helpers/mkclean"
+          MK_ARCHS="$(lipo -archs "$APP/Contents/Helpers/mkclean")"
+          echo "mkclean architectures: $MK_ARCHS"
+          echo "$MK_ARCHS" | grep -qw arm64
+          echo "$MK_ARCHS" | grep -qw x86_64
+          MK_VERSION="$("$APP/Contents/Helpers/mkclean" --version 2>&1)"
+          echo "$MK_VERSION"
+          echo "$MK_VERSION" | grep -q '0.9.0'
+          ! nm "$APP/Contents/Helpers/mkclean" | grep -i lzo1x
           INFO="$APP/Contents/Info.plist"
           test -f "$INFO"
           plutil -extract CFBundleIdentifier raw "$INFO" | grep -qx com.arezhik.CueFlux

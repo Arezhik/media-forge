@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-05 (build 2)
+### Added
+- Optimize Selected… moves flagged files' Cues to the front with a bundled mkclean, keeping originals in an Originals folder or the Trash (#95)
+
 ## [1.0.0] - 2026-12-05 (build 1)
 
 ### Added
