@@ -1,0 +1,13 @@
+# Changelog
+
+All notable changes to CueFlux. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/), MAJOR.MINOR.PATCH.
+
+Every merged PR that changes the shipped app bumps the version in the same PR with `scripts/bump-version.sh cueflux patch|minor|major`, which also adds 1 to the build number and adds a stub section here. Fill it in with one line per user-visible change, under Added, Changed, Fixed, or Removed, with the PR or issue number. Docs-only and CI-only PRs don't bump.
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-05 (build 1)
+
+### Added
+
+- Scans a folder for MKV files and flags ones whose Cues are at the end, missing, or damaged. (#94)

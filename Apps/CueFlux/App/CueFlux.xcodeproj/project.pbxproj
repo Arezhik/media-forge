@@ -1,0 +1,602 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		02CB8711BCAB03AC09C2592A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F028E43EC925001EE1F0647A /* Assets.xcassets */; };
+		0FF9703496E0DB707B7AD3B9 /* MainWindowPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 347651533B9153D0AAA1CFA5 /* MainWindowPage.swift */; };
+		188651C10F6668F770AD01F9 /* BaseUITest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1F085AE1A66E3B6108E1B78 /* BaseUITest.swift */; };
+		2E592D13F61C2534FA707B6B /* UITestingLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 126708E7F9E516AC54A502B2 /* UITestingLaunch.swift */; };
+		52EE3E2A6F692C4F882D9F47 /* MediaUI in Frameworks */ = {isa = PBXBuildFile; productRef = 4FBCCEC2D03F1073247CC51E /* MediaUI */; };
+		5781E5D2CDB3CABE3C0B47C2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D64F230A0B0199F3FCDB554 /* SettingsView.swift */; };
+		5AE5935A6BEFC81F89FAABB3 /* EmptyStateComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF5428692BB1FC5A29FA27C9 /* EmptyStateComponent.swift */; };
+		6DFC9B50A0CD7E118E0821BC /* CueFluxApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5B343A91D07756634FDC3AA /* CueFluxApp.swift */; };
+		6F00D6F15F6573A65CB0945D /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C988C9C76D213C02E4C370A7 /* AppModel.swift */; };
+		756C7253B958985FC7947D17 /* DebugLogSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1375D7BE83CD36245100452 /* DebugLogSupport.swift */; };
+		81679A8D48B3EC2A6A86941A /* CueFluxCore in Frameworks */ = {isa = PBXBuildFile; productRef = 72A74F987693B6C8C08FCD93 /* CueFluxCore */; };
+		B468F3AB4B3CBC3602C5DB62 /* MediaTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 76BCC15BAB1AF2FD5DCB2E1D /* MediaTesting */; };
+		B763435DD25A954B2C8CC93C /* ScanRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46859A2BCB97D232F0861500 /* ScanRow.swift */; };
+		C33E35E0B7661121F3CE607E /* MediaCore in Frameworks */ = {isa = PBXBuildFile; productRef = A118DECADBAA5782DBA51076 /* MediaCore */; };
+		C830A81C62B1CB079A7406D6 /* RecentFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C6550BA38E405A49A16682 /* RecentFolders.swift */; };
+		DD26FEF6C674F9AFEA4DDEC5 /* MainWindowSmokeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F490D780C4F30DE61066AF4B /* MainWindowSmokeUITests.swift */; };
+		DE9BA00FFE6B08FA245B9BD2 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C08F9A3F1ADAB56D1D4C9955 /* ContentView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		31CAE498E085089146FAAA57 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4691C2D31E2CBC877E7E1381 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 54A262DA7D9E9C8EA7CBB738;
+			remoteInfo = CueFlux;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		126708E7F9E516AC54A502B2 /* UITestingLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestingLaunch.swift; sourceTree = "<group>"; };
+		347651533B9153D0AAA1CFA5 /* MainWindowPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowPage.swift; sourceTree = "<group>"; };
+		4475B9E7D34E54EC52FCBF15 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		46859A2BCB97D232F0861500 /* ScanRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanRow.swift; sourceTree = "<group>"; };
+		4DD60F3E20BDDA94E8493B86 /* MediaForge */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaForge; path = ../../../Packages/MediaForge; sourceTree = SOURCE_ROOT; };
+		4E3D2DCA91F3D2C7D94387F4 /* CueFlux.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CueFlux.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8D64F230A0B0199F3FCDB554 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		995CBB3FD2ABFBB6528CC7CF /* CueFlux */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CueFlux; path = ..; sourceTree = SOURCE_ROOT; };
+		A1375D7BE83CD36245100452 /* DebugLogSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLogSupport.swift; sourceTree = "<group>"; };
+		AC3A80C2372E004B0A7DE640 /* CueFluxUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CueFluxUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C08F9A3F1ADAB56D1D4C9955 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		C988C9C76D213C02E4C370A7 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		D1F085AE1A66E3B6108E1B78 /* BaseUITest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaseUITest.swift; sourceTree = "<group>"; };
+		F028E43EC925001EE1F0647A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F490D780C4F30DE61066AF4B /* MainWindowSmokeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowSmokeUITests.swift; sourceTree = "<group>"; };
+		F5B343A91D07756634FDC3AA /* CueFluxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CueFluxApp.swift; sourceTree = "<group>"; };
+		F9C6550BA38E405A49A16682 /* RecentFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentFolders.swift; sourceTree = "<group>"; };
+		FF5428692BB1FC5A29FA27C9 /* EmptyStateComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyStateComponent.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1F05EAAD88F081D820EFA096 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B468F3AB4B3CBC3602C5DB62 /* MediaTesting in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6AE7859E28E9E3A0C17798F4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				81679A8D48B3EC2A6A86941A /* CueFluxCore in Frameworks */,
+				C33E35E0B7661121F3CE607E /* MediaCore in Frameworks */,
+				52EE3E2A6F692C4F882D9F47 /* MediaUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1E157189E654335140F38452 = {
+			isa = PBXGroup;
+			children = (
+				F028E43EC925001EE1F0647A /* Assets.xcassets */,
+				5603168B85615A044D402725 /* App */,
+				2063A282853611215CD46B0A /* CueFluxUITests */,
+				E2E744F84EE4BEC62E85DF18 /* Packages */,
+				D69CEF9A0A0668E9A3F11EB2 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		2063A282853611215CD46B0A /* CueFluxUITests */ = {
+			isa = PBXGroup;
+			children = (
+				2EC64CDADDCBC6C792231503 /* Base */,
+				C93A6E7A529640750776CE61 /* Components */,
+				699A36EFDC7B79BA2D9B1394 /* Pages */,
+				A638FF01E9325BD661811693 /* Tests */,
+			);
+			path = CueFluxUITests;
+			sourceTree = "<group>";
+		};
+		2EC64CDADDCBC6C792231503 /* Base */ = {
+			isa = PBXGroup;
+			children = (
+				D1F085AE1A66E3B6108E1B78 /* BaseUITest.swift */,
+			);
+			path = Base;
+			sourceTree = "<group>";
+		};
+		5603168B85615A044D402725 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				C988C9C76D213C02E4C370A7 /* AppModel.swift */,
+				C08F9A3F1ADAB56D1D4C9955 /* ContentView.swift */,
+				F5B343A91D07756634FDC3AA /* CueFluxApp.swift */,
+				A1375D7BE83CD36245100452 /* DebugLogSupport.swift */,
+				4475B9E7D34E54EC52FCBF15 /* Info.plist */,
+				F9C6550BA38E405A49A16682 /* RecentFolders.swift */,
+				46859A2BCB97D232F0861500 /* ScanRow.swift */,
+				8D64F230A0B0199F3FCDB554 /* SettingsView.swift */,
+				126708E7F9E516AC54A502B2 /* UITestingLaunch.swift */,
+			);
+			name = App;
+			path = .;
+			sourceTree = "<group>";
+		};
+		699A36EFDC7B79BA2D9B1394 /* Pages */ = {
+			isa = PBXGroup;
+			children = (
+				347651533B9153D0AAA1CFA5 /* MainWindowPage.swift */,
+			);
+			path = Pages;
+			sourceTree = "<group>";
+		};
+		A638FF01E9325BD661811693 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				F490D780C4F30DE61066AF4B /* MainWindowSmokeUITests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		C93A6E7A529640750776CE61 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				FF5428692BB1FC5A29FA27C9 /* EmptyStateComponent.swift */,
+			);
+			path = Components;
+			sourceTree = "<group>";
+		};
+		D69CEF9A0A0668E9A3F11EB2 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4E3D2DCA91F3D2C7D94387F4 /* CueFlux.app */,
+				AC3A80C2372E004B0A7DE640 /* CueFluxUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E2E744F84EE4BEC62E85DF18 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				995CBB3FD2ABFBB6528CC7CF /* CueFlux */,
+				4DD60F3E20BDDA94E8493B86 /* MediaForge */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		12194A9DA10A40EF41FF3D92 /* CueFluxUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C6BB5F69A41025BE86234FF4 /* Build configuration list for PBXNativeTarget "CueFluxUITests" */;
+			buildPhases = (
+				C2985499BB5F77653D0A2B56 /* Sources */,
+				1F05EAAD88F081D820EFA096 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				96D98A7882193EE4D7487E4D /* PBXTargetDependency */,
+			);
+			name = CueFluxUITests;
+			packageProductDependencies = (
+				76BCC15BAB1AF2FD5DCB2E1D /* MediaTesting */,
+			);
+			productName = CueFluxUITests;
+			productReference = AC3A80C2372E004B0A7DE640 /* CueFluxUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		54A262DA7D9E9C8EA7CBB738 /* CueFlux */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E4FE9E5319C94E3581FEA631 /* Build configuration list for PBXNativeTarget "CueFlux" */;
+			buildPhases = (
+				A90BA1EBDBE9D3947D364A62 /* Sources */,
+				57BBE9566892E42D9F530C2E /* Resources */,
+				6AE7859E28E9E3A0C17798F4 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CueFlux;
+			packageProductDependencies = (
+				72A74F987693B6C8C08FCD93 /* CueFluxCore */,
+				A118DECADBAA5782DBA51076 /* MediaCore */,
+				4FBCCEC2D03F1073247CC51E /* MediaUI */,
+			);
+			productName = CueFlux;
+			productReference = 4E3D2DCA91F3D2C7D94387F4 /* CueFlux.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4691C2D31E2CBC877E7E1381 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					12194A9DA10A40EF41FF3D92 = {
+						ProvisioningStyle = Manual;
+						TestTargetID = 54A262DA7D9E9C8EA7CBB738;
+					};
+					54A262DA7D9E9C8EA7CBB738 = {
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = 6AC5BB8429605C9475ABBF36 /* Build configuration list for PBXProject "CueFlux" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 1E157189E654335140F38452;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				8795EA7698C3C29D3F6AB5E4 /* XCLocalSwiftPackageReference ".." */,
+				6AC6E23FB3106A627CE6DB0D /* XCLocalSwiftPackageReference "../../../Packages/MediaForge" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = D69CEF9A0A0668E9A3F11EB2 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				54A262DA7D9E9C8EA7CBB738 /* CueFlux */,
+				12194A9DA10A40EF41FF3D92 /* CueFluxUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		57BBE9566892E42D9F530C2E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				02CB8711BCAB03AC09C2592A /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A90BA1EBDBE9D3947D364A62 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6F00D6F15F6573A65CB0945D /* AppModel.swift in Sources */,
+				DE9BA00FFE6B08FA245B9BD2 /* ContentView.swift in Sources */,
+				6DFC9B50A0CD7E118E0821BC /* CueFluxApp.swift in Sources */,
+				756C7253B958985FC7947D17 /* DebugLogSupport.swift in Sources */,
+				C830A81C62B1CB079A7406D6 /* RecentFolders.swift in Sources */,
+				B763435DD25A954B2C8CC93C /* ScanRow.swift in Sources */,
+				5781E5D2CDB3CABE3C0B47C2 /* SettingsView.swift in Sources */,
+				2E592D13F61C2534FA707B6B /* UITestingLaunch.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C2985499BB5F77653D0A2B56 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				188651C10F6668F770AD01F9 /* BaseUITest.swift in Sources */,
+				5AE5935A6BEFC81F89FAABB3 /* EmptyStateComponent.swift in Sources */,
+				0FF9703496E0DB707B7AD3B9 /* MainWindowPage.swift in Sources */,
+				DD26FEF6C674F9AFEA4DDEC5 /* MainWindowSmokeUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		96D98A7882193EE4D7487E4D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 54A262DA7D9E9C8EA7CBB738 /* CueFlux */;
+			targetProxy = 31CAE498E085089146FAAA57 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		318BCC93146E4C454BD62525 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.CueFluxUITests;
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = CueFlux;
+			};
+			name = Debug;
+		};
+		36E91E7A9DF73C83702AD1A6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = NO;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		476BBF57F154EBF53BF23358 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		4982E8CEE954EE6CCA82DD05 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_ENTITLEMENTS = CueFlux.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = CueFlux;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.CueFlux;
+				PRODUCT_NAME = CueFlux;
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		7F2F4CE600F83E51275CFD69 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.CueFluxUITests;
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = CueFlux;
+			};
+			name = Release;
+		};
+		8798AEF0DF5DF1D5DADFE25D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = (
+					arm64,
+					x86_64,
+				);
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_ENTITLEMENTS = CueFlux.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = CueFlux;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0.0;
+				ONLY_ACTIVE_ARCH = NO;
+				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.CueFlux;
+				PRODUCT_NAME = CueFlux;
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		6AC5BB8429605C9475ABBF36 /* Build configuration list for PBXProject "CueFlux" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				476BBF57F154EBF53BF23358 /* Debug */,
+				36E91E7A9DF73C83702AD1A6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C6BB5F69A41025BE86234FF4 /* Build configuration list for PBXNativeTarget "CueFluxUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				318BCC93146E4C454BD62525 /* Debug */,
+				7F2F4CE600F83E51275CFD69 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E4FE9E5319C94E3581FEA631 /* Build configuration list for PBXNativeTarget "CueFlux" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4982E8CEE954EE6CCA82DD05 /* Debug */,
+				8798AEF0DF5DF1D5DADFE25D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		6AC6E23FB3106A627CE6DB0D /* XCLocalSwiftPackageReference "../../../Packages/MediaForge" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../../Packages/MediaForge;
+		};
+		8795EA7698C3C29D3F6AB5E4 /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4FBCCEC2D03F1073247CC51E /* MediaUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MediaUI;
+		};
+		72A74F987693B6C8C08FCD93 /* CueFluxCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CueFluxCore;
+		};
+		76BCC15BAB1AF2FD5DCB2E1D /* MediaTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MediaTesting;
+		};
+		A118DECADBAA5782DBA51076 /* MediaCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MediaCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 4691C2D31E2CBC877E7E1381 /* Project object */;
+}

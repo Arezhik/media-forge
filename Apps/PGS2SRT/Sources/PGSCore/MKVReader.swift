@@ -1,4 +1,5 @@
 import Foundation
+import MediaCore
 
 /// Why the native MKV reader stopped. The queue shows this when MKVToolNix is not installed.
 public enum MKVReadError: Error, Equatable, LocalizedError {
@@ -697,11 +698,21 @@ private final class MKVStream {
     }
 
     func readElement() throws -> Element {
-        let id = try readID()
-        let size = try readSizeVInt()
-        if size.unknown { return Element(id: id, size: nil, dataOffset: offset) }
-        if size.value > UInt64(Int64.max) { throw MKVReadError.truncated }
-        return Element(id: id, size: Int64(size.value), dataOffset: offset)
+        // Header bytes are decoded by MediaCore.EBMLReader so vint rules live in one place.
+        let available = Int(min(remaining, 16))
+        if available < 2 { throw MKVReadError.truncated }
+        let mark = offset
+        let bytes = try read(available)
+        let parsed: EBMLElement
+        do {
+            parsed = try EBMLReader.readElement(in: bytes, at: 0)
+        } catch {
+            throw MKVReadError.truncated
+        }
+        let headerLength = parsed.headerLength
+        if headerLength > available { throw MKVReadError.truncated }
+        try seek(mark + Int64(headerLength))
+        return Element(id: parsed.id, size: parsed.size, dataOffset: offset)
     }
 
     func peekID() throws -> UInt64 {
@@ -837,42 +848,26 @@ private final class MKVStream {
 
     func readSizeVInt() throws -> (value: UInt64, width: Int, unknown: Bool) {
         let (raw, width, _) = try readVInt(stripMarker: false)
-        let value = raw & ((UInt64(1) << (7 * width)) - 1)
-        let unknown = value == ((UInt64(1) << (7 * width)) - 1)
-        return (value, width, unknown)
+        let fields = EBMLVInt.sizeFields(raw: raw, width: width)
+        return (fields.value, width, fields.unknown)
     }
 
     func readSignedVInt() throws -> Int64 {
         let (raw, width, _) = try readVInt(stripMarker: false)
-        let value = raw & ((UInt64(1) << (7 * width)) - 1)
-        let bias = (Int64(1) << (7 * width - 1)) - 1
-        return Int64(value) - bias
+        return EBMLVInt.signed(raw: raw, width: width)
     }
 
     private func readVInt(stripMarker: Bool) throws -> (UInt64, Int, UInt64) {
         let first = try readByte()
-        let width = try vintWidth(first)
-        var value = UInt64(first)
-        for _ in 1..<width {
-            value = (value << 8) | UInt64(try readByte())
+        guard let width = EBMLVInt.width(of: first) else { throw MKVReadError.truncated }
+        var bytes = [first]
+        if width > 1 {
+            bytes.append(contentsOf: try read(width - 1))
         }
-        let marker = UInt64(1) << (8 * width - width)
-        if stripMarker {
-            value &= ~marker
+        guard let decoded = EBMLVInt.decode(bytes: bytes, stripMarker: stripMarker) else {
+            throw MKVReadError.truncated
         }
-        return (value, width, marker)
-    }
-
-    private func vintWidth(_ first: UInt8) throws -> Int {
-        if first == 0 { throw MKVReadError.truncated }
-        var width = 1
-        var probe = first
-        while probe & 0x80 == 0 {
-            probe <<= 1
-            width += 1
-            if width > 8 { throw MKVReadError.truncated }
-        }
-        return width
+        return (decoded.value, decoded.width, decoded.marker)
     }
 
     private func fill() throws {

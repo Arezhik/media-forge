@@ -1,5 +1,6 @@
 import AppKit
 import MediaCore
+import MediaUI
 import SwiftUI
 import PGSCore
 

@@ -2,7 +2,7 @@
 # Push to main only, plus a manual run (workflow_dispatch). Never pull_request.
 # A push is limited to app trees, the shared package, and this file. The detect
 # job then keeps the apps whose <app>-v<version> tag does not exist yet.
-# Tags stay per app (mkvforge-vX.Y.Z, mp4subrip-vX.Y.Z, pgs2srt-vX.Y.Z).
+# Tags stay per app (mkvforge-vX.Y.Z, mp4subrip-vX.Y.Z, pgs2srt-vX.Y.Z, cueflux-vX.Y.Z).
 # The zip is <App>-<version>-universal.zip. The build matches each app's
 # macOS universal job (Release, arm64 + x86_64, unsigned), on macos-latest.
 name: Release
@@ -14,6 +14,7 @@ on:
       - 'Apps/MKVForge/**'
       - 'Apps/MP4SubRip/**'
       - 'Apps/PGS2SRT/**'
+      - 'Apps/CueFlux/**'
       - 'Packages/MediaForge/**'
       - '.github/workflows/release.yml'
   workflow_dispatch:
@@ -28,6 +29,7 @@ on:
           - mkvforge
           - mp4subrip
           - pgs2srt
+          - cueflux
 
 permissions:
   contents: write
@@ -73,7 +75,7 @@ jobs:
           dispatch = os.environ.get("DISPATCH_APP", "") or ""
           before = os.environ.get("BEFORE", "") or ""
           sha = os.environ["GITHUB_SHA"]
-          apps = ["mkvforge", "mp4subrip", "pgs2srt"]
+          apps = ["mkvforge", "mp4subrip", "pgs2srt", "cueflux"]
           meta = {
               "mkvforge": {
                   "id": "mkvforge",
@@ -96,11 +98,19 @@ jobs:
                   "scheme": "PGS2SRT",
                   "product": "PGS2SRTKit",
               },
+              "cueflux": {
+                  "id": "cueflux",
+                  "display": "CueFlux",
+                  "dir": "Apps/CueFlux",
+                  "scheme": "CueFlux",
+                  "product": "CueFluxKit",
+              },
           }
           prefixes = (
               ("Apps/MKVForge/", "mkvforge"),
               ("Apps/MP4SubRip/", "mp4subrip"),
               ("Apps/PGS2SRT/", "pgs2srt"),
+              ("Apps/CueFlux/", "cueflux"),
           )
 
           def candidates():
@@ -301,6 +311,19 @@ jobs:
                 echo "App Sandbox should stay off so the .srt can be written next to a dropped .sup"
                 exit 1
               fi
+              ;;
+            cueflux)
+              plutil -extract CFBundleIdentifier raw "$INFO" | grep -qx com.arezhik.CueFlux
+              plutil -extract CFBundleIconName raw "$INFO" | grep -qx AppIcon
+              test -s "$APP/Contents/Resources/Assets.car"
+              test -s "$APP/Contents/Resources/AppIcon.icns"
+              # CueFlux takes folders from Choose Folder… only, so it declares no document types.
+              if plutil -extract CFBundleDocumentTypes xml1 -o - "$INFO" >/dev/null 2>&1; then
+                echo "Info.plist should not declare CFBundleDocumentTypes (no drag and drop or Open With)"
+                exit 1
+              fi
+              # Sandbox stays on. Folder access uses security-scoped bookmarks.
+              grep -q 'com.apple.security.app-sandbox' "$ROOT/App/CueFlux.entitlements"
               ;;
             *)
               echo "unknown app $APP_ID"

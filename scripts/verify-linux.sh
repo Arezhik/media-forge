@@ -5,7 +5,7 @@
 #   scripts/verify-linux.sh                 MediaForge, the root umbrella, then all apps
 #   scripts/verify-linux.sh all             same as no arguments
 #   scripts/verify-linux.sh package         MediaForge and the root umbrella only
-#   scripts/verify-linux.sh <app>           one app: mkvforge, mp4subrip, pgs2srt, or mediaforgecatalog
+#   scripts/verify-linux.sh <app>           one app: mkvforge, mp4subrip, pgs2srt, cueflux, or mediaforgecatalog
 #
 # Apps/<App>/scripts/verify-linux.sh is a wrapper that selects that app and
 # forwards every argument here.
@@ -40,9 +40,9 @@ if [ "$#" -gt 1 ]; then
 fi
 
 case "$TARGET" in
-  all|package|mkvforge|mp4subrip|pgs2srt|mediaforgecatalog) ;;
+  all|package|mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog) ;;
   *)
-    echo "verify-linux: unknown target '$TARGET' (use all, package, mkvforge, mp4subrip, pgs2srt, or mediaforgecatalog)" >&2
+    echo "verify-linux: unknown target '$TARGET' (use all, package, mkvforge, mp4subrip, pgs2srt, cueflux, or mediaforgecatalog)" >&2
     exit 1
     ;;
 esac
@@ -52,6 +52,7 @@ app_root_for() {
     mkvforge) printf '%s\n' "$REPO/Apps/MKVForge" ;;
     mp4subrip) printf '%s\n' "$REPO/Apps/MP4SubRip" ;;
     pgs2srt) printf '%s\n' "$REPO/Apps/PGS2SRT" ;;
+    cueflux) printf '%s\n' "$REPO/Apps/CueFlux" ;;
     mediaforgecatalog) printf '%s\n' "$REPO/Apps/MediaForgeCatalog" ;;
     *)
       echo "verify-linux: unknown app $1" >&2
@@ -168,10 +169,11 @@ case "$TARGET" in
     verify_app mkvforge
     verify_app mp4subrip
     verify_app pgs2srt
+    verify_app cueflux
     verify_app mediaforgecatalog
     echo "verify-linux: all targets passed"
     ;;
-  mkvforge|mp4subrip|pgs2srt|mediaforgecatalog)
+  mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog)
     verify_app "$TARGET"
     ;;
 esac
