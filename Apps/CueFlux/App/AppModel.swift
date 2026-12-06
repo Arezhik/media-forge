@@ -294,9 +294,14 @@ final class AppModel: ObservableObject {
     func copySelectedPaths() {
         let paths = rows.filter { selectedIDs.contains($0.id) }.map(\.file.url.path)
         guard !paths.isEmpty else { return }
+        copyPath(paths.joined(separator: "\n"))
+    }
+
+    /// Pasteboard writes stay on the main actor. `AppModel` is `@MainActor`.
+    func copyPath(_ path: String) {
         let board = NSPasteboard.general
         board.clearContents()
-        board.setString(paths.joined(separator: "\n"), forType: .string)
+        board.setString(path, forType: .string)
     }
 
     func showInFinder(_ row: ScanRow) {
