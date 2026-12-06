@@ -184,9 +184,12 @@ targets:
         WARNING_CFLAGS: "-w"
         OTHER_CFLAGS: ["$(inherited)", "-w"]
         OTHER_LDFLAGS: ["$(inherited)", "-framework CoreFoundation"]
+        # NDEBUG is a release-style build. corec/portab.h includes
+        # /usr/include/assert.h on TARGET_OSX unless NDEBUG is defined.
         GCC_PREPROCESSOR_DEFINITIONS:
           - "$(inherited)"
           - HAS_EBML2
+          - NDEBUG=1
         HEADER_SEARCH_PATHS:
           - "$(SRCROOT)/../Vendor/mkclean-0.9.0/corec"
           - "$(SRCROOT)/../Vendor/mkclean-0.9.0/corec/corec"

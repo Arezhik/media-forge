@@ -9,6 +9,7 @@ import Musl
 #endif
 
 /// Default-mode mkclean arguments. `--optimize` and `--optimize_nv` are never passed.
+/// The bundled helper is the Xcode `mkclean` tool target, built with `NDEBUG` defined.
 public enum MkcleanInvocation: Sendable {
     public static let quietFlag = "--quiet"
     public static let forbiddenFlags = ["--optimize", "--optimize_nv"]
