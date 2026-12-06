@@ -8,14 +8,14 @@ public enum ReplaceKind: String, Equatable, Sendable {
 }
 
 public struct OptimizeEnvironment: Sendable {
-    public var freeBytes: @Sendable (URL) -> Int64
+    public var freeBytes: @Sendable (URL) -> Int64?
     public var hasTrash: @Sendable (URL) -> Bool
     public var trash: @Sendable (URL) throws -> URL
     public var volumeName: @Sendable (URL) -> String
     public var now: @Sendable () -> Date
 
     public init(
-        freeBytes: @escaping @Sendable (URL) -> Int64,
+        freeBytes: @escaping @Sendable (URL) -> Int64?,
         hasTrash: @escaping @Sendable (URL) -> Bool,
         trash: @escaping @Sendable (URL) throws -> URL,
         volumeName: @escaping @Sendable (URL) -> String,
@@ -291,7 +291,7 @@ public struct OptimizeRunner: Sendable {
             throw OptimizeFailure.shareDropped(volume: environment.volumeName(file.url))
         }
         let needed = OptimizeSpace.bytesNeeded(largestFile: file.size)
-        if environment.freeBytes(file.url) < needed {
+        if let free = environment.freeBytes(file.url), free < needed {
             throw OptimizeFailure.diskFull(volume: environment.volumeName(file.url))
         }
         let before = try? FileManager.default.attributesOfItem(atPath: file.url.path)

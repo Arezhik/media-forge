@@ -1,4 +1,8 @@
 import Foundation
+#if os(macOS)
+import Darwin
+import MediaCore
+#endif
 
 /// Free space must cover the largest checked file, one at a time, plus a small margin.
 public enum OptimizeSpace {
@@ -251,9 +255,10 @@ public struct DriveSnapshot: Equatable, Sendable {
     public var key: String
     public var name: String
     public var hasTrash: Bool
-    public var freeBytes: Int64
+    /// Nil when free space could not be read. Zero is a real empty volume.
+    public var freeBytes: Int64?
 
-    public init(key: String, name: String, hasTrash: Bool, freeBytes: Int64) {
+    public init(key: String, name: String, hasTrash: Bool, freeBytes: Int64?) {
         self.key = key
         self.name = name
         self.hasTrash = hasTrash
@@ -270,6 +275,8 @@ public struct OptimizeDriveLine: Equatable, Sendable {
     public var shortfallBytes: Int64
     public var originalsTitle: String
     public var originalsCaption: String
+    /// Set when free space is unknown. The sheet shows this instead of a shortfall.
+    public var spaceCopy: String?
 
     public init(
         name: String,
@@ -279,7 +286,8 @@ public struct OptimizeDriveLine: Equatable, Sendable {
         usesTrash: Bool,
         shortfallBytes: Int64,
         originalsTitle: String,
-        originalsCaption: String
+        originalsCaption: String,
+        spaceCopy: String? = nil
     ) {
         self.name = name
         self.neededBytes = neededBytes
@@ -289,6 +297,7 @@ public struct OptimizeDriveLine: Equatable, Sendable {
         self.shortfallBytes = shortfallBytes
         self.originalsTitle = originalsTitle
         self.originalsCaption = originalsCaption
+        self.spaceCopy = spaceCopy
     }
 }
 
@@ -311,6 +320,7 @@ public struct OptimizeSheetContent: Equatable, Sendable {
     public static let originalsCaption = "The optimized file keeps the original name and place."
     public static let trashTitle = "Move to the Trash"
     public static let trashCaption = "Set in Settings."
+    public static let freeSpaceUnknown = "Free space unknown"
 
     public init(
         title: String,
@@ -373,20 +383,32 @@ public enum OptimizeSheetBuilder {
             guard let group = groups[key] else { continue }
             let largest = group.files.map(\.size).max() ?? 0
             let needed = OptimizeSpace.bytesNeeded(largestFile: largest)
-            let enough = group.snapshot.freeBytes >= needed
+            let free = group.snapshot.freeBytes
+            let enough: Bool
+            let shortfall: Int64
+            let spaceCopy: String?
+            if let free {
+                enough = free >= needed
+                shortfall = max(0, needed - free)
+                spaceCopy = nil
+            } else {
+                enough = true
+                shortfall = 0
+                spaceCopy = OptimizeSheetContent.freeSpaceUnknown
+            }
             let usesTrash = moveOriginalsToTrash && group.snapshot.hasTrash
-            let shortfall = max(0, needed - group.snapshot.freeBytes)
             let originals = originalsCopy(name: group.snapshot.name, usesTrash: usesTrash, moveOriginalsToTrash: moveOriginalsToTrash)
             lines.append(
                 OptimizeDriveLine(
                     name: group.snapshot.name,
                     neededBytes: needed,
-                    freeBytes: group.snapshot.freeBytes,
+                    freeBytes: free ?? 0,
                     enough: enough,
                     usesTrash: usesTrash,
                     shortfallBytes: shortfall,
                     originalsTitle: originals.title,
-                    originalsCaption: originals.caption
+                    originalsCaption: originals.caption,
+                    spaceCopy: spaceCopy
                 )
             )
             if !enough {
@@ -437,20 +459,113 @@ public enum OptimizeSheetBuilder {
     }
 }
 
+/// Picks a free-space reading. Resource-key zeros count as missing. A statfs zero is real.
+public enum VolumeFreeSpace {
+    public static func choose(important: Int64?, available: Int64?, statfs: Int64?) -> Int64? {
+        let importantBytes = usableCapacity(important)
+        let availableBytes = usableCapacity(available)
+        switch (importantBytes, availableBytes) {
+        case let (left?, right?):
+            return max(left, right)
+        case let (left?, nil):
+            return left
+        case let (nil, right?):
+            return right
+        case (nil, nil):
+            guard let statfs, statfs >= 0 else { return nil }
+            return statfs
+        }
+    }
+
+    /// `f_bavail * f_bsize`. A zero factor is a real zero. Overflow saturates at `Int64.max`.
+    public static func statfsProduct(blockSize: UInt64, availableBlocks: UInt64) -> Int64 {
+        if blockSize == 0 || availableBlocks == 0 { return 0 }
+        let product = blockSize.multipliedReportingOverflow(by: availableBlocks)
+        if product.overflow || product.partialValue > UInt64(Int64.max) {
+            return Int64.max
+        }
+        return Int64(product.partialValue)
+    }
+
+    public static func logLine(
+        volume: String,
+        important: Int64?,
+        available: Int64?,
+        statfs: Int64?,
+        chosen: Int64?
+    ) -> String {
+        "Free space “\(volume)” important=\(field(important)) available=\(field(available)) statfs=\(field(statfs)) chosen=\(field(chosen))"
+    }
+
+    private static func usableCapacity(_ value: Int64?) -> Int64? {
+        guard let value, value > 0 else { return nil }
+        return value
+    }
+
+    private static func field(_ value: Int64?) -> String {
+        guard let value else { return "missing" }
+        return String(value)
+    }
+}
+
 #if os(macOS)
 public enum VolumeCapacity {
-    public static func freeBytes(at url: URL) -> Int64 {
+    private static let freeSpaceLog = FreeSpaceLog()
+
+    public static func freeBytes(at url: URL) -> Int64? {
+        let reading = read(url)
+        freeSpaceLog.record(volumeKey: reading.volumeKey, line: reading.line) { line in
+            DebugLog.shared.record(.mkv, line)
+        }
+        return reading.chosen
+    }
+
+    private struct Reading {
+        var volumeKey: String
+        var line: String
+        var chosen: Int64?
+    }
+
+    private static func read(_ url: URL) -> Reading {
         let values = try? url.resourceValues(forKeys: [
             .volumeAvailableCapacityForImportantUsageKey,
-            .volumeAvailableCapacityKey
+            .volumeAvailableCapacityKey,
+            .volumeURLKey,
+            .volumeNameKey
         ])
-        if let important = values?.volumeAvailableCapacityForImportantUsage {
-            return Int64(important)
-        }
-        if let available = values?.volumeAvailableCapacity {
-            return Int64(available)
-        }
-        return 0
+        let important = int64(values?.volumeAvailableCapacityForImportantUsage)
+        let available = int64(values?.volumeAvailableCapacity)
+        let statfsBytes = statfsFreeBytes(url.path)
+        let chosen = VolumeFreeSpace.choose(important: important, available: available, statfs: statfsBytes)
+        let volumeName = displayName(values: values, url: url)
+        let volumeKey = values?.volume?.standardizedFileURL.path ?? url.deletingLastPathComponent().path
+        let line = VolumeFreeSpace.logLine(
+            volume: volumeName,
+            important: important,
+            available: available,
+            statfs: statfsBytes,
+            chosen: chosen
+        )
+        return Reading(volumeKey: volumeKey, line: line, chosen: chosen)
+    }
+
+    private static func displayName(values: URLResourceValues?, url: URL) -> String {
+        if let name = values?.volumeName, !name.isEmpty { return name }
+        return url.deletingLastPathComponent().lastPathComponent
+    }
+
+    private static func int64<T: BinaryInteger>(_ value: T?) -> Int64? {
+        guard let value else { return nil }
+        return Int64(value)
+    }
+
+    private static func statfsFreeBytes(_ path: String) -> Int64? {
+        var stats = statfs()
+        guard path.withCString({ statfs($0, &stats) }) == 0 else { return nil }
+        return VolumeFreeSpace.statfsProduct(
+            blockSize: UInt64(stats.f_bsize),
+            availableBlocks: UInt64(stats.f_bavail)
+        )
     }
 
     public static func name(of url: URL) -> String {
@@ -499,6 +614,24 @@ public enum SystemVolumeTrash {
             return true
         }
         return ns.localizedDescription.lowercased().contains("trash")
+    }
+}
+
+/// One debug line per volume until the raw reading changes.
+private final class FreeSpaceLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastLineByVolume: [String: String] = [:]
+
+    func record(volumeKey: String, line: String, write: (String) -> Void) {
+        lock.lock()
+        let previous = lastLineByVolume[volumeKey]
+        if previous != line {
+            lastLineByVolume[volumeKey] = line
+        }
+        lock.unlock()
+        if previous != line {
+            write(line)
+        }
     }
 }
 #endif

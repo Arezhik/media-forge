@@ -130,6 +130,24 @@ final class OptimizeRunnerTests: XCTestCase {
         })
     }
 
+    func testUnknownFreeSpaceStillRunsMkclean() async throws {
+        let root = try makeRoot()
+        let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: root)
+        let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
+        let events = await run(
+            [scanned(original, size: 5_000_000)],
+            trash: false,
+            script: script,
+            root: root,
+            freeBytes: nil
+        )
+        XCTAssertEqual(script.callCount, 1)
+        XCTAssertTrue(events.contains { event in
+            if case let .finished(optimized, failed, _, _, _) = event { return optimized == 1 && failed == 0 }
+            return false
+        })
+    }
+
     func testVanishedFileFailsAsShareDisconnected() async throws {
         let root = try makeRoot()
         let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: root)
@@ -230,7 +248,7 @@ final class OptimizeRunnerTests: XCTestCase {
         trash: Bool,
         script: ScriptMkclean,
         root: URL,
-        freeBytes: Int64 = Int64.max,
+        freeBytes: Int64? = Int64.max,
         hasTrash: Bool = false,
         trashItem: (@Sendable (URL) throws -> URL)? = nil
     ) async -> [OptimizeEvent] {
@@ -247,7 +265,7 @@ final class OptimizeRunnerTests: XCTestCase {
     private func makeRunner(
         script: ScriptMkclean,
         trash: Bool,
-        freeBytes: Int64 = Int64.max,
+        freeBytes: Int64? = Int64.max,
         hasTrash: Bool = false,
         stop: OptimizeStop = OptimizeStop(),
         trashItem: (@Sendable (URL) throws -> URL)? = nil
@@ -261,7 +279,7 @@ final class OptimizeRunnerTests: XCTestCase {
     }
 
     private func environment(
-        freeBytes: Int64,
+        freeBytes: Int64?,
         hasTrash: Bool,
         trashItem: (@Sendable (URL) throws -> URL)? = nil
     ) -> OptimizeEnvironment {

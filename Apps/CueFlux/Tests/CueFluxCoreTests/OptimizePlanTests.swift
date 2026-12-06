@@ -122,11 +122,45 @@ final class OptimizePlanTests: XCTestCase {
             DriveSnapshot(key: "hd", name: "Macintosh HD", hasTrash: true, freeBytes: 10)
         }
         XCTAssertTrue(low.blocked)
+        XCTAssertNil(low.drives.first?.spaceCopy)
         let shortfall = OptimizeSpace.shortfall(freeBytes: 10, largestFile: 1_000)
         XCTAssertEqual(
             low.spaceError,
             "Free up about \(OptimizeSpace.about(shortfall)) on “Macintosh HD”, or check fewer or smaller files."
         )
+
+        let zero = OptimizeSheetBuilder.content(files: [big], moveOriginalsToTrash: false) { _ in
+            DriveSnapshot(key: "hd", name: "Macintosh HD", hasTrash: true, freeBytes: 0)
+        }
+        XCTAssertTrue(zero.blocked)
+        XCTAssertNotNil(zero.spaceError)
+    }
+
+    func testVolumeFreeSpacePrefersAUsableCapacityKey() {
+        XCTAssertEqual(VolumeFreeSpace.choose(important: 0, available: 500, statfs: 10), 500)
+        XCTAssertEqual(VolumeFreeSpace.choose(important: 800, available: 500, statfs: 10), 800)
+        XCTAssertEqual(VolumeFreeSpace.choose(important: 40, available: 90, statfs: 1), 90)
+        XCTAssertEqual(VolumeFreeSpace.choose(important: nil, available: nil, statfs: 0), 0)
+        XCTAssertEqual(VolumeFreeSpace.choose(important: 0, available: 0, statfs: 0), 0)
+        XCTAssertNil(VolumeFreeSpace.choose(important: 0, available: 0, statfs: nil))
+        XCTAssertNil(VolumeFreeSpace.choose(important: nil, available: nil, statfs: nil))
+        XCTAssertEqual(VolumeFreeSpace.statfsProduct(blockSize: 4096, availableBlocks: 10), 40_960)
+        XCTAssertEqual(VolumeFreeSpace.statfsProduct(blockSize: 4096, availableBlocks: 0), 0)
+        XCTAssertEqual(
+            VolumeFreeSpace.logLine(volume: "PlexMedia", important: 0, available: 500, statfs: nil, chosen: 500),
+            "Free space “PlexMedia” important=0 available=500 statfs=missing chosen=500"
+        )
+    }
+
+    func testUnknownFreeSpaceDoesNotBlockTheSheet() {
+        let big = file("big.mkv", .end, size: 1_000)
+        let unknown = OptimizeSheetBuilder.content(files: [big], moveOriginalsToTrash: false) { _ in
+            DriveSnapshot(key: "plex", name: "PlexMedia", hasTrash: false, freeBytes: nil)
+        }
+        XCTAssertFalse(unknown.blocked)
+        XCTAssertNil(unknown.spaceError)
+        XCTAssertEqual(unknown.drives.first?.spaceCopy, "Free space unknown")
+        XCTAssertEqual(unknown.drives.first?.spaceCopy, OptimizeSheetContent.freeSpaceUnknown)
     }
 
     private func file(_ name: String, _ status: CuesStatus, size: Int64 = 10, folder: String = "/Volumes/Plex") -> ScannedFile {

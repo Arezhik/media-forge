@@ -82,7 +82,17 @@ private struct SpaceLine: View {
 
     @ViewBuilder
     private var labeled: some View {
-        if line.enough {
+        if let copy = line.spaceCopy {
+            Label {
+                Text(copy)
+                    .foregroundStyle(WarningOrange.color)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(WarningOrange.color)
+                    .accessibilityHidden(true)
+            }
+        } else if line.enough {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("About \(OptimizeSpace.about(line.neededBytes)) on “\(line.name)”")
@@ -190,12 +200,25 @@ private struct SheetButtons: View {
             }
             .keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("cueflux.optimizeSheet.cancel")
-            Button(content.confirmTitle) {
-                model.confirmOptimize()
-            }
-            .keyboardShortcut(.defaultAction)
-            .disabled(content.blocked)
-            .accessibilityIdentifier("cueflux.optimizeSheet.confirm")
+            confirm
         }
+    }
+
+    /// The default shortcut is attached only while the button can run. On macOS that shortcut keeps a disabled button active.
+    @ViewBuilder
+    private var confirm: some View {
+        if content.blocked {
+            confirmButton
+        } else {
+            confirmButton.keyboardShortcut(.defaultAction)
+        }
+    }
+
+    private var confirmButton: some View {
+        Button(content.confirmTitle) {
+            model.confirmOptimize()
+        }
+        .disabled(content.blocked)
+        .accessibilityIdentifier("cueflux.optimizeSheet.confirm")
     }
 }
