@@ -26,6 +26,7 @@ public struct FolderScanner: Sendable {
                     continuation.yield(.counting)
                     let listed = try await Self.list(folder: folder, scanChildFolders: scanChildFolders)
                     try Task.checkCancellation()
+                    scheduler.noteReadGate(for: listed.map(\.url.path))
                     let total = listed.count
                     if total == 0 {
                         continuation.yield(.progress(checked: 0, total: 0))

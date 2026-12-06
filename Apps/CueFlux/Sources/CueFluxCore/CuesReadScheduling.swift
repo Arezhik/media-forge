@@ -1,11 +1,17 @@
 import Foundation
+import MediaCore
 
 /// Limits how many MKV files are read at once during a scan.
-///
-/// TODO: #14: route through MediaCore.VolumeReadGate once PR #92 merges.
-/// Replacing `BoundedCuesReadScheduler` with a gate-backed scheduler is the whole wiring change.
+/// Each inspection takes a `VolumeReadGate` permit: one file at a time on a
+/// hard drive, a network share, or an unknown volume, and in parallel on an SSD.
 public protocol CuesReadScheduling: Sendable {
     func inspect(_ url: URL) async -> CuesInspection
+    /// One debug-log line per volume for this scan. The default records nothing.
+    func noteReadGate(for paths: [String])
+}
+
+extension CuesReadScheduling {
+    public func noteReadGate(for paths: [String]) {}
 }
 
 public actor CuesReadLimiter {
@@ -35,21 +41,55 @@ public actor CuesReadLimiter {
     }
 }
 
-/// Default scheduler: at most `limit` inspections run at once (4 unless a test says otherwise).
+/// Default scheduler. Slow volumes are serialized by `VolumeReadGate`.
+/// `limit` is an extra cap so an SSD does not open every file at once.
 public final class BoundedCuesReadScheduler: CuesReadScheduling, Sendable {
+    private let gate: VolumeReadGate
     private let limiter: CuesReadLimiter
-    private let inspector: CuesInspector
+    private let read: @Sendable (URL) async -> CuesInspection
 
-    public init(limit: Int = 4, inspector: CuesInspector = CuesInspector()) {
-        limiter = CuesReadLimiter(limit: limit)
-        self.inspector = inspector
+    public init(
+        limit: Int = 4,
+        inspector: CuesInspector = CuesInspector(),
+        gate: VolumeReadGate = VolumeReadGate()
+    ) {
+        self.gate = gate
+        self.limiter = CuesReadLimiter(limit: limit)
+        self.read = { url in inspector.inspect(url: url) }
+    }
+
+    /// Test seam. `read` replaces the file inspection so a classifier can
+    /// show serialized network reads and overlapping SSD reads.
+    public init(
+        limit: Int = 4,
+        gate: VolumeReadGate,
+        read: @escaping @Sendable (URL) async -> CuesInspection
+    ) {
+        self.gate = gate
+        self.limiter = CuesReadLimiter(limit: limit)
+        self.read = read
+    }
+
+    public var readGate: VolumeReadGate { gate }
+
+    public func noteReadGate(for paths: [String]) {
+        for decision in VolumeReadLog.decisions(for: paths, classifier: gate.classifier) {
+            DebugLog.shared.record(.mkv, decision.logLine)
+        }
     }
 
     public func inspect(_ url: URL) async -> CuesInspection {
-        // TODO: #14: route through MediaCore.VolumeReadGate once PR #92 merges.
         await limiter.acquire()
-        let inspection = inspector.inspect(url: url)
-        await limiter.release()
-        return inspection
+        do {
+            let inspection = try await gate.withPermit(for: url.path) {
+                await self.read(url)
+            }
+            await limiter.release()
+            return inspection
+        } catch {
+            await limiter.release()
+            // The scan checks cancellation before it records this row.
+            return CuesInspection(status: .unreadable(.ioError))
+        }
     }
 }
