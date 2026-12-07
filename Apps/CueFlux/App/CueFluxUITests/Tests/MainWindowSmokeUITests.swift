@@ -33,7 +33,7 @@ final class MainWindowSmokeUITests: BaseUITest {
             XCTAssertFalse(page.optimizeButton().isEnabled, "Optimize Now was enabled with nothing checked")
         }
 
-        XCTContext.runActivity(named: "Optimizable toggle shows, disabled with no folder") { _ in
+        XCTContext.runActivity(named: "Filter Optimizable shows, disabled with no folder") { _ in
             let toggle = page.optimizableToggle()
             XCTAssertTrue(toggle.exists, "Optimizable toggle never showed up")
             XCTAssertFalse(toggle.isEnabled, "Optimizable toggle was enabled with no folder")

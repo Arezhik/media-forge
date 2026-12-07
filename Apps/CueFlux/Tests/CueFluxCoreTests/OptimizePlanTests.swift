@@ -82,11 +82,11 @@ final class OptimizePlanTests: XCTestCase {
         XCTAssertNil(NothingToOptimize.hiddenUnreadable(count: 0))
         XCTAssertEqual(
             NothingToOptimize.hiddenUnreadable(count: 1),
-            "1 unreadable file is hidden while Optimizable is on."
+            "1 unreadable file is hidden while Filter Optimizable is on."
         )
         XCTAssertEqual(
             NothingToOptimize.hiddenUnreadable(count: 3),
-            "3 unreadable files are hidden while Optimizable is on."
+            "3 unreadable files are hidden while Filter Optimizable is on."
         )
         XCTAssertEqual(NothingToOptimize.showAllTitle, "Show All Files")
 

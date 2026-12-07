@@ -48,7 +48,7 @@ final class MainWindowPage: MediaTesting.MainWindowPage {
         root.buttons["cueflux.toolbar.optimize"]
     }
 
-    /// Optimizable filter. `Toggle` with `.button` style is a button. A checkbox or switch is the fallback role.
+    /// Filter Optimizable. `Toggle` with `.button` style is a button. A checkbox or switch is the fallback role.
     func optimizableToggle() -> XCUIElement {
         let button = root.buttons["cueflux.toolbar.optimizable"]
         if button.exists { return button }

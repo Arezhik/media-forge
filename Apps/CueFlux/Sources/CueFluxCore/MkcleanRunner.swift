@@ -60,6 +60,9 @@ public struct OptimizeProgress: Equatable, Sendable {
     /// `((pass - 1) + percent/100) / passCount`, already clamped.
     public var fraction: Double
 
+    /// Current pass only, `percent / 100`. The row bar uses this. `fraction` stays the whole file.
+    public var passFraction: Double { Double(percent) / 100 }
+
     public init(pass: Int, passCount: Int, percent: Int, fraction: Double) {
         self.pass = pass
         self.passCount = passCount

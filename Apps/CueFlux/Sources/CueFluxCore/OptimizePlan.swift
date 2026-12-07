@@ -759,9 +759,9 @@ public enum NothingToOptimize {
         case 0:
             return nil
         case 1:
-            return "1 unreadable file is hidden while Optimizable is on."
+            return "1 unreadable file is hidden while Filter Optimizable is on."
         default:
-            return "\(count) unreadable files are hidden while Optimizable is on."
+            return "\(count) unreadable files are hidden while Filter Optimizable is on."
         }
     }
 

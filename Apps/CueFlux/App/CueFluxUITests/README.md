@@ -29,7 +29,7 @@ This app's `BaseUITest` sets `mainWindowIdentifier` to `com.arezhik.CueFlux.main
 
 Only `BaseUITest` overrides `setUp`. A test overrides `prepareFixtures() async throws`. Do not call `app.launch()` in a test. Do not override `tearDown`.
 
-An empty launch shows “Choose a Folder to Scan”. Scan stays disabled. Optimize Now shows and stays disabled. The Optimizable toggle shows and stays disabled. There is no path strip.
+An empty launch shows “Choose a Folder to Scan”. Scan stays disabled. Optimize Now shows and stays disabled. The Filter Optimizable button shows and stays disabled. There is no path strip.
 
 ## Accessibility identifiers
 
@@ -39,7 +39,7 @@ An empty launch shows “Choose a Folder to Scan”. Scan stays disabled. Optimi
 | `cueflux.readyState` | Folder chosen, not scanned |
 | `cueflux.toolbar.chooseFolder` | Choose Folder… |
 | `cueflux.toolbar.scan` | Scan, or Stop while a scan is running |
-| `cueflux.toolbar.optimizable` | Optimizable |
+| `cueflux.toolbar.optimizable` | Filter Optimizable |
 | `cueflux.table` | Results table |
 | `cueflux.table.name` | File name |
 | `cueflux.table.folder` | Folder |

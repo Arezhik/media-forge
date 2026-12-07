@@ -24,11 +24,14 @@ final class MkcleanRunnerTests: XCTestCase {
         XCTAssertEqual(early?.passCount, 3)
         XCTAssertEqual(early?.percent, 42)
         XCTAssertEqual(early?.fraction ?? -1, 0.42 / 3, accuracy: 0.000_000_1)
+        XCTAssertEqual(early?.passFraction ?? -1, 0.42, accuracy: 0.000_000_1)
         let halfway = MkcleanProgressParser.parse(line: "Progress 2/3:  50%")
         XCTAssertEqual(halfway?.fraction ?? -1, (1.0 + 0.5) / 3.0, accuracy: 0.000_000_1)
+        XCTAssertEqual(halfway?.passFraction ?? -1, 0.50, accuracy: 0.000_000_1)
         let done = MkcleanProgressParser.parse(line: "Progress 3/3: 100%")
         XCTAssertEqual(done?.percent, 100)
         XCTAssertEqual(done?.fraction ?? -1, 1, accuracy: 0.000_000_1)
+        XCTAssertEqual(done?.passFraction ?? -1, 1.0, accuracy: 0.000_000_1)
         XCTAssertNil(MkcleanProgressParser.parse(line: "Progress 1/0:  10%"))
     }
 
@@ -59,6 +62,7 @@ final class MkcleanRunnerTests: XCTestCase {
         }
         XCTAssertEqual(shown.rowLabel, "Pass 2 of 3 · 50%")
         XCTAssertEqual(shown.fraction, (1.0 + 0.5) / 3.0, accuracy: 0.000_000_1)
+        XCTAssertEqual(shown.passFraction, 0.50, accuracy: 0.000_000_1)
         XCTAssertTrue(OptimizeBars.showsDeterminateBar(.optimizing(shown)))
         XCTAssertFalse(OptimizeBars.showsDeterminateBar(.optimizing(nil)))
         XCTAssertFalse(OptimizeBars.showsDeterminateBar(.verifying))

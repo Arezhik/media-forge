@@ -239,81 +239,14 @@ private struct OptimizableToggle: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        accessible
-    }
-
-    private var accessible: some View {
-        framed
-            .accessibilityIdentifier("cueflux.toolbar.optimizable")
-            .accessibilityLabel("Optimizable")
-            .accessibilityValue(voiceOverValue)
-            .accessibilityHint(hint)
-    }
-
-    private var framed: some View {
-        plated
-            .frame(width: 118)
+        Toggle("Filter Optimizable", isOn: isOn)
+            .toggleStyle(.button)
             .disabled(!model.optimizableToggleEnabled)
             .help(model.optimizableToggleHelp)
-    }
-
-    private var plated: some View {
-        tinted
-            .background { plate }
-            .overlay { hairline }
-    }
-
-    @ViewBuilder
-    private var tinted: some View {
-        if model.optimizableOnly {
-            toggle
-                .symbolVariant(.fill)
-                .tint(Color.accentColor.opacity(0.18))
-        } else {
-            toggle
-        }
-    }
-
-    @ViewBuilder
-    private var hairline: some View {
-        if model.optimizableOnly {
-            Capsule()
-                .strokeBorder(Color.accentColor, lineWidth: 1)
-                .allowsHitTesting(false)
-        }
-    }
-
-    private var toggle: some View {
-        Toggle(isOn: isOn) {
-            label
-        }
-        .toggleStyle(.button)
-        .buttonBorderShape(.capsule)
-    }
-
-    private var label: some View {
-        Label {
-            Text("Optimizable")
-                .foregroundStyle(Color.primary)
-        } icon: {
-            Image(systemName: "line.3.horizontal.decrease.circle")
-                .foregroundStyle(iconColor)
-        }
-    }
-
-    private var iconColor: Color {
-        if model.optimizableOnly { return Color.accentColor }
-        return Color.primary
-    }
-
-    @ViewBuilder
-    private var plate: some View {
-        if model.optimizableOnly {
-            ZStack {
-                Capsule().fill(Color.accentColor.opacity(0.18))
-                Capsule().strokeBorder(Color.accentColor, lineWidth: 1)
-            }
-        }
+            .accessibilityIdentifier("cueflux.toolbar.optimizable")
+            .accessibilityLabel("Filter Optimizable")
+            .accessibilityValue(voiceOverValue)
+            .accessibilityHint(hint)
     }
 
     private var isOn: Binding<Bool> {
@@ -1005,21 +938,25 @@ private struct OptimizingCues: View {
     }
 
     private var title: some View {
-        Text(label)
-            .foregroundStyle(emphasized ? Color.white : Color.primary)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .fixedSize()
+        Text("Pass 9 of 9 · 100%")
+            .monospacedDigit()
+            .hidden()
+            .overlay(alignment: .leading) {
+                Text(label)
+                    .foregroundStyle(emphasized ? Color.white : Color.primary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
             .layoutPriority(2)
     }
 
     @ViewBuilder
     private var meter: some View {
         if let progress {
-            ProgressView(value: progress.fraction)
+            ProgressView(value: progress.passFraction)
                 .progressViewStyle(.linear)
                 .controlSize(.mini)
-                .frame(maxWidth: 70)
+                .frame(width: 70)
                 .layoutPriority(0)
         } else {
             ProgressView()
