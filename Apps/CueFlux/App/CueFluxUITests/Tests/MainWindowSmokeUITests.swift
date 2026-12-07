@@ -1,7 +1,8 @@
 import MediaTesting
 import XCTest
 
-// No folder is chosen. Scan stays off. Phase 1 has no Optimize item and no checkbox column.
+// No folder is chosen. Scan stays off. Optimize Now is in the toolbar but disabled until a row is checked.
+// The Optimizable toggle is disabled. There is no path strip.
 // Does not open the folder panel.
 
 @MainActor
@@ -27,9 +28,19 @@ final class MainWindowSmokeUITests: BaseUITest {
             XCTAssertFalse(scan.isEnabled, "Scan was enabled with no folder")
         }
 
-        XCTContext.runActivity(named: "Phase 1 has no Optimize item or checkbox column") { _ in
-            XCTAssertFalse(page.optimizeButton().exists)
-            XCTAssertFalse(page.tableCheckbox().exists)
+        XCTContext.runActivity(named: "Optimize Now shows, disabled with nothing checked") { _ in
+            XCTAssertTrue(page.optimizeButton().exists, "Optimize Now never showed up")
+            XCTAssertFalse(page.optimizeButton().isEnabled, "Optimize Now was enabled with nothing checked")
+        }
+
+        XCTContext.runActivity(named: "Filter Optimizable shows, disabled with no folder") { _ in
+            let toggle = page.optimizableToggle()
+            XCTAssertTrue(toggle.exists, "Optimizable toggle never showed up")
+            XCTAssertFalse(toggle.isEnabled, "Optimizable toggle was enabled with no folder")
+        }
+
+        XCTContext.runActivity(named: "No path strip without a folder") { _ in
+            XCTAssertFalse(page.pathStrip().exists, "Path strip showed up with no folder")
         }
     }
 }

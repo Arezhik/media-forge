@@ -19,13 +19,62 @@ final class ScannedFileTests: XCTestCase {
         XCTAssertFalse(selection.isChecked(files[4]))
     }
 
-    func testFilterKeepsFlaggedCount() {
+    func testHeaderStateAndClick() {
         let files = sample()
-        XCTAssertEqual(ScanList.flaggedCount(files), 4)
-        XCTAssertEqual(ScanList.filtered(files, filter: .allFiles).count, 5)
-        let needs = ScanList.filtered(files, filter: .needsOptimization)
-        XCTAssertEqual(needs.map(\.name), ["b.mkv", "c.mkv", "d.mkv", "e.mkv"])
-        XCTAssertEqual(ScanList.flaggedCount(needs), 4)
+        var selection = ScanSelection(files: files)
+        XCTAssertEqual(selection.headerState(files), .checked)
+        XCTAssertFalse(selection.isChecked(files[0]))
+        XCTAssertFalse(selection.isChecked(files[4]))
+
+        selection.headerClick(files)
+        XCTAssertEqual(selection.headerState(files), .unchecked)
+        XCTAssertEqual(selection.checkedCount, 0)
+        XCTAssertFalse(selection.isChecked(files[0]))
+        XCTAssertFalse(selection.isChecked(files[4]))
+
+        selection.headerClick(files)
+        XCTAssertEqual(selection.headerState(files), .checked)
+        XCTAssertEqual(selection.checkedCount, 3)
+        XCTAssertTrue(selection.isChecked(files[1]))
+        XCTAssertTrue(selection.isChecked(files[2]))
+        XCTAssertTrue(selection.isChecked(files[3]))
+        XCTAssertFalse(selection.isChecked(files[0]))
+        XCTAssertFalse(selection.isChecked(files[4]))
+
+        selection.setChecked(path: files[2].url.path, false)
+        XCTAssertEqual(selection.headerState(files), .mixed)
+        selection.headerClick(files)
+        XCTAssertEqual(selection.headerState(files), .checked)
+        XCTAssertTrue(files.filter(\.isOptimizable).allSatisfy(selection.isChecked))
+        XCTAssertFalse(selection.isChecked(files[0]))
+        XCTAssertFalse(selection.isChecked(files[4]))
+
+        let unreadableOnly = [files[0], files[4]]
+        var disabled = ScanSelection()
+        disabled.setChecked(path: files[0].url.path, true)
+        XCTAssertNil(disabled.headerState(unreadableOnly))
+        XCTAssertNil(disabled.headerState([]))
+        disabled.headerClick(unreadableOnly)
+        XCTAssertTrue(disabled.isChecked(files[0]))
+        XCTAssertFalse(disabled.isChecked(files[4]))
+        XCTAssertEqual(disabled.checkedCount, 1)
+    }
+
+    func testOptimizableFilterHidesFrontAndUnreadable() {
+        let files = sample()
+        XCTAssertEqual(ScanList.optimizableCount(files), 3)
+        XCTAssertEqual(ScanList.unreadableCount(files), 1)
+        XCTAssertEqual(ScanList.filtered(files, optimizableOnly: false).map(\.name), files.map(\.name))
+
+        let only = ScanList.filtered(files, optimizableOnly: true)
+        XCTAssertEqual(only.map(\.name), ["b.mkv", "c.mkv", "d.mkv"])
+        XCTAssertTrue(only.allSatisfy(\.isOptimizable))
+        XCTAssertEqual(only.map(\.id), files.filter(\.isOptimizable).map(\.id))
+        let checked = files.filter(\.startsChecked)
+        XCTAssertFalse(checked.isEmpty)
+        XCTAssertTrue(checked.allSatisfy { only.contains($0) })
+        XCTAssertEqual(ScanList.optimizableCount(only), 3)
+        XCTAssertEqual(ScanList.unreadableCount(only), 0)
     }
 
     func testDefaultNameSortAndCuesSeverity() {

@@ -76,13 +76,30 @@ struct AppCommands: Commands {
             .disabled(!flags.canScan)
 
             Button("Stop") {
-                model.stopScan()
+                model.stopCurrent()
             }
             .keyboardShortcut(.cancelAction)
-            .disabled(!flags.isScanning)
+            .disabled(stopDisabled)
+
+            Button("Optimize Selected…") {
+                model.presentOptimizeSheet()
+            }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+            .disabled(!flags.canOptimize)
         }
 
         CommandGroup(after: .pasteboard) {
+            Divider()
+            Button("Select All Optimizable") {
+                model.selectAllOptimizable()
+            }
+            .disabled(!flags.canSelectAllOptimizable)
+            .accessibilityIdentifier("cueflux.menu.selectAllOptimizable")
+            Button("Deselect All") {
+                model.deselectAll()
+            }
+            .disabled(!flags.canDeselectAll)
+            .accessibilityIdentifier("cueflux.menu.deselectAll")
             Divider()
             Button("Copy Path") {
                 model.copySelectedPaths()
@@ -92,17 +109,12 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(before: .toolbar) {
-            Button("All Files") {
-                model.setFilter(.allFiles)
-            }
-            .keyboardShortcut("1", modifiers: .command)
-            .disabled(!flags.canFilter || flags.filter == .allFiles)
-
-            Button("Needs Optimization") {
-                model.setFilter(.needsOptimization)
-            }
+            Toggle("Optimizable Only", isOn: Binding(
+                get: { flags.optimizableOnly },
+                set: { model.setOptimizableOnly($0) }
+            ))
             .keyboardShortcut("2", modifiers: .command)
-            .disabled(!flags.canFilter || flags.filter == .needsOptimization)
+            .disabled(!flags.canFilter)
 
             Divider()
         }
@@ -111,7 +123,15 @@ struct AppCommands: Commands {
             Button("Export Debug Log…") {
                 model.exportDebugLog()
             }
+            Button("Third-Party Licenses") {
+                model.showLicenses()
+            }
         }
+    }
+
+    private var stopDisabled: Bool {
+        if flags.quitAlertVisible || flags.isStopping { return true }
+        return !flags.isScanning && !flags.isOptimizing
     }
 
     @Environment(\.openWindow) private var openWindow
@@ -156,7 +176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UITestingWindowPresenter.applicationShouldHandleReopen(hasVisibleWindows: flag)
     }
 
-    /// One window and no documents: closing it quits. Phase 1 never optimizes, so quit is immediate.
+    /// One window and no documents: closing it quits. While optimizing, the window stays up for the alert.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
     }
@@ -168,5 +188,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         model.willTerminate()
         DebugLog.shared.record(.lifecycle, "Quit")
+    }
+}
+
+/// Keeps SwiftUI's window delegate and asks the model before a close while optimizing.
+struct MainWindowGate: NSViewRepresentable {
+    var model: AppModel
+
+    func makeNSView(context: Context) -> MainWindowGateView {
+        let view = MainWindowGateView()
+        view.model = model
+        return view
+    }
+
+    func updateNSView(_ view: MainWindowGateView, context: Context) {
+        view.model = model
+        view.installIfNeeded()
+    }
+}
+
+final class MainWindowGateView: NSView {
+    var model: AppModel?
+    private let proxy = SafeWindowDelegateProxy()
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        installIfNeeded()
+    }
+
+    func installIfNeeded() {
+        guard let window, let model else { return }
+        model.attachMainWindow(window)
+        proxy.shouldClose = { [weak model] _ in
+            MainActor.assumeIsolated { model?.mainWindowShouldClose() ?? true }
+        }
+        proxy.onClose = { [weak model] in
+            MainActor.assumeIsolated { model?.mainWindowWillClose() }
+        }
+        proxy.install(on: window)
+    }
+}
+
+/// Forwards every delegate call except close. NSWindow.delegate is weak, so the view owns this.
+final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
+    weak var forward: NSWindowDelegate?
+    var allowClose = false
+    var shouldClose: (NSWindow) -> Bool = { _ in true }
+    var onClose: () -> Void = {}
+
+    func install(on window: NSWindow) {
+        if window.delegate !== self {
+            forward = window.delegate
+            window.delegate = self
+        }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if allowClose {
+            allowClose = false
+            return true
+        }
+        return shouldClose(sender)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        onClose()
+        forward?.windowWillClose?(notification)
+    }
+
+    private static let implemented: Set<Selector> = [
+        #selector(windowShouldClose(_:)),
+        #selector(windowWillClose(_:))
+    ]
+
+    override func responds(to aSelector: Selector!) -> Bool {
+        guard let aSelector else { return false }
+        if Self.implemented.contains(aSelector) { return true }
+        return forward?.responds(to: aSelector) ?? false
+    }
+
+    override func forwardingTarget(for aSelector: Selector!) -> Any? {
+        guard let aSelector, !Self.implemented.contains(aSelector) else { return nil }
+        return forward
     }
 }
