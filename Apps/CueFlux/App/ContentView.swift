@@ -553,15 +553,17 @@ private struct ResultsTable: View {
         .contextMenu(forSelectionType: ScanRow.ID.self) { ids in
             RowContextMenu(model: model, ids: ids)
         }
+        // SwiftUI TableColumn headers are Text-only, so the checkbox is overlaid on the first column's header.
+        .overlay(alignment: .topLeading) {
+            HeaderCheckbox(model: model)
+                .frame(width: 30, height: 28)
+                .contentShape(Rectangle())
+        }
     }
 
     private var checkboxColumn: some TableColumnContent<ScanRow, Never> {
-        TableColumn(content: checkboxContent, label: headerLabel)
+        TableColumn("", content: checkboxContent)
             .width(30)
-    }
-
-    private func headerLabel() -> HeaderCheckbox {
-        HeaderCheckbox(model: model)
     }
 
     private func checkboxContent(_ row: ScanRow) -> CheckboxCell {
