@@ -57,11 +57,19 @@ public struct OptimizeProgress: Equatable, Sendable {
     public var pass: Int
     public var passCount: Int
     public var percent: Int
-    /// `((pass - 1) + percent/100) / passCount`, already clamped.
+    /// `((pass - 1) + percent/100) / passCount`, already clamped. The row bar uses this.
     public var fraction: Double
 
-    /// Current pass only, `percent / 100`. The row bar uses this. `fraction` stays the whole file.
-    public var passFraction: Double { Double(percent) / 100 }
+    /// Whole job, rounded. 100 only when the last pass itself is at 100%.
+    public var overallPercent: Int {
+        guard passCount > 0 else { return 0 }
+        let raw = (Double((pass - 1) * 100 + percent) / Double(passCount)).rounded()
+        let clamped = min(100, max(0, Int(raw)))
+        if clamped == 100, !(pass == passCount && percent == 100) {
+            return 99
+        }
+        return clamped
+    }
 
     public init(pass: Int, passCount: Int, percent: Int, fraction: Double) {
         self.pass = pass
@@ -72,7 +80,7 @@ public struct OptimizeProgress: Equatable, Sendable {
 
     /// Row label while mkclean is running. Verifying does not use this.
     public var rowLabel: String {
-        "Pass \(pass) of \(passCount) · \(percent)%"
+        "Pass \(pass) of \(passCount) · \(overallPercent)%"
     }
 }
 

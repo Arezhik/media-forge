@@ -953,7 +953,7 @@ private struct OptimizingCues: View {
     @ViewBuilder
     private var meter: some View {
         if let progress {
-            ProgressView(value: progress.passFraction)
+            ProgressView(value: progress.fraction)
                 .progressViewStyle(.linear)
                 .controlSize(.mini)
                 .frame(width: 70)
@@ -971,7 +971,7 @@ private struct OptimizingCues: View {
 
     private var voiceOver: String {
         guard let progress else { return "Optimizing" }
-        return "Pass \(progress.pass) of \(progress.passCount), \(progress.percent) percent"
+        return "Pass \(progress.pass) of \(progress.passCount), \(progress.overallPercent) percent"
     }
 }
 
