@@ -26,6 +26,10 @@ public struct ScannedFile: Equatable, Sendable, Identifiable {
     public var startsChecked: Bool { status.startsChecked }
 }
 
+public enum HeaderCheckState: Equatable, Sendable {
+    case checked, unchecked, mixed
+}
+
 /// Checked paths for a later optimize pass. Phase 1 does not show this in the window.
 public struct ScanSelection: Equatable, Sendable {
     public private(set) var checkedPaths: Set<String>
@@ -52,6 +56,32 @@ public struct ScanSelection: Equatable, Sendable {
 
     public mutating func deselectAll() {
         checkedPaths.removeAll()
+    }
+
+    /// Nil when no file is optimizable (the header stays disabled).
+    public func headerState(_ files: [ScannedFile]) -> HeaderCheckState? {
+        var optimizable = 0
+        var checked = 0
+        for file in files where file.isOptimizable {
+            optimizable += 1
+            if isChecked(file) { checked += 1 }
+        }
+        guard optimizable > 0 else { return nil }
+        if checked == optimizable { return .checked }
+        if checked == 0 { return .unchecked }
+        return .mixed
+    }
+
+    /// Checked clears every row. Unchecked or mixed checks every optimizable row. Disabled is a no-op.
+    public mutating func headerClick(_ files: [ScannedFile]) {
+        switch headerState(files) {
+        case .checked:
+            deselectAll()
+        case .unchecked, .mixed:
+            selectAllOptimizable(files)
+        case nil:
+            return
+        }
     }
 
     public mutating func setChecked(path: String, _ checked: Bool) {
@@ -96,11 +126,6 @@ public struct ScanSelection: Equatable, Sendable {
     }
 }
 
-public enum ScanListFilter: String, Equatable, Sendable, CaseIterable {
-    case allFiles
-    case needsOptimization
-}
-
 public enum ScanSortColumn: String, Equatable, Sendable {
     case name
     case folder
@@ -109,17 +134,21 @@ public enum ScanSortColumn: String, Equatable, Sendable {
 }
 
 public enum ScanList {
-    public static func flaggedCount(_ files: [ScannedFile]) -> Int {
-        files.reduce(0) { $0 + ($1.isFlagged ? 1 : 0) }
+    public static func optimizableCount(_ files: [ScannedFile]) -> Int {
+        files.reduce(0) { $0 + ($1.isOptimizable ? 1 : 0) }
     }
 
-    public static func filtered(_ files: [ScannedFile], filter: ScanListFilter) -> [ScannedFile] {
-        switch filter {
-        case .allFiles:
-            return files
-        case .needsOptimization:
-            return files.filter(\.isFlagged)
+    public static func unreadableCount(_ files: [ScannedFile]) -> Int {
+        files.reduce(0) { count, file in
+            if case .unreadable = file.status { return count + 1 }
+            return count
         }
+    }
+
+    /// `optimizableOnly` keeps End, Missing, and Corrupt. Front and Unreadable stay hidden.
+    public static func filtered(_ files: [ScannedFile], optimizableOnly: Bool) -> [ScannedFile] {
+        guard optimizableOnly else { return files }
+        return files.filter(\.isOptimizable)
     }
 
     /// Name uses `localizedStandardCompare`. Cues uses severity: Unreadable, Corrupt, Missing, End, Front.

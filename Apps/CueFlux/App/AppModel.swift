@@ -19,7 +19,7 @@ struct CommandFlags: Equatable {
     var canSelectAllOptimizable = false
     var canDeselectAll = false
     var checkedCount = 0
-    var filter: ScanListFilter = .allFiles
+    var optimizableOnly = false
     var recents: [RecentFolder] = []
 }
 
@@ -39,11 +39,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var banner: String?
     @Published private(set) var currentFolder = ""
-    @Published var filter: ScanListFilter = .allFiles
+    /// Off at each launch. Stays as set across rescans and folder changes until quit.
+    @Published private(set) var optimizableOnly = false
     @Published var sortOrder: [KeyPathComparator<ScanRow>]
     @Published var selectedIDs: Set<ScanRow.ID> = []
     @Published private(set) var scanChildFolders: Bool
-    @Published private(set) var moveOriginalsToTrash: Bool
+    @Published private(set) var originalsMode: OriginalsMode
     @Published private(set) var cancelFinishesCurrentFile: Bool
     @Published private(set) var recents: [RecentFolder] = []
     @Published private(set) var checks = ScanSelection()
@@ -73,13 +74,13 @@ final class AppModel: ObservableObject {
     private var quitAfterStop = false
     private var movedToTrash = false
     private var usedOriginals = false
+    private var optimizeOriginals: OriginalsMode = .folder
     private var currentFilePath: String?
     private var terminating = false
     private var awaitingTerminateReply = false
     private weak var attachedWindow: NSWindow?
     private var quitKeyMonitor: Any?
 
-    nonisolated static let moveOriginalsToTrashKey = "moveOriginalsToTrash"
     nonisolated static let cancelFinishesCurrentFileKey = "cancelFinishesCurrentFile"
 
     enum Phase: Equatable {
@@ -97,7 +98,12 @@ final class AppModel: ObservableObject {
         self.scanner = scanner
         let storedChild = defaults.object(forKey: Keys.scanChildFolders) as? Bool
         scanChildFolders = storedChild ?? true
-        moveOriginalsToTrash = defaults.bool(forKey: Self.moveOriginalsToTrashKey)
+        let migrated = OriginalsMode.migrated(
+            newRaw: defaults.string(forKey: OriginalsMode.defaultsKey),
+            oldTrashFlag: defaults.object(forKey: OriginalsMode.legacyTrashKey) as? Bool
+        )
+        originalsMode = migrated
+        defaults.set(migrated.rawValue, forKey: OriginalsMode.defaultsKey)
         cancelFinishesCurrentFile = defaults.bool(forKey: Self.cancelFinishesCurrentFileKey)
         sortOrder = [ScanRow.comparator(column: Self.storedColumn(defaults), ascending: Self.storedAscending(defaults))]
         recents = RecentFolderStore.load(from: defaults)
@@ -143,7 +149,7 @@ final class AppModel: ObservableObject {
     }
 
     var showsNoTrashNote: Bool {
-        guard moveOriginalsToTrash, !noTrashDismissed, !isOptimizing, outcome == nil, banner == nil else {
+        guard originalsMode == .trash, !noTrashDismissed, !isOptimizing, outcome == nil, banner == nil else {
             return false
         }
         switch phase {
@@ -163,7 +169,7 @@ final class AppModel: ObservableObject {
 
     var sheetContent: OptimizeSheetContent {
         let files = rows.map(\.file).filter { checks.isChecked($0) }
-        return OptimizeSheetBuilder.content(files: files, moveOriginalsToTrash: moveOriginalsToTrash) { url in
+        return OptimizeSheetBuilder.content(files: files, originals: originalsMode) { url in
             VolumeCapacity.snapshot(for: url, hasTrash: SystemVolumeTrash.hasTrash(for: url))
         }
     }
@@ -172,14 +178,44 @@ final class AppModel: ObservableObject {
         folder?.lastPathComponent.isEmpty == false ? folder!.lastPathComponent : "CueFlux"
     }
 
-    var windowSubtitle: String {
+    /// Full path for the strip under the toolbar. Empty until a folder is chosen.
+    var folderPathDisplay: String {
         guard let folder else { return "" }
         return Self.tildePath(folder.path)
     }
 
     var filterEnabled: Bool { !rows.isEmpty }
 
-    var flaggedCount: Int { ScanList.flaggedCount(rows.map(\.file)) }
+    var optimizableToggleEnabled: Bool { filterEnabled }
+
+    var optimizableCount: Int { ScanList.optimizableCount(rows.map(\.file)) }
+
+    var unreadableCount: Int { ScanList.unreadableCount(rows.map(\.file)) }
+
+    var headerCheckState: HeaderCheckState? {
+        checks.headerState(rows.map(\.file))
+    }
+
+    var showsNothingToOptimize: Bool {
+        NothingToOptimize.isShown(
+            optimizableOnly: optimizableOnly,
+            scanning: isScanning,
+            totalRows: rows.count,
+            visibleRows: visibleRows.count
+        )
+    }
+
+    var nothingToOptimizeHiddenLine: String? {
+        NothingToOptimize.hiddenUnreadable(count: unreadableCount)
+    }
+
+    var optimizableToggleHelp: String {
+        OptimizableToggleCopy.help(
+            optimizableOnly: optimizableOnly,
+            visible: optimizableCount,
+            total: rows.count
+        )
+    }
 
     var visibleRows: [ScanRow] {
         let files = rows.map(\.file).filter(matchesFilter)
@@ -187,13 +223,10 @@ final class AppModel: ObservableObject {
         return ScanList.sorted(files, column: column, ascending: ascending).map { ScanRow(file: $0) }
     }
 
+    /// Same rows as `ScanList.filtered`, plus files optimized during this visit to the toggle.
     private func matchesFilter(_ file: ScannedFile) -> Bool {
-        switch filter {
-        case .allFiles:
-            return true
-        case .needsOptimization:
-            return file.isFlagged || stickyOptimized.contains(file.url.path)
-        }
+        guard optimizableOnly else { return true }
+        return file.isOptimizable || stickyOptimized.contains(file.url.path)
     }
 
     var showsTable: Bool {
@@ -278,11 +311,18 @@ final class AppModel: ObservableObject {
         return "CueFlux will check .mkv files in this folder only. Hidden folders, packages, and folders named Originals are skipped."
     }
 
-    func setFilter(_ next: ScanListFilter) {
-        guard filterEnabled, filter != next else { return }
+    func setOptimizableOnly(_ on: Bool) {
+        guard filterEnabled, on != optimizableOnly else { return }
         stickyOptimized = []
-        filter = next
+        optimizableOnly = on
         publish()
+        announce(
+            OptimizableToggleCopy.announcement(
+                optimizableOnly: on,
+                visible: optimizableCount,
+                total: rows.count
+            )
+        )
     }
 
     func setScanChildFolders(_ on: Bool) {
@@ -293,11 +333,11 @@ final class AppModel: ObservableObject {
         publish()
     }
 
-    func setMoveOriginalsToTrash(_ on: Bool) {
-        guard on != moveOriginalsToTrash else { return }
-        moveOriginalsToTrash = on
-        defaults.set(on, forKey: Self.moveOriginalsToTrashKey)
-        DebugLog.shared.record(.lifecycle, "Move originals to Trash \(on ? "on" : "off")")
+    func setOriginalsMode(_ mode: OriginalsMode) {
+        guard mode != originalsMode else { return }
+        originalsMode = mode
+        defaults.set(mode.rawValue, forKey: OriginalsMode.defaultsKey)
+        DebugLog.shared.record(.lifecycle, "Originals: \(mode.summaryText)")
         publish()
     }
 
@@ -339,6 +379,18 @@ final class AppModel: ObservableObject {
         checks.deselectAll()
         publish()
         announce("No files checked")
+    }
+
+    /// Same selection and announcement as Select All Optimizable or Deselect All.
+    func headerCheckClick() {
+        switch headerCheckState {
+        case .checked:
+            deselectAll()
+        case .unchecked, .mixed:
+            selectAllOptimizable()
+        case nil:
+            break
+        }
     }
 
     func presentOptimizeSheet() {
@@ -479,7 +531,7 @@ final class AppModel: ObservableObject {
                 }
                 DebugLog.shared.record(
                     .lifecycle,
-                    "Scan finished: \(self.rows.count) files, \(self.flaggedCount) flagged"
+                    "Scan finished: \(self.rows.count) files, \(self.optimizableCount) optimizable"
                 )
             } catch is CancellationError {
                 self.phase = .stopped(checked: checked, total: max(total, checked))
@@ -644,17 +696,17 @@ final class AppModel: ObservableObject {
     private var resultsSummary: String {
         ResultsFooterText.summary(
             total: rows.count,
-            flagged: flaggedCount,
+            optimizable: optimizableCount,
+            unreadable: unreadableCount,
             checked: checkedCount,
             checkedSize: FileSizeText.string(checkedBytes),
-            filter: filter
+            optimizableOnly: optimizableOnly
         )
     }
 
     private var settingsSummary: String {
-        let trash = moveOriginalsToTrash ? "On" : "Off"
         let cancel = cancelFinishesCurrentFile ? "On" : "Off"
-        return "Scan child folders: \(scanChildFolders ? "On" : "Off"); Move originals to Trash: \(trash); Cancel finishes the current file first: \(cancel)"
+        return "Scan child folders: \(scanChildFolders ? "On" : "Off"); Originals: \(originalsMode.summaryText); Cancel finishes the current file first: \(cancel)"
     }
 
     private func adopt(_ url: URL, bookmark: Data?, recordRecent: Bool) {
@@ -676,7 +728,6 @@ final class AppModel: ObservableObject {
         selectedIDs = []
         banner = nil
         currentFolder = ""
-        filter = .allFiles
         phase = folderAvailable ? .ready : .unavailable
         if folderAvailable {
             _ = standardized.startAccessingSecurityScopedResource()
@@ -727,7 +778,7 @@ final class AppModel: ObservableObject {
             canSelectAllOptimizable: canSelectAllOptimizable,
             canDeselectAll: canDeselectAll,
             checkedCount: checkedCount,
-            filter: filter,
+            optimizableOnly: optimizableOnly,
             recents: recents
         )
     }
@@ -780,6 +831,7 @@ final class AppModel: ObservableObject {
         optimizedPaths = []
         movedToTrash = false
         usedOriginals = false
+        optimizeOriginals = originalsMode
         optimizedCount = 0
         optimizeIndex = 0
         optimizeTotal = files.count
@@ -794,10 +846,10 @@ final class AppModel: ObservableObject {
         }
         publish()
         let runner = makeRunner()
-        let trash = moveOriginalsToTrash
+        let originals = optimizeOriginals
         optimizeTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            let stream = runner.run(files: files, moveOriginalsToTrash: trash)
+            let stream = runner.run(files: files, originals: originals)
             var iterator = stream.makeAsyncIterator()
             while let event = await iterator.next() {
                 if Task.isCancelled { break }
@@ -998,7 +1050,11 @@ final class AppModel: ObservableObject {
                 outcome = OptimizeOutcomeBanner(
                     kind: .success,
                     title: OptimizeOutcomeCopy.successTitle(count: optimized),
-                    detail: OptimizeOutcomeCopy.successDetail(movedToTrash: trash, usedOriginals: originals)
+                    detail: OptimizeOutcomeCopy.successDetail(
+                        movedToTrash: trash,
+                        usedOriginals: originals,
+                        replaced: optimizeOriginals == .replace
+                    )
                 )
             }
         }
@@ -1022,7 +1078,7 @@ final class AppModel: ObservableObject {
     private func markOptimized(_ path: String) {
         optimizedCount += 1
         checks.noteOptimized(path: path)
-        if filter == .needsOptimization {
+        if optimizableOnly {
             stickyOptimized.insert(path)
         }
         if !optimizedPaths.contains(path) {

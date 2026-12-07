@@ -7,7 +7,7 @@ final class OptimizeRunnerTests: XCTestCase {
         let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: root)
         let front = MatroskaFixture.file(cuesAtFront: true)
         let script = ScriptMkclean(payload: front)
-        let events = await run([scanned(original)], trash: false, script: script, root: root)
+        let events = await run([scanned(original)], originals: .folder, script: script, root: root)
         let finished = events.compactMap { event -> (Int, Int)? in
             if case let .finished(optimized, failed, _, _, _) = event { return (optimized, failed) }
             return nil
@@ -38,7 +38,7 @@ final class OptimizeRunnerTests: XCTestCase {
         try FileManager.default.createDirectory(at: originals, withIntermediateDirectories: true)
         try Data("old".utf8).write(to: originals.appendingPathComponent("Show.mkv"))
         let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
-        _ = await run([scanned(original)], trash: false, script: script, root: root)
+        _ = await run([scanned(original)], originals: .folder, script: script, root: root)
         XCTAssertTrue(FileManager.default.fileExists(atPath: originals.appendingPathComponent("Show.mkv").path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: originals.appendingPathComponent("Show (2).mkv").path))
         XCTAssertEqual(try Data(contentsOf: originals.appendingPathComponent("Show.mkv")), Data("old".utf8))
@@ -50,11 +50,11 @@ final class OptimizeRunnerTests: XCTestCase {
         let trashBin = root.appendingPathComponent("Trash", isDirectory: true)
         try FileManager.default.createDirectory(at: trashBin, withIntermediateDirectories: true)
         let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
-        let events = await run([scanned(original)], trash: true, script: script, root: root, hasTrash: true) { url in
+        let events = await run([scanned(original)], originals: .trash, script: script, root: root, hasTrash: true, trashItem: { url in
             let parked = trashBin.appendingPathComponent(url.lastPathComponent)
             try FileManager.default.moveItem(at: url, to: parked)
             return parked
-        }
+        })
         XCTAssertTrue(events.contains { event in
             if case let .log(line) = event { return line.strategy == ReplaceKind.trash.rawValue }
             return false
@@ -67,9 +67,9 @@ final class OptimizeRunnerTests: XCTestCase {
         let root = try makeRoot()
         let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: root)
         let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
-        let events = await run([scanned(original)], trash: true, script: script, root: root, hasTrash: false) { _ in
+        let events = await run([scanned(original)], originals: .trash, script: script, root: root, hasTrash: false, trashItem: { _ in
             throw VolumeTrashError.noTrash
-        }
+        })
         XCTAssertTrue(events.contains { event in
             if case let .log(line) = event { return line.strategy == ReplaceKind.trashFellBackToOriginals.rawValue }
             return false
@@ -81,9 +81,9 @@ final class OptimizeRunnerTests: XCTestCase {
         let root = try makeRoot()
         let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: root)
         let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
-        let events = await run([scanned(original)], trash: true, script: script, root: root, hasTrash: true) { _ in
+        let events = await run([scanned(original)], originals: .trash, script: script, root: root, hasTrash: true, trashItem: { _ in
             throw VolumeTrashError.noTrash
-        }
+        })
         XCTAssertTrue(events.contains { event in
             if case let .finished(_, failed, _, movedToTrash, usedOriginals) = event {
                 return failed == 0 && movedToTrash == false && usedOriginals
@@ -98,7 +98,7 @@ final class OptimizeRunnerTests: XCTestCase {
         let bytes = MatroskaFixture.file(cuesAtFront: false)
         let original = try write(bytes, name: "Show.mkv", in: root)
         let script = ScriptMkclean(payload: bytes)
-        let events = await run([scanned(original)], trash: false, script: script, root: root)
+        let events = await run([scanned(original)], originals: .folder, script: script, root: root)
         XCTAssertEqual(try Data(contentsOf: original), bytes)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("Originals").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: OptimizeTemp.url(beside: original).path))
@@ -113,7 +113,7 @@ final class OptimizeRunnerTests: XCTestCase {
         let bytes = MatroskaFixture.file(cuesAtFront: false)
         let original = try write(bytes, name: "Show.mkv", in: root)
         let script = ScriptMkclean(payload: bytes, status: 7)
-        _ = await run([scanned(original)], trash: false, script: script, root: root)
+        _ = await run([scanned(original)], originals: .folder, script: script, root: root)
         XCTAssertEqual(try Data(contentsOf: original), bytes)
         XCTAssertFalse(FileManager.default.fileExists(atPath: OptimizeTemp.url(beside: original).path))
     }
@@ -122,7 +122,7 @@ final class OptimizeRunnerTests: XCTestCase {
         let root = try makeRoot()
         let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: root)
         let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
-        let events = await run([scanned(original, size: 5_000_000)], trash: false, script: script, root: root, freeBytes: 100)
+        let events = await run([scanned(original, size: 5_000_000)], originals: .folder, script: script, root: root, freeBytes: 100)
         XCTAssertEqual(script.callCount, 0)
         XCTAssertTrue(events.contains { event in
             if case let .update(_, .failed(failure)) = event { return failure.tag == OptimizeFailureTag.diskFull }
@@ -136,7 +136,7 @@ final class OptimizeRunnerTests: XCTestCase {
         let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
         let events = await run(
             [scanned(original, size: 5_000_000)],
-            trash: false,
+            originals: .folder,
             script: script,
             root: root,
             freeBytes: nil
@@ -153,7 +153,7 @@ final class OptimizeRunnerTests: XCTestCase {
         let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: root)
         try FileManager.default.removeItem(at: original)
         let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
-        let events = await run([scanned(original)], trash: false, script: script, root: root)
+        let events = await run([scanned(original)], originals: .folder, script: script, root: root)
         XCTAssertEqual(script.callCount, 0)
         XCTAssertEqual(try? Data(contentsOf: original), nil)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("Originals").path))
@@ -168,7 +168,7 @@ final class OptimizeRunnerTests: XCTestCase {
         let first = try write(MatroskaFixture.file(cuesAtFront: false), name: "A.mkv", in: root)
         let second = try write(MatroskaFixture.file(cuesAtFront: false), name: "B.mkv", in: root)
         let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true), delayNanoseconds: 40_000_000)
-        _ = await run([scanned(first), scanned(second)], trash: false, script: script, root: root)
+        _ = await run([scanned(first), scanned(second)], originals: .folder, script: script, root: root)
         XCTAssertEqual(script.maxInFlight, 1)
         XCTAssertEqual(script.callCount, 2)
     }
@@ -178,10 +178,10 @@ final class OptimizeRunnerTests: XCTestCase {
         let first = try write(MatroskaFixture.file(cuesAtFront: false), name: "A.mkv", in: root)
         let second = try write(MatroskaFixture.file(cuesAtFront: false), name: "B.mkv", in: root)
         let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true), pause: true)
-        let runner = makeRunner(script: script, trash: false)
+        let runner = makeRunner(script: script)
         let files = [scanned(first), scanned(second)]
         let task = Task {
-            await collect(runner.run(files: files, moveOriginalsToTrash: false))
+            await collect(runner.run(files: files, originals: .folder))
         }
         await waitUntil { script.callCount >= 1 }
         // Cancel the in-flight mkclean, not the collector, so the stopped event is still delivered.
@@ -202,10 +202,10 @@ final class OptimizeRunnerTests: XCTestCase {
         let second = try write(MatroskaFixture.file(cuesAtFront: false), name: "B.mkv", in: root)
         let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true), pause: true)
         let stop = OptimizeStop()
-        let runner = makeRunner(script: script, trash: false, stop: stop)
+        let runner = makeRunner(script: script, stop: stop)
         let files = [scanned(first), scanned(second)]
         let task = Task {
-            await collect(runner.run(files: files, moveOriginalsToTrash: false))
+            await collect(runner.run(files: files, originals: .folder))
         }
         await waitUntil { script.callCount >= 1 }
         stop.requestStop()
@@ -229,11 +229,11 @@ final class OptimizeRunnerTests: XCTestCase {
         let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: root)
         let runner = OptimizeRunner(
             mkclean: ProcessMkcleanRunner(executable: path),
-            environment: environment(freeBytes: Int64.max, hasTrash: false) { _ in
+            environment: environment(freeBytes: Int64.max, hasTrash: false, trashItem: { _ in
                 throw VolumeTrashError.noTrash
-            }
+            })
         )
-        let events = await collect(runner.run(files: [scanned(original)], moveOriginalsToTrash: false))
+        let events = await collect(runner.run(files: [scanned(original)], originals: .folder))
         let optimized = events.contains { event in
             if case let .finished(count, failed, _, _, _) = event { return count == 1 && failed == 0 }
             return false
@@ -243,37 +243,114 @@ final class OptimizeRunnerTests: XCTestCase {
         }
     }
 
+    func testReplaceSwapsTheOriginalWithoutOriginalsOrTrash() async throws {
+        let root = try makeRoot()
+        let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: root)
+        let front = MatroskaFixture.file(cuesAtFront: true)
+        let script = ScriptMkclean(payload: front)
+        let hits = HitCounter()
+        let events = await run([scanned(original)], originals: .replace, script: script, root: root, hasTrash: true, trashItem: { url in
+            hits.mark()
+            throw VolumeTrashError.failed("trash should not run for \(url.lastPathComponent)")
+        })
+        XCTAssertEqual(hits.count, 0)
+        XCTAssertEqual(try Data(contentsOf: original), front)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("Originals").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: OptimizeTemp.url(beside: original).path))
+        XCTAssertTrue(events.contains { event in
+            if case let .log(line) = event {
+                return line.strategy == ReplaceKind.replaced.rawValue && line.result == "Optimized"
+            }
+            return false
+        })
+        XCTAssertTrue(events.contains { event in
+            if case let .finished(optimized, failed, _, movedToTrash, usedOriginals) = event {
+                return optimized == 1 && failed == 0 && movedToTrash == false && usedOriginals == false
+            }
+            return false
+        })
+    }
+
+    func testReplaceSwapFailureLeavesTheOriginalAndDeletesTheTemp() async throws {
+        let root = try makeRoot()
+        let bytes = MatroskaFixture.file(cuesAtFront: false)
+        let original = try write(bytes, name: "Show.mkv", in: root)
+        let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
+        let events = await run(
+            [scanned(original)],
+            originals: .replace,
+            script: script,
+            root: root,
+            replaceItem: { _, _ in throw ReplaceFailure(reason: "disk locked") }
+        )
+        XCTAssertEqual(try Data(contentsOf: original), bytes)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: OptimizeTemp.url(beside: original).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("Originals").path))
+        XCTAssertTrue(events.contains { event in
+            if case let .update(_, .failed(failure)) = event {
+                return failure.tag == "Couldn't replace"
+                    && failure.detail == "The optimized copy couldn't be swapped in for the original: disk locked. The original wasn't changed and the copy was deleted."
+            }
+            return false
+        })
+    }
+
+    func testReplaceVerifyFailureLeavesTheOriginal() async throws {
+        let root = try makeRoot()
+        let bytes = MatroskaFixture.file(cuesAtFront: false)
+        let original = try write(bytes, name: "Show.mkv", in: root)
+        let script = ScriptMkclean(payload: bytes)
+        let hits = HitCounter()
+        let events = await run([scanned(original)], originals: .replace, script: script, root: root, trashItem: { _ in
+            hits.mark()
+            throw VolumeTrashError.failed("trash should not run")
+        })
+        XCTAssertEqual(hits.count, 0)
+        XCTAssertEqual(try Data(contentsOf: original), bytes)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("Originals").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: OptimizeTemp.url(beside: original).path))
+        XCTAssertTrue(events.contains { event in
+            if case let .update(_, .failed(failure)) = event { return failure.tag == OptimizeFailureTag.verify }
+            return false
+        })
+    }
+
     private func run(
         _ files: [ScannedFile],
-        trash: Bool,
+        originals: OriginalsMode,
         script: ScriptMkclean,
         root: URL,
         freeBytes: Int64? = Int64.max,
         hasTrash: Bool = false,
+        replaceItem: (@Sendable (URL, URL) throws -> Void)? = nil,
         trashItem: (@Sendable (URL) throws -> URL)? = nil
     ) async -> [OptimizeEvent] {
         let runner = makeRunner(
             script: script,
-            trash: trash,
             freeBytes: freeBytes,
             hasTrash: hasTrash,
+            replaceItem: replaceItem,
             trashItem: trashItem
         )
-        return await collect(runner.run(files: files, moveOriginalsToTrash: trash))
+        return await collect(runner.run(files: files, originals: originals))
     }
 
     private func makeRunner(
         script: ScriptMkclean,
-        trash: Bool,
         freeBytes: Int64? = Int64.max,
         hasTrash: Bool = false,
         stop: OptimizeStop = OptimizeStop(),
+        replaceItem: (@Sendable (URL, URL) throws -> Void)? = nil,
         trashItem: (@Sendable (URL) throws -> URL)? = nil
     ) -> OptimizeRunner {
-        _ = trash
-        return OptimizeRunner(
+        OptimizeRunner(
             mkclean: script,
-            environment: environment(freeBytes: freeBytes, hasTrash: hasTrash, trashItem: trashItem),
+            environment: environment(
+                freeBytes: freeBytes,
+                hasTrash: hasTrash,
+                replaceItem: replaceItem,
+                trashItem: trashItem
+            ),
             stop: stop
         )
     }
@@ -281,16 +358,21 @@ final class OptimizeRunnerTests: XCTestCase {
     private func environment(
         freeBytes: Int64?,
         hasTrash: Bool,
+        replaceItem: (@Sendable (URL, URL) throws -> Void)? = nil,
         trashItem: (@Sendable (URL) throws -> URL)? = nil
     ) -> OptimizeEnvironment {
         let trash = trashItem ?? { _ in throw VolumeTrashError.noTrash }
-        return OptimizeEnvironment(
+        var environment = OptimizeEnvironment(
             freeBytes: { _ in freeBytes },
             hasTrash: { _ in hasTrash },
             trash: trash,
             volumeName: { _ in "PlexMedia" },
             now: { Date() }
         )
+        if let replaceItem {
+            environment.replaceItem = replaceItem
+        }
+        return environment
     }
 
     private func makeRoot() throws -> URL {
@@ -345,6 +427,23 @@ private func collect(_ stream: AsyncStream<OptimizeEvent>) async -> [OptimizeEve
         events.append(event)
     }
     return events
+}
+
+private final class HitCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var hits = 0
+
+    func mark() {
+        lock.lock()
+        hits += 1
+        lock.unlock()
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return hits
+    }
 }
 
 private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {

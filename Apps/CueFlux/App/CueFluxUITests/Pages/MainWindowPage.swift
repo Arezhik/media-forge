@@ -43,9 +43,30 @@ final class MainWindowPage: MediaTesting.MainWindowPage {
         return toolbarButton(prefix: "Scan")
     }
 
-    /// Phase 1 has no Optimize toolbar item. Later phases add `cueflux.toolbar.optimize`.
+    /// Toolbar Optimize Now. The identifier stays `cueflux.toolbar.optimize`.
     func optimizeButton() -> XCUIElement {
         root.buttons["cueflux.toolbar.optimize"]
+    }
+
+    /// Optimizable filter. `Toggle` with `.button` style is a button. A checkbox or switch is the fallback role.
+    func optimizableToggle() -> XCUIElement {
+        let button = root.buttons["cueflux.toolbar.optimizable"]
+        if button.exists { return button }
+        let checkbox = root.checkBoxes["cueflux.toolbar.optimizable"]
+        if checkbox.exists { return checkbox }
+        let toggle = root.switches["cueflux.toolbar.optimizable"]
+        if toggle.exists { return toggle }
+        return button
+    }
+
+    /// Folder path under the toolbar. Absent until a folder is chosen.
+    func pathStrip() -> XCUIElement {
+        root.otherElements["cueflux.pathStrip"]
+    }
+
+    /// Header checkbox for every optimizable file. Identifier `cueflux.table.headerCheckbox`.
+    func headerCheckbox() -> XCUIElement {
+        root.buttons["cueflux.table.headerCheckbox"]
     }
 
     /// Phase 1 has no checkbox column. Later phases add `cueflux.table.checkbox`.

@@ -46,6 +46,36 @@ public enum OptimizeSpace {
     }
 }
 
+/// Where an optimized file's original goes. Replace is never chosen by migration.
+public enum OriginalsMode: String, Sendable, CaseIterable {
+    case folder
+    case trash
+    case replace
+
+    public static let defaultsKey = "originalsMode"
+    public static let legacyTrashKey = "moveOriginalsToTrash"
+
+    /// A stored mode wins, including Replace. An absent or unrecognized value follows the old Trash checkbox.
+    public static func migrated(newRaw: String?, oldTrashFlag: Bool?) -> OriginalsMode {
+        if let newRaw, let mode = OriginalsMode(rawValue: newRaw) {
+            return mode
+        }
+        if oldTrashFlag == true { return .trash }
+        return .folder
+    }
+
+    public var summaryText: String {
+        switch self {
+        case .folder:
+            return "Originals folder"
+        case .trash:
+            return "Trash"
+        case .replace:
+            return "Replace in place"
+        }
+    }
+}
+
 public enum OptimizeFailureTag {
     public static let mkclean = "mkclean error"
     public static let verify = "Verify failed"
@@ -104,6 +134,13 @@ public struct OptimizeFailure: Equatable, Sendable, Error {
         OptimizeFailure(
             tag: OptimizeFailureTag.replace,
             detail: "The original couldn't be moved to \(destination): \(reason). Nothing was replaced and the copy was deleted."
+        )
+    }
+
+    public static func couldNotReplace(reason: String) -> OptimizeFailure {
+        OptimizeFailure(
+            tag: OptimizeFailureTag.replace,
+            detail: "The optimized copy couldn't be swapped in for the original: \(reason). The original wasn't changed and the copy was deleted."
         )
     }
 }
@@ -175,30 +212,38 @@ public enum OptimizeFooter {
 public enum ResultsFooterText {
     public static func summary(
         total: Int,
-        flagged: Int,
+        optimizable: Int,
+        unreadable: Int,
         checked: Int,
         checkedSize: String,
-        filter: ScanListFilter
+        optimizableOnly: Bool
     ) -> String {
-        let base: String
-        if filter == .needsOptimization {
+        var base: String
+        if optimizableOnly {
             if total == 1 {
-                base = "\(flagged) of 1 file needs optimization"
+                base = "\(optimizable) of 1 file optimizable"
             } else {
-                base = "\(flagged) of \(total) files need optimization"
+                base = "\(optimizable) of \(total) files optimizable"
+            }
+            if unreadable > 0 {
+                base += " · \(unreadable) unreadable hidden"
             }
         } else {
             let files = total == 1 ? "1 file" : "\(total) files"
-            let need = flagged == 1 ? "1 needs optimization" : "\(flagged) need optimization"
-            base = "\(files) · \(need)"
+            base = "\(files) · \(optimizable) optimizable"
+            if unreadable > 0 {
+                base += " · \(unreadable) unreadable"
+            }
         }
-        if checked == 0 { return base }
-        return "\(base) · \(checked) checked · \(checkedSize)"
+        if checked > 0 {
+            base += " · \(checked) checked · \(checkedSize)"
+        }
+        return base
     }
 }
 
 public enum NoTrashNote {
-    public static let detail = "Originals will go to the Originals folder next to each file, even though Move originals to Trash is on."
+    public static let detail = "Originals will go to the Originals folder next to each file, even though Originals is set to Trash."
 
     public static func title(drives: [String]) -> String {
         switch drives.count {
@@ -222,7 +267,10 @@ public enum OptimizeOutcomeCopy {
         return "Optimized \(count) files. Their Cues are now at the front."
     }
 
-    public static func successDetail(movedToTrash: Bool, usedOriginals: Bool) -> String {
+    public static func successDetail(movedToTrash: Bool, usedOriginals: Bool, replaced: Bool = false) -> String {
+        if replaced {
+            return "Optimized files replaced the originals. No backup was kept."
+        }
         if movedToTrash && usedOriginals {
             return "Originals were moved to the Trash, except on drives with no Trash, where they're in Originals folders."
         }
@@ -330,6 +378,9 @@ public struct OptimizeSheetContent: Equatable, Sendable {
     public var showTrashWarning: Bool
     public var blocked: Bool
     public var spaceError: String?
+    /// Replace in place. The confirm button is destructive and is not the default.
+    public var isReplace: Bool
+    public var showReplaceWarning: Bool
 
     public static let lead = "CueFlux moves each file's Cues to the front with mkclean, checks the result, then replaces the file. One file at a time."
     public static let plexFootnote = "Plex shows Originals folders unless you exclude them in Plex. CueFlux skips them when it scans."
@@ -338,6 +389,9 @@ public struct OptimizeSheetContent: Equatable, Sendable {
     public static let originalsCaption = "The optimized file keeps the original name and place."
     public static let trashTitle = "Move to the Trash"
     public static let trashCaption = "Set in Settings."
+    public static let replaceTitle = "Replaced by the optimized file"
+    public static let replaceCaption = "No backup is kept. Set in Settings."
+    public static let replaceWarning = "**No backup is kept.** Each original is overwritten by its optimized copy and can't be recovered. CueFlux checks that the Cues are at the front before it replaces a file; if the check fails, the original stays as it is."
     public static let freeSpaceUnknown = "Free space unknown"
 
     public init(
@@ -350,7 +404,9 @@ public struct OptimizeSheetContent: Equatable, Sendable {
         showPlexFootnote: Bool,
         showTrashWarning: Bool,
         blocked: Bool,
-        spaceError: String?
+        spaceError: String?,
+        isReplace: Bool = false,
+        showReplaceWarning: Bool = false
     ) {
         self.title = title
         self.confirmTitle = confirmTitle
@@ -362,25 +418,32 @@ public struct OptimizeSheetContent: Equatable, Sendable {
         self.showTrashWarning = showTrashWarning
         self.blocked = blocked
         self.spaceError = spaceError
+        self.isReplace = isReplace
+        self.showReplaceWarning = showReplaceWarning
     }
 }
 
 public enum OptimizeSheetBuilder {
     public static func content(
         files: [ScannedFile],
-        moveOriginalsToTrash: Bool,
+        originals: OriginalsMode,
         drive: (URL) -> DriveSnapshot
     ) -> OptimizeSheetContent {
         let checked = files.filter(\.isOptimizable)
         let count = checked.count
         let total = checked.reduce(Int64(0)) { $0 + $1.size }
         let title: String
-        let confirm: String
         if count == 1, let name = checked.first?.name {
             title = "Optimize “\(name)”?"
-            confirm = "Optimize 1 File"
         } else {
             title = "Optimize \(count) Files?"
+        }
+        let confirm: String
+        if originals == .replace {
+            confirm = count == 1 ? "Replace 1 File" : "Replace \(count) Files"
+        } else if count == 1 {
+            confirm = "Optimize 1 File"
+        } else {
             confirm = "Optimize \(count) Files"
         }
 
@@ -414,8 +477,8 @@ public enum OptimizeSheetBuilder {
                 shortfall = 0
                 spaceCopy = OptimizeSheetContent.freeSpaceUnknown
             }
-            let usesTrash = moveOriginalsToTrash && group.snapshot.hasTrash
-            let originals = originalsCopy(name: group.snapshot.name, usesTrash: usesTrash, moveOriginalsToTrash: moveOriginalsToTrash)
+            let usesTrash = originals == .trash && group.snapshot.hasTrash
+            let copy = originalsCopy(name: group.snapshot.name, originals: originals, hasTrash: group.snapshot.hasTrash)
             lines.append(
                 OptimizeDriveLine(
                     name: group.snapshot.name,
@@ -424,8 +487,8 @@ public enum OptimizeSheetBuilder {
                     enough: enough,
                     usesTrash: usesTrash,
                     shortfallBytes: shortfall,
-                    originalsTitle: originals.title,
-                    originalsCaption: originals.caption,
+                    originalsTitle: copy.title,
+                    originalsCaption: copy.caption,
                     spaceCopy: spaceCopy
                 )
             )
@@ -435,7 +498,7 @@ public enum OptimizeSheetBuilder {
         }
 
         let showTrash = lines.contains { $0.usesTrash }
-        let showPlex = lines.contains { !$0.usesTrash }
+        let showPlex = originals != .replace && lines.contains { !$0.usesTrash }
         let blocked = lines.contains { !$0.enough }
         let spaceError: String?
         if errors.isEmpty {
@@ -457,23 +520,28 @@ public enum OptimizeSheetBuilder {
             showPlexFootnote: showPlex,
             showTrashWarning: showTrash,
             blocked: blocked,
-            spaceError: spaceError
+            spaceError: spaceError,
+            isReplace: originals == .replace,
+            showReplaceWarning: originals == .replace
         )
     }
 
     private static func originalsCopy(
         name: String,
-        usesTrash: Bool,
-        moveOriginalsToTrash: Bool
+        originals: OriginalsMode,
+        hasTrash: Bool
     ) -> (title: String, caption: String) {
-        if usesTrash {
+        switch originals {
+        case .replace:
+            return (OptimizeSheetContent.replaceTitle, OptimizeSheetContent.replaceCaption)
+        case .trash where hasTrash:
             return (OptimizeSheetContent.trashTitle, OptimizeSheetContent.trashCaption)
-        }
-        if moveOriginalsToTrash {
-            let caption = "“\(name)” has no Trash, so originals go to Originals even though Move originals to Trash is on."
+        case .trash:
+            let caption = "“\(name)” has no Trash, so originals go to Originals even though Originals is set to Trash."
             return (OptimizeSheetContent.originalsTitle, caption)
+        case .folder:
+            return (OptimizeSheetContent.originalsTitle, OptimizeSheetContent.originalsCaption)
         }
-        return (OptimizeSheetContent.originalsTitle, OptimizeSheetContent.originalsCaption)
     }
 }
 
@@ -657,4 +725,70 @@ private final class FreeSpaceLog: @unchecked Sendable {
 public enum VolumeTrashError: Error, Equatable {
     case noTrash
     case failed(String)
+}
+
+public enum HeaderCheckCopy {
+    public static let label = "Include all optimizable files"
+
+    public static func value(_ state: HeaderCheckState?) -> String {
+        switch state {
+        case .checked:
+            return "checked"
+        case .unchecked:
+            return "unchecked"
+        case .mixed:
+            return "mixed"
+        case nil:
+            return "not available"
+        }
+    }
+
+    public static let disabledHint = "Available when a scan has optimizable files."
+}
+
+public enum NothingToOptimize {
+    public static func isShown(optimizableOnly: Bool, scanning: Bool, totalRows: Int, visibleRows: Int) -> Bool {
+        optimizableOnly && !scanning && totalRows > 0 && visibleRows == 0
+    }
+
+    public static let title = "Nothing to Optimize"
+    public static let body = "Every readable file in this folder already has its Cues at the front."
+
+    public static func hiddenUnreadable(count: Int) -> String? {
+        switch count {
+        case 0:
+            return nil
+        case 1:
+            return "1 unreadable file is hidden while Optimizable is on."
+        default:
+            return "\(count) unreadable files are hidden while Optimizable is on."
+        }
+    }
+
+    public static let showAllTitle = "Show All Files"
+}
+
+public enum OptimizableToggleCopy {
+    /// `visible` is the optimizable count, whether the toggle is on or off.
+    public static func help(optimizableOnly: Bool, visible: Int, total: Int) -> String {
+        if optimizableOnly {
+            return "Showing only files that need optimizing. \(visible) of \(total) files. Click to show all."
+        }
+        return "Show only files that need optimizing. \(visible) of \(total) files."
+    }
+
+    public static func announcement(optimizableOnly: Bool, visible: Int, total: Int) -> String {
+        if optimizableOnly {
+            return "Showing \(visible) of \(total) files"
+        }
+        return "Showing all \(total) files"
+    }
+
+    public static func voiceOverValue(on: Bool, enabled: Bool) -> String {
+        guard enabled else { return "not available" }
+        return on ? "on" : "off"
+    }
+
+    public static let hint = "When on, the table lists only files that need optimization."
+    public static let disabledHint = "Scan a folder first."
 }

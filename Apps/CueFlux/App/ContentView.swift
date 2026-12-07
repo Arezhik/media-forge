@@ -1,3 +1,4 @@
+import AppKit
 import CueFluxCore
 import Foundation
 import MediaUI
@@ -49,7 +50,6 @@ private struct ScanScreen: View {
     private var titled: some View {
         tooled
             .navigationTitle(model.windowTitle)
-            .navigationSubtitle(model.windowSubtitle)
     }
 
     private var tooled: some View {
@@ -67,12 +67,21 @@ private struct ScanScreen: View {
 
     private var column: some View {
         VStack(spacing: 0) {
+            pathStrip
             bannerSlot
             ScanCenter(model: model, selection: $selection)
         }
         .background { MainWindowGate(model: model) }
         .sheet(isPresented: optimizeSheetPresented) {
             OptimizeSheet(model: model)
+        }
+    }
+
+    /// Full folder path under the toolbar. Hidden with no folder (Empty state).
+    @ViewBuilder
+    private var pathStrip: some View {
+        if !model.folderPathDisplay.isEmpty {
+            PathStrip(path: model.folderPathDisplay)
         }
     }
 
@@ -102,18 +111,71 @@ private struct ScanToolbar: ToolbarContent {
     var model: AppModel
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
+        ToolbarItemGroup(placement: .primaryAction) {
             ChooseFolderButton(model: model)
-        }
-        ToolbarItem(placement: .primaryAction) {
             ScanStopButton(model: model)
-        }
-        ToolbarItem(placement: .primaryAction) {
-            FilterPicker(model: model)
-        }
-        ToolbarItem(placement: .primaryAction) {
+            ToolbarGap()
+            OptimizableToggle(model: model)
+            ToolbarGap()
             OptimizeStopButton(model: model)
         }
+    }
+}
+
+/// 10 pt gap. `ToolbarSpacer` is newer than macOS 15, so the group uses a fixed spacer.
+private struct ToolbarGap: View {
+    var body: some View {
+        Spacer().frame(width: 10).fixedSize()
+    }
+}
+
+/// Path under the toolbar: folder glyph, middle-truncated path, hairline along the bottom.
+private struct PathStrip: View {
+    var path: String
+
+    var body: some View {
+        labeled
+    }
+
+    private var labeled: some View {
+        stack
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Folder path")
+            .accessibilityValue(path)
+            .accessibilityIdentifier("cueflux.pathStrip")
+    }
+
+    private var stack: some View {
+        VStack(spacing: 0) {
+            row
+            Divider()
+        }
+        .background { Color(nsColor: .windowBackgroundColor) }
+    }
+
+    private var row: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "folder")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            pathText
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 28)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var pathText: some View {
+        Text(path)
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .textSelection(.enabled)
+            .help(path)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("cueflux.pathStrip.path")
     }
 }
 
@@ -173,44 +235,104 @@ private struct ScanStopButton: View {
     }
 }
 
-private struct FilterPicker: View {
+private struct OptimizableToggle: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        styled
-            .accessibilityIdentifier("cueflux.toolbar.filter")
-            .accessibilityLabel("Filter")
-            .accessibilityValue(filterValue)
-            .frame(minWidth: 280)
+        accessible
     }
 
-    private var styled: some View {
-        Picker("Filter", selection: filterBinding) {
-            Text("All Files").tag(ScanListFilter.allFiles)
-            (Text("Needs Optimization ") + Text("\(model.flaggedCount)").monospacedDigit())
-                .tag(ScanListFilter.needsOptimization)
+    private var accessible: some View {
+        framed
+            .accessibilityIdentifier("cueflux.toolbar.optimizable")
+            .accessibilityLabel("Optimizable")
+            .accessibilityValue(voiceOverValue)
+            .accessibilityHint(hint)
+    }
+
+    private var framed: some View {
+        plated
+            .frame(width: 118)
+            .disabled(!model.optimizableToggleEnabled)
+            .help(model.optimizableToggleHelp)
+    }
+
+    private var plated: some View {
+        tinted
+            .background { plate }
+            .overlay { hairline }
+    }
+
+    @ViewBuilder
+    private var tinted: some View {
+        if model.optimizableOnly {
+            toggle
+                .symbolVariant(.fill)
+                .tint(Color.accentColor.opacity(0.18))
+        } else {
+            toggle
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .disabled(!model.filterEnabled)
     }
 
-    private var filterValue: String {
-        if model.filter == .needsOptimization {
-            let count = model.flaggedCount
-            let noun = count == 1 ? "file" : "files"
-            return "Needs Optimization, \(count) \(noun)"
+    @ViewBuilder
+    private var hairline: some View {
+        if model.optimizableOnly {
+            Capsule()
+                .strokeBorder(Color.accentColor, lineWidth: 1)
+                .allowsHitTesting(false)
         }
-        return "All Files"
     }
 
-    private var filterBinding: Binding<ScanListFilter> {
-        Binding(
-            get: { model.filter },
-            set: { next in
-                Task { @MainActor in model.setFilter(next) }
+    private var toggle: some View {
+        Toggle(isOn: isOn) {
+            label
+        }
+        .toggleStyle(.button)
+        .buttonBorderShape(.capsule)
+    }
+
+    private var label: some View {
+        Label {
+            Text("Optimizable")
+                .foregroundStyle(Color.primary)
+        } icon: {
+            Image(systemName: "line.3.horizontal.decrease.circle")
+                .foregroundStyle(iconColor)
+        }
+    }
+
+    private var iconColor: Color {
+        if model.optimizableOnly { return Color.accentColor }
+        return Color.primary
+    }
+
+    @ViewBuilder
+    private var plate: some View {
+        if model.optimizableOnly {
+            ZStack {
+                Capsule().fill(Color.accentColor.opacity(0.18))
+                Capsule().strokeBorder(Color.accentColor, lineWidth: 1)
             }
+        }
+    }
+
+    private var isOn: Binding<Bool> {
+        Binding(
+            get: { model.optimizableOnly },
+            set: { model.setOptimizableOnly($0) }
         )
+    }
+
+    private var voiceOverValue: String {
+        OptimizableToggleCopy.voiceOverValue(
+            on: model.optimizableOnly,
+            enabled: model.optimizableToggleEnabled
+        )
+    }
+
+    private var hint: String {
+        if model.optimizableToggleEnabled { return OptimizableToggleCopy.hint }
+        return OptimizableToggleCopy.disabledHint
     }
 }
 
@@ -218,26 +340,33 @@ private struct OptimizeStopButton: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
+        identified
+    }
+
+    private var identified: some View {
+        control
+            .accessibilityIdentifier("cueflux.toolbar.optimize")
+            .accessibilityLabel(accessibilityName)
+            .modifier(IdleCheckedValue(show: isIdle, count: model.checkedCount))
+    }
+
+    private var control: some View {
         Button(action: toggle) {
             label
         }
         .disabled(isDisabled)
         .help(help)
-        .frame(minWidth: 168)
-        .accessibilityIdentifier("cueflux.toolbar.optimize")
-        .accessibilityLabel(accessibilityName)
-        .accessibilityValue(checkedValue)
+        .frame(minWidth: 112)
     }
 
-    private var checkedValue: String {
-        let count = model.checkedCount
-        return count == 1 ? "1 checked" : "\(count) checked"
+    private var isIdle: Bool {
+        !model.isOptimizing && !model.isStopping
     }
 
     private var accessibilityName: String {
         if model.isStopping { return "Stopping" }
         if model.isOptimizing { return "Stop optimizing" }
-        return "Optimize Selected…"
+        return "Optimize Now"
     }
 
     private var help: String {
@@ -267,7 +396,22 @@ private struct OptimizeStopButton: View {
         } else if model.isOptimizing {
             Label("Stop", systemImage: "stop.fill")
         } else {
-            Label("Optimize Selected…", systemImage: "arrow.up.to.line")
+            Text("Optimize Now")
+        }
+    }
+}
+
+/// Checked count is the accessibility value only while Optimize Now is idle.
+private struct IdleCheckedValue: ViewModifier {
+    var show: Bool
+    var count: Int
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if show {
+            content.accessibilityValue("\(count) checked")
+        } else {
+            content
         }
     }
 }
@@ -286,11 +430,48 @@ private struct ScanCenter: View {
     private var states: some View {
         if model.folder == nil {
             EmptyFolderState(model: model)
+        } else if model.showsNothingToOptimize {
+            NothingOptimizableState(model: model)
         } else if model.showsTable {
             ResultsTable(model: model, selection: $selection)
         } else {
             ReadyScanState(model: model)
         }
+    }
+}
+
+/// Optimizable is on and every readable file already has Cues at the front.
+private struct NothingOptimizableState: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        unavailable
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("cueflux.nothingOptimizable")
+    }
+
+    private var unavailable: some View {
+        ContentUnavailableView {
+            Label(NothingToOptimize.title, systemImage: "checkmark.circle")
+        } description: {
+            descriptionText
+        } actions: {
+            showAll
+        }
+    }
+
+    private var descriptionText: Text {
+        guard let line = model.nothingToOptimizeHiddenLine else {
+            return Text(NothingToOptimize.body)
+        }
+        return Text(NothingToOptimize.body + "\n" + line)
+    }
+
+    private var showAll: some View {
+        Button(NothingToOptimize.showAllTitle) {
+            model.setOptimizableOnly(false)
+        }
+        .accessibilityIdentifier("cueflux.nothingOptimizable.showAll")
     }
 }
 
@@ -375,20 +556,26 @@ private struct ResultsTable: View {
     }
 
     private var checkboxColumn: some TableColumnContent<ScanRow, Never> {
-        TableColumn("") { (row: ScanRow) -> CheckboxCell in
-            CheckboxCell(
-                row: row,
-                checked: model.checks.isChecked(row.file),
-                enabled: OptimizeInteraction.checkboxEnabled(
-                    file: row.file,
-                    scanning: model.isScanning,
-                    optimizing: model.isOptimizing
-                )
-            ) { checked in
-                model.setChecked(path: row.file.url.path, checked)
-            }
+        TableColumn(content: checkboxContent, label: headerLabel)
+            .width(30)
+    }
+
+    private func headerLabel() -> HeaderCheckbox {
+        HeaderCheckbox(model: model)
+    }
+
+    private func checkboxContent(_ row: ScanRow) -> CheckboxCell {
+        CheckboxCell(
+            row: row,
+            checked: model.checks.isChecked(row.file),
+            enabled: OptimizeInteraction.checkboxEnabled(
+                file: row.file,
+                scanning: model.isScanning,
+                optimizing: model.isOptimizing
+            )
+        ) { checked in
+            model.setChecked(path: row.file.url.path, checked)
         }
-        .width(30)
     }
 
     private var rows: [ScanRow] {
@@ -424,7 +611,7 @@ private struct ResultsTable: View {
                 selected: selection.contains(row.id)
             )
         }
-        .width(min: 120, ideal: 230, max: 320)
+        .width(min: 140, ideal: 230, max: 320)
     }
 }
 
@@ -446,6 +633,74 @@ private struct NameCell: View {
             .truncationMode(.middle)
     }
 
+}
+
+/// Tri-state header. `Toggle` cannot show mixed, so this is a plain button.
+private struct HeaderCheckbox: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        hinted
+    }
+
+    private var hinted: some View {
+        identified
+            .modifier(HeaderCheckHint(disabled: isDisabled))
+    }
+
+    private var identified: some View {
+        button
+            .accessibilityIdentifier("cueflux.table.headerCheckbox")
+            .accessibilityLabel(HeaderCheckCopy.label)
+            .accessibilityValue(HeaderCheckCopy.value(announcedState))
+    }
+
+    private var button: some View {
+        Button(action: click) {
+            Image(systemName: symbol)
+                .frame(maxWidth: .infinity, minHeight: 16)
+                .accessibilityHidden(true)
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+    }
+
+    /// Nil means no optimizable rows. Busy is separate: the model still reports a state.
+    private var isDisabled: Bool {
+        model.headerCheckState == nil || model.isBusy
+    }
+
+    private var announcedState: HeaderCheckState? {
+        isDisabled ? nil : model.headerCheckState
+    }
+
+    private var symbol: String {
+        switch model.headerCheckState {
+        case .checked:
+            return "checkmark.square.fill"
+        case .mixed:
+            return "minus.square.fill"
+        case .unchecked, nil:
+            return "square"
+        }
+    }
+
+    private func click() {
+        Task { @MainActor in model.headerCheckClick() }
+    }
+}
+
+private struct HeaderCheckHint: ViewModifier {
+    var disabled: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if disabled {
+            content.accessibilityHint(HeaderCheckCopy.disabledHint)
+        } else {
+            content
+        }
+    }
 }
 
 private struct CheckboxCell: View {
@@ -560,20 +815,91 @@ private struct CuesCell: View {
         case .verifying:
             VerifyingCues(emphasized: emphasized)
         case .optimized:
-            HStack(spacing: 6) {
-                StatusFace(status: .front, selected: selected, emphasized: emphasized)
-                Text("Optimized")
-                    .font(.subheadline)
-                    .foregroundStyle(emphasized ? Color.white : Color.secondary)
-            }
+            OptimizedCues(selected: selected, emphasized: emphasized)
         case let .failed(failure):
-            HStack(spacing: 6) {
-                StatusFace(status: status, selected: selected, emphasized: emphasized)
-                FailedTag(failure: failure, emphasized: emphasized, selected: selected)
-            }
+            FailedCues(
+                status: status,
+                failure: failure,
+                selected: selected,
+                emphasized: emphasized
+            )
         case nil:
             StatusFace(status: status, selected: selected, emphasized: emphasized)
         }
+    }
+}
+
+/// Front stays fully visible. The Optimized tag truncates first.
+private struct OptimizedCues: View {
+    var selected: Bool
+    var emphasized: Bool
+
+    var body: some View {
+        stack
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Cues at front. Optimized.")
+    }
+
+    private var stack: some View {
+        HStack(spacing: 6) {
+            face
+            tag
+        }
+    }
+
+    private var face: some View {
+        StatusFace(status: .front, selected: selected, emphasized: emphasized)
+            .fixedSize()
+            .layoutPriority(2)
+            .accessibilityHidden(true)
+    }
+
+    private var tag: some View {
+        styledTag
+            .help("Cues moved to the front by CueFlux.")
+            .accessibilityIdentifier("cueflux.table.cues.optimizedTag")
+            .accessibilityLabel("Cues at front. Optimized.")
+    }
+
+    private var styledTag: some View {
+        Text("Optimized")
+            .font(.system(size: 11))
+            .foregroundStyle(tagColor)
+            .layoutPriority(0)
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
+    private var tagColor: Color {
+        emphasized ? Color.white : Color.secondary
+    }
+}
+
+/// Status word stays intact. The failure tag truncates and keeps its full text in Help.
+private struct FailedCues: View {
+    var status: CuesStatus
+    var failure: OptimizeFailure
+    var selected: Bool
+    var emphasized: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            face
+            tag
+        }
+    }
+
+    private var face: some View {
+        StatusFace(status: status, selected: selected, emphasized: emphasized)
+            .fixedSize()
+            .layoutPriority(2)
+    }
+
+    private var tag: some View {
+        FailedTag(failure: failure, emphasized: emphasized, selected: selected)
+            .layoutPriority(0)
+            .lineLimit(1)
+            .truncationMode(.tail)
     }
 }
 
@@ -659,22 +985,45 @@ private struct OptimizingCues: View {
     var emphasized: Bool
 
     var body: some View {
+        labeled
+    }
+
+    private var labeled: some View {
+        row
+            .help(label)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(voiceOver)
+    }
+
+    private var row: some View {
         HStack(spacing: 6) {
-            Text(label)
-                .foregroundStyle(emphasized ? Color.white : Color.primary)
-                .lineLimit(1)
-            if let progress {
-                ProgressView(value: progress.fraction)
-                    .progressViewStyle(.linear)
-                    .controlSize(.mini)
-                    .frame(width: 70)
-            } else {
-                ProgressView()
-                    .controlSize(.small)
-            }
+            title
+            meter
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(voiceOver)
+    }
+
+    private var title: some View {
+        Text(label)
+            .foregroundStyle(emphasized ? Color.white : Color.primary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .fixedSize()
+            .layoutPriority(2)
+    }
+
+    @ViewBuilder
+    private var meter: some View {
+        if let progress {
+            ProgressView(value: progress.fraction)
+                .progressViewStyle(.linear)
+                .controlSize(.mini)
+                .frame(maxWidth: 70)
+                .layoutPriority(0)
+        } else {
+            ProgressView()
+                .controlSize(.small)
+                .layoutPriority(0)
+        }
     }
 
     private var label: String {

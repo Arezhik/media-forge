@@ -22,6 +22,9 @@ struct OptimizeSheet: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if content.showReplaceWarning {
+                ReplaceWarningBox()
+            }
             if content.showTrashWarning {
                 TrashWarningBox()
             }
@@ -155,6 +158,25 @@ private struct OriginalsLine: View {
     private var showsChange: Bool {
         line.originalsCaption == OptimizeSheetContent.originalsCaption
             || line.originalsCaption == OptimizeSheetContent.trashCaption
+            || line.originalsCaption == OptimizeSheetContent.replaceCaption
+    }
+}
+
+private struct ReplaceWarningBox: View {
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color.red)
+                .accessibilityHidden(true)
+            Text(LocalizedStringKey(OptimizeSheetContent.replaceWarning))
+                .foregroundStyle(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("cueflux.optimizeSheet.replaceWarning")
     }
 }
 
@@ -191,6 +213,7 @@ private struct SpaceErrorBox: View {
 private struct SheetButtons: View {
     @ObservedObject var model: AppModel
     var content: OptimizeSheetContent
+    @FocusState private var cancelFocused: Bool
 
     var body: some View {
         HStack {
@@ -199,26 +222,38 @@ private struct SheetButtons: View {
                 model.dismissOptimizeSheet()
             }
             .keyboardShortcut(.cancelAction)
+            .focused($cancelFocused)
             .accessibilityIdentifier("cueflux.optimizeSheet.cancel")
             confirm
         }
+        .defaultFocus($cancelFocused, content.isReplace)
     }
 
-    /// The default shortcut is attached only while the button can run. On macOS that shortcut keeps a disabled button active.
+    /// Folder and Trash keep Return as the default, except while the button is blocked.
+    /// Replace is destructive and is not the default, so Return does nothing.
     @ViewBuilder
     private var confirm: some View {
-        if content.blocked {
+        if content.blocked || content.isReplace {
             confirmButton
         } else {
             confirmButton.keyboardShortcut(.defaultAction)
         }
     }
 
+    @ViewBuilder
     private var confirmButton: some View {
-        Button(content.confirmTitle) {
-            model.confirmOptimize()
+        if content.isReplace {
+            Button(content.confirmTitle, role: .destructive) {
+                model.confirmOptimize()
+            }
+            .disabled(content.blocked)
+            .accessibilityIdentifier("cueflux.optimizeSheet.confirm")
+        } else {
+            Button(content.confirmTitle) {
+                model.confirmOptimize()
+            }
+            .disabled(content.blocked)
+            .accessibilityIdentifier("cueflux.optimizeSheet.confirm")
         }
-        .disabled(content.blocked)
-        .accessibilityIdentifier("cueflux.optimizeSheet.confirm")
     }
 }

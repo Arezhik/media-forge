@@ -34,6 +34,7 @@
 		52EE3E2A6F692C4F882D9F47 /* MediaUI in Frameworks */ = {isa = PBXBuildFile; productRef = 4FBCCEC2D03F1073247CC51E /* MediaUI */; };
 		5781E5D2CDB3CABE3C0B47C2 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D64F230A0B0199F3FCDB554 /* SettingsView.swift */; };
 		586EBD540DBF68C9A0C7A5E2 /* zutil.c in Sources */ = {isa = PBXBuildFile; fileRef = 1E9A9DAE48EB980A0F762FBD /* zutil.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		59ADC588DA7FE64E04ECB2D6 /* SettingsComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0A067747AD69CE5AB22907 /* SettingsComponent.swift */; };
 		5AE5935A6BEFC81F89FAABB3 /* EmptyStateComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF5428692BB1FC5A29FA27C9 /* EmptyStateComponent.swift */; };
 		5E071D50C4A10AA4E4EBF5ED /* urlpart.c in Sources */ = {isa = PBXBuildFile; fileRef = ED0C623F77E5066190354A59 /* urlpart.c */; };
 		6557C4C360850CF3AB1B17E2 /* matroskablock.c in Sources */ = {isa = PBXBuildFile; fileRef = F52646E5FA84068F9467D343 /* matroskablock.c */; };
@@ -59,6 +60,7 @@
 		A69D8B64B2C2CBFB2C757C43 /* ebmlstring.c in Sources */ = {isa = PBXBuildFile; fileRef = E0B1B8C2FD5620FDC52631C6 /* ebmlstring.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
 		A850BB96D4869AACFE8D7717 /* blocksort.c in Sources */ = {isa = PBXBuildFile; fileRef = 4AD43465A69EA3F6CDAC8FB2 /* blocksort.c */; };
 		AB5373BD0395540ADC09AA2A /* tools.c in Sources */ = {isa = PBXBuildFile; fileRef = 9D716953F49004CB9905D13B /* tools.c */; };
+		B081ECC04BB6AC683C1FA26C /* SettingsOriginalsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01D6E83CDBAC9B71F50122A /* SettingsOriginalsUITests.swift */; };
 		B468F3AB4B3CBC3602C5DB62 /* MediaTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 76BCC15BAB1AF2FD5DCB2E1D /* MediaTesting */; };
 		B65EF93CF8513A87E9E06937 /* array.c in Sources */ = {isa = PBXBuildFile; fileRef = C677E8FC06892146488ABA44 /* array.c */; };
 		B763435DD25A954B2C8CC93C /* ScanRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46859A2BCB97D232F0861500 /* ScanRow.swift */; };
@@ -155,6 +157,7 @@
 		9D716953F49004CB9905D13B /* tools.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = tools.c; sourceTree = "<group>"; };
 		A0F4D873249AA87C3AB60722 /* strtypes.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = strtypes.c; sourceTree = "<group>"; };
 		A1375D7BE83CD36245100452 /* DebugLogSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLogSupport.swift; sourceTree = "<group>"; };
+		AB0A067747AD69CE5AB22907 /* SettingsComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsComponent.swift; sourceTree = "<group>"; };
 		ABBFA09992EB0D6CDCEB3451 /* node.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = node.c; sourceTree = "<group>"; };
 		AC3A80C2372E004B0A7DE640 /* CueFluxUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CueFluxUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AC9A3023C2951C8FD754F664 /* bzlib.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bzlib.c; sourceTree = "<group>"; };
@@ -163,6 +166,7 @@
 		B50736B3480FE2FF5F516D86 /* huffman.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = huffman.c; sourceTree = "<group>"; };
 		B944DD08F1CD56E9FAC8E4F1 /* stream_stdio.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = stream_stdio.c; sourceTree = "<group>"; };
 		BF3274549F062B52E33BFBCD /* inffast.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = inffast.c; sourceTree = "<group>"; };
+		C01D6E83CDBAC9B71F50122A /* SettingsOriginalsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsOriginalsUITests.swift; sourceTree = "<group>"; };
 		C08F9A3F1ADAB56D1D4C9955 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		C40FF33178AAA438975E3C56 /* parser2.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = parser2.c; sourceTree = "<group>"; };
 		C43FA0A121C15CA6590996CC /* date_libc.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = date_libc.c; sourceTree = "<group>"; };
@@ -382,6 +386,7 @@
 			isa = PBXGroup;
 			children = (
 				F490D780C4F30DE61066AF4B /* MainWindowSmokeUITests.swift */,
+				C01D6E83CDBAC9B71F50122A /* SettingsOriginalsUITests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -425,6 +430,7 @@
 			isa = PBXGroup;
 			children = (
 				FF5428692BB1FC5A29FA27C9 /* EmptyStateComponent.swift */,
+				AB0A067747AD69CE5AB22907 /* SettingsComponent.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -632,6 +638,8 @@
 				5AE5935A6BEFC81F89FAABB3 /* EmptyStateComponent.swift in Sources */,
 				0FF9703496E0DB707B7AD3B9 /* MainWindowPage.swift in Sources */,
 				DD26FEF6C674F9AFEA4DDEC5 /* MainWindowSmokeUITests.swift in Sources */,
+				59ADC588DA7FE64E04ECB2D6 /* SettingsComponent.swift in Sources */,
+				B081ECC04BB6AC683C1FA26C /* SettingsOriginalsUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

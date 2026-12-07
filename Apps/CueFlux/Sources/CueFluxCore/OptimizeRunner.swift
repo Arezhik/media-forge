@@ -1,10 +1,14 @@
 import Foundation
 import MediaCore
+#if os(Linux)
+import Glibc
+#endif
 
 public enum ReplaceKind: String, Equatable, Sendable {
     case originals = "Originals"
     case trash = "Trash"
     case trashFellBackToOriginals = "Trash→Originals fallback"
+    case replaced = "Replace"
 }
 
 public struct OptimizeEnvironment: Sendable {
@@ -13,19 +17,25 @@ public struct OptimizeEnvironment: Sendable {
     public var trash: @Sendable (URL) throws -> URL
     public var volumeName: @Sendable (URL) -> String
     public var now: @Sendable () -> Date
+    /// Swaps the optimized temp over the original. The first URL is the original; the second is the temp.
+    public var replaceItem: @Sendable (URL, URL) throws -> Void
 
     public init(
         freeBytes: @escaping @Sendable (URL) -> Int64?,
         hasTrash: @escaping @Sendable (URL) -> Bool,
         trash: @escaping @Sendable (URL) throws -> URL,
         volumeName: @escaping @Sendable (URL) -> String,
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        replaceItem: @escaping @Sendable (URL, URL) throws -> Void = { original, temp in
+            try FileReplacer.swapInPlace(original: original, with: temp)
+        }
     ) {
         self.freeBytes = freeBytes
         self.hasTrash = hasTrash
         self.trash = trash
         self.volumeName = volumeName
         self.now = now
+        self.replaceItem = replaceItem
     }
 }
 
@@ -120,7 +130,7 @@ public struct OptimizeRunner: Sendable {
         self.stop = stop
     }
 
-    public func run(files: [ScannedFile], moveOriginalsToTrash: Bool) -> AsyncStream<OptimizeEvent> {
+    public func run(files: [ScannedFile], originals: OriginalsMode) -> AsyncStream<OptimizeEvent> {
         let mkclean = self.mkclean
         let gate = self.gate
         let inspector = self.inspector
@@ -146,7 +156,7 @@ public struct OptimizeRunner: Sendable {
                     let started = environment.now()
                     let outcome = await Self.process(
                         file: job,
-                        moveOriginalsToTrash: moveOriginalsToTrash,
+                        originals: originals,
                         mkclean: mkclean,
                         gate: gate,
                         inspector: inspector,
@@ -163,7 +173,14 @@ public struct OptimizeRunner: Sendable {
                     switch outcome {
                     case let .optimized(kind):
                         optimized += 1
-                        if kind == .trash { movedToTrash = true } else { usedOriginals = true }
+                        switch kind {
+                        case .trash:
+                            movedToTrash = true
+                        case .originals, .trashFellBackToOriginals:
+                            usedOriginals = true
+                        case .replaced:
+                            break
+                        }
                         continuation.yield(.update(path: job.url.path, activity: .optimized))
                         let line = OptimizeLogLine(
                             name: job.name,
@@ -189,7 +206,7 @@ public struct OptimizeRunner: Sendable {
                     case .cancelled:
                         let line = OptimizeLogLine(
                             name: job.name,
-                            strategy: Self.intendedStrategy(moveOriginalsToTrash: moveOriginalsToTrash, hasTrash: environment.hasTrash(job.url)),
+                            strategy: Self.intendedStrategy(originals: originals, hasTrash: environment.hasTrash(job.url)),
                             result: "Cancelled",
                             bytes: job.size,
                             seconds: seconds
@@ -231,7 +248,7 @@ public struct OptimizeRunner: Sendable {
 
     private static func process(
         file: ScannedFile,
-        moveOriginalsToTrash: Bool,
+        originals: OriginalsMode,
         mkclean: any MkcleanRunning,
         gate: VolumeReadGate,
         inspector: CuesInspector,
@@ -240,7 +257,7 @@ public struct OptimizeRunner: Sendable {
         reportProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         reportVerifying: @escaping @Sendable () -> Void
     ) async -> StepOutcome {
-        let strategy = intendedStrategy(moveOriginalsToTrash: moveOriginalsToTrash, hasTrash: environment.hasTrash(file.url))
+        let strategy = intendedStrategy(originals: originals, hasTrash: environment.hasTrash(file.url))
         let temp = OptimizeTemp.url(beside: file.url)
         let volumeKind = await gate.decision(for: file.url.path).kind
         do {
@@ -248,7 +265,7 @@ public struct OptimizeRunner: Sendable {
                 try await runFile(
                     file: file,
                     temp: temp,
-                    moveOriginalsToTrash: moveOriginalsToTrash,
+                    originals: originals,
                     mkclean: mkclean,
                     inspector: inspector,
                     environment: environment,
@@ -277,7 +294,7 @@ public struct OptimizeRunner: Sendable {
     private static func runFile(
         file: ScannedFile,
         temp: URL,
-        moveOriginalsToTrash: Bool,
+        originals: OriginalsMode,
         mkclean: any MkcleanRunning,
         inspector: CuesInspector,
         environment: OptimizeEnvironment,
@@ -357,34 +374,43 @@ public struct OptimizeRunner: Sendable {
             return try FileReplacer.replace(
                 original: file.url,
                 temp: temp,
-                preferTrash: moveOriginalsToTrash,
+                originals: originals,
                 hasTrash: environment.hasTrash(file.url),
-                trash: environment.trash
+                trash: environment.trash,
+                replaceItem: environment.replaceItem
             )
         } catch let error as VolumeTrashError {
-            let destination = moveOriginalsToTrash ? "the Trash" : "Originals"
+            let destination = originals == .trash ? "the Trash" : "Originals"
             switch error {
             case .noTrash:
                 return try FileReplacer.replace(
                     original: file.url,
                     temp: temp,
-                    preferTrash: false,
+                    originals: .folder,
                     hasTrash: false,
-                    trash: environment.trash
+                    trash: environment.trash,
+                    replaceItem: environment.replaceItem
                 )
             case let .failed(reason):
                 throw OptimizeFailure.couldNotMove(destination: destination, reason: reason)
             }
         } catch let error as ReplaceFailure {
-            let destination = moveOriginalsToTrash ? "the Trash" : "Originals"
+            let destination = originals == .trash ? "the Trash" : "Originals"
             throw OptimizeFailure.couldNotMove(destination: destination, reason: error.reason)
         }
     }
 
-    static func intendedStrategy(moveOriginalsToTrash: Bool, hasTrash: Bool) -> String {
-        if moveOriginalsToTrash && hasTrash { return ReplaceKind.trash.rawValue }
-        if moveOriginalsToTrash { return ReplaceKind.trashFellBackToOriginals.rawValue }
-        return ReplaceKind.originals.rawValue
+    static func intendedStrategy(originals: OriginalsMode, hasTrash: Bool) -> String {
+        switch originals {
+        case .replace:
+            return ReplaceKind.replaced.rawValue
+        case .trash where hasTrash:
+            return ReplaceKind.trash.rawValue
+        case .trash:
+            return ReplaceKind.trashFellBackToOriginals.rawValue
+        case .folder:
+            return ReplaceKind.originals.rawValue
+        }
     }
 }
 
@@ -473,13 +499,37 @@ public struct ReplaceFailure: Error, Equatable {
 }
 
 public enum FileReplacer {
+    /// Atomically puts the temp in the original's place. Same folder, so a rename replaces the file.
+    /// Public so the default `replaceItem` closure can call it. Default arguments may only reference public symbols.
+    public static func swapInPlace(original: URL, with temp: URL) throws {
+        #if os(macOS)
+        _ = try FileManager.default.replaceItemAt(original, withItemAt: temp)
+        #else
+        try PosixReplace.rename(from: temp, to: original)
+        #endif
+    }
+
     public static func replace(
         original: URL,
         temp: URL,
-        preferTrash: Bool,
+        originals: OriginalsMode,
         hasTrash: Bool,
-        trash: @Sendable (URL) throws -> URL
+        trash: @Sendable (URL) throws -> URL,
+        replaceItem: @Sendable (URL, URL) throws -> Void
     ) throws -> ReplaceKind {
+        if originals == .replace {
+            do {
+                try replaceItem(original, temp)
+            } catch let error as ReplaceFailure {
+                try? FileManager.default.removeItem(at: temp)
+                throw OptimizeFailure.couldNotReplace(reason: error.reason)
+            } catch {
+                try? FileManager.default.removeItem(at: temp)
+                throw OptimizeFailure.couldNotReplace(reason: error.localizedDescription)
+            }
+            return .replaced
+        }
+        let preferTrash = originals == .trash
         if preferTrash && hasTrash {
             let parked: URL
             do {
@@ -554,3 +604,23 @@ public enum FileReplacer {
         return parked
     }
 }
+
+#if os(Linux)
+private enum PosixReplace {
+    static func rename(from source: URL, to destination: URL) throws {
+        try source.withUnsafeFileSystemRepresentation { sourcePath in
+            guard let sourcePath else {
+                throw ReplaceFailure(reason: "The file path could not be read.")
+            }
+            try destination.withUnsafeFileSystemRepresentation { destinationPath in
+                guard let destinationPath else {
+                    throw ReplaceFailure(reason: "The file path could not be read.")
+                }
+                if Glibc.rename(sourcePath, destinationPath) != 0 {
+                    throw ReplaceFailure(reason: String(cString: strerror(errno)))
+                }
+            }
+        }
+    }
+}
+#endif

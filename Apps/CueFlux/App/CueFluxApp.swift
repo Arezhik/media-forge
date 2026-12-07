@@ -109,17 +109,12 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(before: .toolbar) {
-            Button("All Files") {
-                model.setFilter(.allFiles)
-            }
-            .keyboardShortcut("1", modifiers: .command)
-            .disabled(!flags.canFilter || flags.filter == .allFiles)
-
-            Button("Needs Optimization") {
-                model.setFilter(.needsOptimization)
-            }
+            Toggle("Optimizable Only", isOn: Binding(
+                get: { flags.optimizableOnly },
+                set: { model.setOptimizableOnly($0) }
+            ))
             .keyboardShortcut("2", modifiers: .command)
-            .disabled(!flags.canFilter || flags.filter == .needsOptimization)
+            .disabled(!flags.canFilter)
 
             Divider()
         }

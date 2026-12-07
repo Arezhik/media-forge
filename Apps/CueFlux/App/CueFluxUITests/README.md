@@ -29,7 +29,7 @@ This app's `BaseUITest` sets `mainWindowIdentifier` to `com.arezhik.CueFlux.main
 
 Only `BaseUITest` overrides `setUp`. A test overrides `prepareFixtures() async throws`. Do not call `app.launch()` in a test. Do not override `tearDown`.
 
-An empty launch shows “Choose a Folder to Scan”. Scan stays disabled. Phase 1 has no Optimize item and no checkbox column.
+An empty launch shows “Choose a Folder to Scan”. Scan stays disabled. Optimize Now shows and stays disabled. The Optimizable toggle shows and stays disabled. There is no path strip.
 
 ## Accessibility identifiers
 
@@ -39,7 +39,7 @@ An empty launch shows “Choose a Folder to Scan”. Scan stays disabled. Phase 
 | `cueflux.readyState` | Folder chosen, not scanned |
 | `cueflux.toolbar.chooseFolder` | Choose Folder… |
 | `cueflux.toolbar.scan` | Scan, or Stop while a scan is running |
-| `cueflux.toolbar.filter` | All Files / Needs Optimization |
+| `cueflux.toolbar.optimizable` | Optimizable |
 | `cueflux.table` | Results table |
 | `cueflux.table.name` | File name |
 | `cueflux.table.folder` | Folder |
@@ -52,6 +52,6 @@ An empty launch shows “Choose a Folder to Scan”. Scan stays disabled. Phase 
 
 ## Tests
 
-`MainWindowSmokeUITests` checks the empty state, an enabled Choose Folder button, a disabled Scan button, and the absence of Optimize and the checkbox column.
+`MainWindowSmokeUITests` checks the empty state, an enabled Choose Folder button, a disabled Scan button, a disabled Optimize Now button, a disabled Optimizable toggle, and no path strip. `SettingsOriginalsUITests` checks the Originals radio group.
 
 Edge cases stay in `CueFluxCoreTests`.
