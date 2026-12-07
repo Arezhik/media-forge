@@ -175,7 +175,7 @@ private final class CommandRunner: @unchecked Sendable {
         let command = ToolCommandFormatting.line(executable: executable, arguments: arguments)
         if isCancelled {
             DebugLog.shared.record(logCategory, "command cancelled \(command)")
-            throw CancellationError()
+            throw MojaveCancelled()
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -188,7 +188,7 @@ private final class CommandRunner: @unchecked Sendable {
         process.standardError = stderrPipe
         guard adopt(process) else {
             DebugLog.shared.record(logCategory, "command cancelled \(command)")
-            throw CancellationError()
+            throw MojaveCancelled()
         }
         DebugLog.shared.record(logCategory, "command \(command)")
         do {
@@ -227,7 +227,7 @@ private final class CommandRunner: @unchecked Sendable {
         }
         if isCancelled {
             DebugLog.shared.record(logCategory, "command cancelled \(command)")
-            throw CancellationError()
+            throw MojaveCancelled()
         }
         return ToolCommandResult(status: status, standardOutput: stdout.data, standardError: stderr.data)
     }
@@ -243,7 +243,7 @@ private final class PipeReader: @unchecked Sendable {
     }
 
     func readToEnd() {
-        data = (try? handle.readToEnd()) ?? Data()
+        data = handle.readDataToEndOfFile()
     }
 }
 

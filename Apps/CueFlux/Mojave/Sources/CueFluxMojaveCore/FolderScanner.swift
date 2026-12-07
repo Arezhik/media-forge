@@ -83,13 +83,13 @@ public struct FolderScanner: Sendable {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 if cancel.isCancelled {
-                    finish.finish(CancellationError())
+                    finish.finish(MojaveCancelled())
                     return
                 }
                 sink.emit(.counting)
                 let listed = try Self.list(folder: folder, scanChildFolders: scanChildFolders, cancel: cancel)
                 if cancel.isCancelled {
-                    finish.finish(CancellationError())
+                    finish.finish(MojaveCancelled())
                     return
                 }
                 scheduler.noteReadGate(for: listed.map(\.url.path))
@@ -143,12 +143,12 @@ public struct FolderScanner: Sendable {
                 }
                 group.wait()
                 if cancel.isCancelled {
-                    finish.finish(CancellationError())
+                    finish.finish(MojaveCancelled())
                     return
                 }
                 finish.finish(nil)
-            } catch is CancellationError {
-                finish.finish(CancellationError())
+            } catch is MojaveCancelled {
+                finish.finish(MojaveCancelled())
             } catch {
                 finish.finish(error)
             }
@@ -181,7 +181,7 @@ public struct FolderScanner: Sendable {
     }
 
     private static func list(folder: URL, scanChildFolders: Bool, cancel: FolderScanCancel) throws -> [ListedFile] {
-        if cancel.isCancelled { throw CancellationError() }
+        if cancel.isCancelled { throw MojaveCancelled() }
         let root = folder
         let manager = FileManager.default
         var isDirectory: ObjCBool = false
@@ -197,7 +197,7 @@ public struct FolderScanner: Sendable {
         } else {
             let names = try manager.contentsOfDirectory(atPath: root.path)
             for name in names {
-                if cancel.isCancelled { throw CancellationError() }
+                if cancel.isCancelled { throw MojaveCancelled() }
                 if Self.isHidden(name) { continue }
                 let url = root.appendingPathComponent(name)
                 var childIsDirectory: ObjCBool = false
@@ -218,7 +218,7 @@ public struct FolderScanner: Sendable {
         found: inout [ListedFile],
         cancel: FolderScanCancel
     ) throws {
-        if cancel.isCancelled { throw CancellationError() }
+        if cancel.isCancelled { throw MojaveCancelled() }
         let names: [String]
         do {
             names = try manager.contentsOfDirectory(atPath: folder.path)
@@ -229,7 +229,7 @@ public struct FolderScanner: Sendable {
             return
         }
         for name in names {
-            if cancel.isCancelled { throw CancellationError() }
+            if cancel.isCancelled { throw MojaveCancelled() }
             if isHidden(name) { continue }
             let url = folder.appendingPathComponent(name)
             var isDirectory: ObjCBool = false
