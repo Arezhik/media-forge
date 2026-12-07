@@ -1,0 +1,203 @@
+# Source of truth for App/CueFlux.xcodeproj. Never hand-edit project.pbxproj:
+# change this file, then run ./scripts/verify-linux.sh cueflux (XcodeGen 2.48.0).
+# A second run must change nothing, and the project must have no TEMP_ object IDs.
+# The Xcode project must not sit next to Package.swift, and the package
+# must not be named CueFlux, or Xcode reports the products as missing.
+name: CueFluxMojave
+options:
+  bundleIdPrefix: com.arezhik
+  deploymentTarget:
+    macOS: "10.14"
+  # Off: with `path: .`, intermediate groups leave files under random TEMP_ IDs
+  # so every `xcodegen generate` writes a different project (same as mkv-forge L33).
+  createIntermediateGroups: false
+  defaultConfig: Release
+settings:
+  # XcodeGen ignores plain keys next to configs:, so project-wide keys go under base:.
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "10.14"
+    SDKROOT: macosx
+    SUPPORTED_PLATFORMS: macosx
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    SWIFT_VERSION: "5.0"
+  configs:
+    Debug:
+      ONLY_ACTIVE_ARCH: NO
+      ARCHS: [x86_64]
+    Release:
+      ONLY_ACTIVE_ARCH: NO
+      ARCHS: [x86_64]
+packages:
+  CorePackage:
+    path: ..
+targets:
+  CueFluxMojave:
+    type: application
+    platform: macOS
+    sources:
+      - path: .
+        includes:
+          - "*.swift"
+          - Info.plist
+      - path: Assets.xcassets
+        buildPhase: resources
+      - path: ThirdPartyNotices.txt
+        buildPhase: resources
+    dependencies:
+      - package: CorePackage
+        product: CueFluxMojaveCore
+      # Sandboxed helper. link: false so the executable is not linked into
+      # the app. embed + copy places it at Contents/Helpers/mkclean.
+      - target: mkclean
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: executables
+          subpath: ../Helpers
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arezhik.CueFlux.Mojave
+        PRODUCT_NAME: CueFlux
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Info.plist
+        CODE_SIGN_ENTITLEMENTS: CueFluxMojave.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Version: the first release is 1.0.0 (1). Closeout must not bump it again.
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: YES
+        ENABLE_HARDENED_RUNTIME: NO
+        INFOPLIST_KEY_CFBundleDisplayName: CueFlux
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        ENABLE_PREVIEWS: NO
+        MACOSX_DEPLOYMENT_TARGET: "10.14"
+      configs:
+        Debug:
+          ONLY_ACTIVE_ARCH: NO
+          ARCHS: [x86_64]
+        Release:
+          ONLY_ACTIVE_ARCH: NO
+          ARCHS: [x86_64]
+    scheme:
+      gatherCoverageData: false
+  mkclean:
+    # Vendored C only. macOS swaps str_osx.c and charconvert_osx.c for the
+    # Linux sources. LZO stays off: matroska_config.h leaves CONFIG_LZO1X undefined.
+    type: tool
+    platform: macOS
+    sources:
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/array/array.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/charconvert/charconvert_osx.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/date/date_libc.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/file/bufstream.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/file/file_libc.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/file/memstream.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/file/stream_stdio.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/file/streams.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/file/tools.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/md5/md5.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/parser/buffer.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/parser/dataheap.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/parser/hotkey.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/parser/nodelookup.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/parser/parser2.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/parser/strtab.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/parser/strtypes.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/parser/urlpart.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/system/ccsystem_posix.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/node/node.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/node/nodetree.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/str/str.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/str/str_osx.c
+      - path: ../../Vendor/mkclean-0.9.0/corec/corec/helpers/zlib
+        includes:
+          - adler32.c
+          - compress.c
+          - crc32.c
+          - deflate.c
+          - inffast.c
+          - inflate.c
+          - inftrees.c
+          - trees.c
+          - uncompr.c
+          - zutil.c
+        compilerFlags: "-DFASTEST -DNO_ERRNO_H"
+      - path: ../../Vendor/mkclean-0.9.0/libebml2
+        includes:
+          - ebmlbinary.c
+          - ebmlcrc.c
+          - ebmldate.c
+          - ebmlelement.c
+          - ebmlmain.c
+          - ebmlmaster.c
+          - ebmlnumber.c
+          - ebmlstring.c
+          - ebmlvoid.c
+        compilerFlags: "-DEBML2_UGLY_HACKS_API"
+      - path: ../../Vendor/mkclean-0.9.0/libmatroska2/bzip2
+        includes:
+          - blocksort.c
+          - bzlib.c
+          - compress.c
+          - crctable.c
+          - decompress.c
+          - huffman.c
+          - randtable.c
+      - path: ../../Vendor/mkclean-0.9.0/libmatroska2/matroska_sem.c
+      - path: ../../Vendor/mkclean-0.9.0/libmatroska2/matroskablock.c
+      - path: ../../Vendor/mkclean-0.9.0/libmatroska2/matroskamain.c
+      - path: ../../Vendor/mkclean-0.9.0/mkclean/mkclean.c
+        compilerFlags: "-DEBML2_UGLY_HACKS_API"
+      - path: mkclean.entitlements
+        buildPhase: none
+    settings:
+      base:
+        PRODUCT_NAME: mkclean
+        PRODUCT_BUNDLE_IDENTIFIER: com.arezhik.CueFlux.Mojave.mkclean
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: mkclean.entitlements
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: YES
+        ENABLE_HARDENED_RUNTIME: NO
+        SKIP_INSTALL: YES
+        MACOSX_DEPLOYMENT_TARGET: "10.14"
+        GCC_TREAT_WARNINGS_AS_ERRORS: NO
+        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+        WARNING_CFLAGS: "-w"
+        OTHER_CFLAGS: ["$(inherited)", "-w"]
+        OTHER_LDFLAGS: ["$(inherited)", "-framework CoreFoundation"]
+        # NDEBUG is a release-style build. corec/portab.h includes
+        # /usr/include/assert.h on TARGET_OSX unless NDEBUG is defined.
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - "$(inherited)"
+          - HAS_EBML2
+          - NDEBUG=1
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/../../Vendor/mkclean-0.9.0/corec"
+          - "$(SRCROOT)/../../Vendor/mkclean-0.9.0/corec/corec"
+          - "$(SRCROOT)/../../Vendor/mkclean-0.9.0/corec/corec/helpers"
+          - "$(SRCROOT)/../../Vendor/mkclean-0.9.0/corec/corec/helpers/zlib"
+          - "$(SRCROOT)/../../Vendor/mkclean-0.9.0/libebml2"
+          - "$(SRCROOT)/../../Vendor/mkclean-0.9.0/libebml2/ebml2"
+          - "$(SRCROOT)/../../Vendor/mkclean-0.9.0/libmatroska2"
+          - "$(SRCROOT)/../../Vendor/mkclean-0.9.0/libmatroska2/matroska2"
+          - "$(SRCROOT)/../../Vendor/mkclean-0.9.0/libmatroska2/bzip2"
+          - "$(SRCROOT)/../../Vendor/mkclean-0.9.0/mkclean"
+      configs:
+        Debug:
+          ONLY_ACTIVE_ARCH: NO
+          ARCHS: [x86_64]
+        Release:
+          ONLY_ACTIVE_ARCH: NO
+          ARCHS: [x86_64]

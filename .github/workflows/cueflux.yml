@@ -1,6 +1,6 @@
 # CueFlux CI for the app at Apps/CueFlux.
-# Three jobs: Linux tests (what cloud agents can also run), macOS tests, and the
-# universal unsigned app with CueFlux-universal.zip as the download.
+# Four jobs: Linux tests (what cloud agents can also run), macOS tests, the
+# universal unsigned app with CueFlux-universal.zip, and the Mojave Intel zip.
 # Swift 6.2.4 is pinned here (container image swift:6.2.4).
 # $GITHUB_WORKSPACE is the monorepo root. Run steps use Apps/CueFlux as the
 # working directory. Build directories, the zip, and upload-artifact paths include
@@ -219,5 +219,87 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: Apps/CueFlux/CueFlux-universal.zip
+          if-no-files-found: error
+          archive: false
+
+  mojave-intel:
+    name: CueFlux Mojave Intel app (10.14)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: Apps/CueFlux
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Resolve local package
+        run: |
+          set -euo pipefail
+          rm -rf "$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave" "$GITHUB_WORKSPACE/Apps/CueFlux/Mojave/.build"
+          set +e
+          LOG=$(xcodebuild \
+            -resolvePackageDependencies \
+            -project "$GITHUB_WORKSPACE/Apps/CueFlux/Mojave/App/CueFluxMojave.xcodeproj" \
+            -scheme CueFluxMojave \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave" 2>&1)
+          code=$?
+          set -e
+          echo "$LOG"
+          test "$code" -eq 0
+          echo "$LOG" | grep -q "CueFluxMojaveKit"
+          echo "$LOG" | grep -qi "resolved source packages"
+          if echo "$LOG" | grep -q "Missing package product"; then
+            echo "Package products did not bind"
+            exit 1
+          fi
+
+      - name: Build Release Intel app
+        run: |
+          xcodebuild \
+            -project "$GITHUB_WORKSPACE/Apps/CueFlux/Mojave/App/CueFluxMojave.xcodeproj" \
+            -scheme CueFluxMojave \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave" \
+            ARCHS="x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Verify x86_64 slice and zip
+        run: |
+          set -euo pipefail
+          APP="$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave/Build/Products/Release/CueFlux.app"
+          if [ ! -d "$APP" ]; then
+            APP="$(find "$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave" -type d -name 'CueFlux.app' | head -1)"
+          fi
+          test -d "$APP"
+          BIN="$APP/Contents/MacOS/CueFlux"
+          test -f "$BIN"
+          test "$(lipo -archs "$BIN")" = "x86_64"
+          MK="$APP/Contents/Helpers/mkclean"
+          test -f "$MK"
+          test "$(lipo -archs "$MK")" = "x86_64"
+          if [ "$(uname -m)" = "arm64" ]; then
+            file "$MK" | grep -q x86_64
+          else
+            "$MK" --version 2>&1 | grep -q '0.9.0'
+          fi
+          INFO="$APP/Contents/Info.plist"
+          plutil -extract CFBundleIdentifier raw "$INFO" | grep -qx com.arezhik.CueFlux.Mojave
+          plutil -extract LSMinimumSystemVersion raw "$INFO" | grep -q '^10.14'
+          ditto -c -k --keepParent "$APP" "$GITHUB_WORKSPACE/Apps/CueFlux/CueFluxMojave-1.1.0-intel.zip"
+          test -s "$GITHUB_WORKSPACE/Apps/CueFlux/CueFluxMojave-1.1.0-intel.zip"
+
+      - name: Upload Intel zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: CueFluxMojave-intel
+          path: Apps/CueFlux/CueFluxMojave-1.1.0-intel.zip
           if-no-files-found: error
           archive: false
