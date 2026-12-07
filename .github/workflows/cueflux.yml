@@ -59,6 +59,12 @@ jobs:
       - name: Build
         run: swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 
+      - name: Mojave API check
+        run: bash Mojave/scripts/check-mojave-apis.sh
+
+      - name: Mojave core build
+        run: swift build --package-path Mojave
+
   macos-tests:
     name: CueFlux macOS tests
     runs-on: macos-latest
@@ -71,6 +77,9 @@ jobs:
 
       - name: Test
         run: swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+
+      - name: Mojave core build (x86_64, macOS 10.14)
+        run: swift build --package-path Mojave --arch x86_64
 
   macos:
     name: CueFlux macOS universal app
