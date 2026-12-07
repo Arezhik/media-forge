@@ -285,7 +285,7 @@ final class MkcleanProcess: @unchecked Sendable {
         arguments: [String],
         onProgress: @escaping @Sendable (OptimizeProgress) -> Void
     ) throws -> MkcleanRunResult {
-        if isCancelled { throw CancellationError() }
+        if isCancelled { throw MojaveCancelled() }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
@@ -295,7 +295,7 @@ final class MkcleanProcess: @unchecked Sendable {
         let stderrPipe = Pipe()
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
-        guard adopt(process) else { throw CancellationError() }
+        guard adopt(process) else { throw MojaveCancelled() }
         do {
             try process.run()
         } catch {
@@ -311,7 +311,7 @@ final class MkcleanProcess: @unchecked Sendable {
         collector.readUntilExit(process)
         let status = process.terminationStatus
         forget()
-        if isCancelled { throw CancellationError() }
+        if isCancelled { throw MojaveCancelled() }
         return MkcleanRunResult(status: status, arguments: arguments)
     }
 }
@@ -351,13 +351,8 @@ final class MkcleanOutputCollector: @unchecked Sendable {
     private func drain(_ handle: FileHandle, parseProgress: Bool) {
         var buffer = MkcleanProgressBuffer()
         while true {
-            let chunk: Data
-            do {
-                guard let read = try handle.read(upToCount: 4096), !read.isEmpty else { break }
-                chunk = read
-            } catch {
-                break
-            }
+            let chunk = handle.readData(ofLength: 4096)
+            if chunk.isEmpty { break }
             guard parseProgress else { continue }
             let text = String(data: chunk, encoding: .utf8) ?? ""
             guard !text.isEmpty else { continue }

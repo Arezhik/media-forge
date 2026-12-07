@@ -283,7 +283,7 @@ public struct OptimizeRunner: Sendable {
                 )
             }
             return .optimized(kind)
-        } catch is CancellationError {
+        } catch is MojaveCancelled {
             try? FileManager.default.removeItem(at: temp)
             return .cancelled
         } catch let failure as OptimizeFailure {
@@ -310,7 +310,7 @@ public struct OptimizeRunner: Sendable {
         reportProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         reportVerifying: @escaping @Sendable () -> Void
     ) throws -> ReplaceKind {
-        if stop.isAborting() { throw CancellationError() }
+        if stop.isAborting() { throw MojaveCancelled() }
         if FileManager.default.fileExists(atPath: temp.path) {
             try? FileManager.default.removeItem(at: temp)
         }
@@ -337,15 +337,15 @@ public struct OptimizeRunner: Sendable {
                     DebugLog.shared.record(.mkv, line)
                 }
             }
-        } catch is CancellationError {
-            throw CancellationError()
+        } catch is MojaveCancelled {
+            throw MojaveCancelled()
         } catch {
             if !FileManager.default.fileExists(atPath: file.url.path) {
                 throw OptimizeFailure.shareDropped(volume: environment.volumeName(file.url))
             }
             throw OptimizeFailure.mkclean(code: -1)
         }
-        if stop.isRequested() || stop.isAborting() { throw CancellationError() }
+        if stop.isRequested() || stop.isAborting() { throw MojaveCancelled() }
         guard result.status == 0 else {
             throw OptimizeFailure.mkclean(code: result.status)
         }
@@ -374,7 +374,7 @@ public struct OptimizeRunner: Sendable {
         if let reason = MatroskaSummaryReader.difference(originalSummary, candidateSummary) {
             throw OptimizeFailure.verify(reason)
         }
-        if stop.isRequested() || stop.isAborting() { throw CancellationError() }
+        if stop.isRequested() || stop.isAborting() { throw MojaveCancelled() }
         do {
             return try FileReplacer.replace(
                 original: file.url,

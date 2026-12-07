@@ -311,8 +311,8 @@ enum RotationalMedium {
 
     private static func mediumType(bsdName: String) -> Bool? {
         bsdName.withCString { name in
-            guard let matching = IOBSDNameMatching(kIOMainPortDefault, 0, name) else { return nil }
-            let service = IOServiceGetMatchingService(kIOMainPortDefault, matching)
+            guard let matching = IOBSDNameMatching(kIOMasterPortDefault, 0, name) else { return nil }
+            let service = IOServiceGetMatchingService(kIOMasterPortDefault, matching)
             if service == IO_OBJECT_NULL { return nil }
             defer { IOObjectRelease(service) }
             return "IOService".withCString { plane in

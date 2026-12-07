@@ -375,9 +375,9 @@ public struct CuesByteSource: Sendable {
     private static func fileRead(_ url: URL, _ offset: UInt64, _ count: Int) throws -> Data {
         if count <= 0 { return Data() }
         let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        try handle.seek(toOffset: offset)
-        return try handle.read(upToCount: count) ?? Data()
+        defer { handle.closeFile() }
+        handle.seek(toFileOffset: offset)
+        return handle.readData(ofLength: count)
     }
 }
 

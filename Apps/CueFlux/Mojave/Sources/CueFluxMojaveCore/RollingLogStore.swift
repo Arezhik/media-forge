@@ -52,13 +52,9 @@ public final class RollingLogStore: @unchecked Sendable {
         let url = activeURL
         if FileManager.default.fileExists(atPath: url.path),
            let handle = FileHandle(forWritingAtPath: url.path) {
-            do {
-                _ = try handle.seekToEnd()
-                try handle.write(contentsOf: data)
-                try handle.close()
-            } catch {
-                try? handle.close()
-            }
+            _ = handle.seekToEndOfFile()
+            handle.write(data)
+            handle.closeFile()
             return
         }
         try? data.write(to: url)
