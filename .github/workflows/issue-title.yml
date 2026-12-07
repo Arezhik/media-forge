@@ -207,7 +207,7 @@ jobs:
               }
               const url = [
                 "https://api2.cursor.sh/automations/webhook/",
-                "a26c314a-f88e-5aa8-b5b2-3557cb765b6c",
+                "82ab5db6-b001-533d-a7dd-2e361e94faec",
               ].join("");
               const response = await fetch(url, {
                 method: "POST",
