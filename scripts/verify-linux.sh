@@ -84,6 +84,24 @@ EOF
   )
 }
 
+verify_cueflux_mojave() {
+  echo "verify-linux: running Mojave API check"
+  bash "$REPO/Apps/CueFlux/Mojave/scripts/check-mojave-apis.sh"
+  if command -v swift >/dev/null 2>&1; then
+    echo "verify-linux: running swift build --package-path Apps/CueFlux/Mojave"
+    (
+      cd "$REPO"
+      swift build --package-path Apps/CueFlux/Mojave
+    )
+  else
+    cat <<'EOF'
+verify-linux: swift is not on PATH.
+GitHub Actions will run:
+  swift build --package-path Apps/CueFlux/Mojave
+EOF
+  fi
+}
+
 verify_app() {
   local app="$1"
   local app_root
@@ -170,10 +188,15 @@ case "$TARGET" in
     verify_app mp4subrip
     verify_app pgs2srt
     verify_app cueflux
+    verify_cueflux_mojave
     verify_app mediaforgecatalog
     echo "verify-linux: all targets passed"
     ;;
-  mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog)
+  cueflux)
+    verify_app cueflux
+    verify_cueflux_mojave
+    ;;
+  mkvforge|mp4subrip|pgs2srt|mediaforgecatalog)
     verify_app "$TARGET"
     ;;
 esac
