@@ -1,24 +1,150 @@
 import AppKit
-import CueFluxMojaveCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var window: NSWindow?
-    /// Keeps CueFluxMojaveCore linked. Stage #104 builds the real window.
-    private let coreSymbol = MkcleanVersionBanner.self
+    private var model: AppModel!
+    private var controller: MainWindowController?
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+        model = AppModel()
+        installMenus()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        _ = coreSymbol
-        NSWindow.allowsAutomaticWindowTabbing = false
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 960, height: 600),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = "CueFlux"
-        window.minSize = NSSize(width: 760, height: 480)
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        self.window = window
+        let controller = MainWindowController(model: model)
+        controller.showWindow(nil)
+        self.controller = controller
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        model.shouldTerminate()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model.willTerminate()
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        let flags = model.commands.flags
+        switch menuItem.action {
+        case #selector(chooseFolder(_:)):
+            return flags.canChooseFolder
+        case #selector(scan(_:)):
+            return flags.canScan
+        case #selector(stop(_:)):
+            return flags.isScanning || flags.isOptimizing
+        case #selector(copyPaths(_:)):
+            if NSApp.keyWindow?.firstResponder is NSTextView { return true }
+            return flags.canCopyPath
+        case #selector(selectAllOptimizable(_:)):
+            return flags.canSelectAllOptimizable
+        case #selector(deselectAll(_:)):
+            return flags.canDeselectAll
+        case #selector(toggleOptimizableOnly(_:)):
+            menuItem.state = flags.optimizableOnly ? .on : .off
+            return flags.canFilter
+        default:
+            return true
+        }
+    }
+
+    @objc func openPreferences(_ sender: Any?) {}
+
+    @objc private func chooseFolder(_ sender: Any?) { model.chooseFolder() }
+
+    @objc private func scan(_ sender: Any?) { model.scan() }
+
+    @objc private func stop(_ sender: Any?) { model.stopCurrent() }
+
+    @objc private func copyPaths(_ sender: Any?) {
+        if let text = NSApp.keyWindow?.firstResponder as? NSTextView {
+            text.copy(sender)
+            return
+        }
+        model.copySelectedPaths()
+    }
+
+    @objc private func selectAllOptimizable(_ sender: Any?) { model.selectAllOptimizable() }
+
+    @objc private func deselectAll(_ sender: Any?) { model.deselectAll() }
+
+    @objc private func toggleOptimizableOnly(_ sender: Any?) {
+        model.setOptimizableOnly(!model.optimizableOnly)
+    }
+
+    private func installMenus() {
+        let main = NSMenu()
+        add(appMenu(), to: main)
+        add(fileMenu(), to: main)
+        add(editMenu(), to: main)
+        add(viewMenu(), to: main)
+        add(windowMenu(), to: main)
+        NSApp.mainMenu = main
+    }
+
+    private func add(_ menu: NSMenu, to main: NSMenu) {
+        let item = NSMenuItem()
+        item.submenu = menu
+        item.title = menu.title
+        main.addItem(item)
+    }
+
+    private func appMenu() -> NSMenu {
+        let menu = NSMenu(title: "CueFlux")
+        let about = NSMenuItem(title: "About CueFlux", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        about.target = NSApp
+        menu.addItem(about)
+        menu.addItem(.separator())
+        menu.addItem(item("Preferences…", action: #selector(openPreferences(_:)), key: ","))
+        menu.addItem(.separator())
+        let hide = NSMenuItem(title: "Hide CueFlux", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        hide.target = NSApp
+        menu.addItem(hide)
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "Quit CueFlux", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApp
+        menu.addItem(quit)
+        return menu
+    }
+
+    private func fileMenu() -> NSMenu {
+        let menu = NSMenu(title: "File")
+        menu.addItem(item("Choose Folder…", action: #selector(chooseFolder(_:)), key: "o"))
+        menu.addItem(item("Scan", action: #selector(scan(_:)), key: "r"))
+        menu.addItem(item("Stop", action: #selector(stop(_:)), key: "."))
+        return menu
+    }
+
+    private func editMenu() -> NSMenu {
+        let menu = NSMenu(title: "Edit")
+        menu.addItem(item("Copy", action: #selector(copyPaths(_:)), key: "c"))
+        menu.addItem(item("Select All Optimizable", action: #selector(selectAllOptimizable(_:)), key: "", id: "cueflux.menu.selectAllOptimizable"))
+        menu.addItem(item("Deselect All", action: #selector(deselectAll(_:)), key: "", id: "cueflux.menu.deselectAll"))
+        return menu
+    }
+
+    private func viewMenu() -> NSMenu {
+        let menu = NSMenu(title: "View")
+        menu.addItem(item("Optimizable Only", action: #selector(toggleOptimizableOnly(_:)), key: "2"))
+        return menu
+    }
+
+    private func windowMenu() -> NSMenu {
+        let menu = NSMenu(title: "Window")
+        menu.addItem(NSMenuItem(title: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m"))
+        menu.addItem(NSMenuItem(title: "Zoom", action: #selector(NSWindow.zoom(_:)), keyEquivalent: ""))
+        NSApp.windowsMenu = menu
+        return menu
+    }
+
+    private func item(_ title: String, action: Selector, key: String, id: String? = nil) -> NSMenuItem {
+        let menuItem = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        menuItem.target = self
+        if let id { menuItem.identifier = NSUserInterfaceItemIdentifier(id) }
+        return menuItem
     }
 }

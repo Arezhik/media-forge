@@ -413,6 +413,12 @@ final class AppModel {
         publish()
     }
 
+    func dismissBanner() {
+        guard banner != nil else { return }
+        banner = nil
+        publish()
+    }
+
     func dismissNoTrashNote() {
         noTrashDismissed = true
         publish()
@@ -925,7 +931,7 @@ final class AppModel {
 
     @discardableResult
     private func presentQuitAlert() -> Bool {
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
         guard let window = resolvedMainWindow() else { return false }
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)

@@ -127,7 +127,7 @@ final class ResultsTableController: NSObject, NSTableViewDataSource, NSTableView
         tableView.addTableColumn(column)
     }
 
-    private func visibleRow(_ row: Int) -> ScanRow? {
+    func visibleRow(_ row: Int) -> ScanRow? {
         guard let rows = model?.visibleRows, row >= 0, row < rows.count else { return nil }
         return rows[row]
     }
