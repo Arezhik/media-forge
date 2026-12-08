@@ -1,4 +1,5 @@
 import AppKit
+import CueFluxMojaveCore
 
 /// Warning, outcome, and no-trash banners. One is visible at a time.
 final class BannerView: NSView {
