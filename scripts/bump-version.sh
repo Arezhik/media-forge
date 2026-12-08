@@ -13,7 +13,7 @@
 #                                                       (for example origin/main after another
 #                                                       PR merged a bump first)
 #
-# <app> is exactly one of: mkvforge, mp4subrip, pgs2srt, cueflux, or mediaforgecatalog.
+# <app> is exactly one of: mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, or recast.
 # Apps/<App>/scripts/bump-version.sh is a wrapper that adds the app name and
 # forwards every argument here.
 #
@@ -23,7 +23,7 @@
 #   major  major enhancement or breaking change   0.2.0 -> 1.0.0
 #   A new phase is usually a minor bump; 1.0.0 is the v1 release.
 #   Every bump also adds 1 to the build number. Docs-only or CI-only PRs don't bump.
-#   Tags: per-app <app>-vX.Y.Z (mkvforge-vX.Y.Z, mp4subrip-vX.Y.Z, pgs2srt-vX.Y.Z, cueflux-vX.Y.Z).
+#   Tags: per-app <app>-vX.Y.Z (mkvforge-vX.Y.Z, mp4subrip-vX.Y.Z, pgs2srt-vX.Y.Z, cueflux-vX.Y.Z, recast-vX.Y.Z).
 #   mediaforgecatalog is an internal catalog and is not released.
 #   Never a bare vX.Y.Z.
 #
@@ -35,7 +35,7 @@
 #
 # The version lives in: App/*.xcodeproj/project.pbxproj (MARKETING_VERSION and
 # CURRENT_PROJECT_VERSION, Debug and Release) and App/project.yml (the same keys).
-# MKV Forge, MP4SubRip, and CueFlux require CHANGELOG.md. PGS2SRT has no CHANGELOG.md;
+# MKV Forge, MP4SubRip, CueFlux, and Recast require CHANGELOG.md. PGS2SRT has no CHANGELOG.md;
 # --check still requires project.pbxproj and project.yml to agree, and a bump does
 # not create a changelog. --check-against allows an unchanged version and build
 # (docs-only or CI-only). The build must rise when the version changes, and the
@@ -85,7 +85,12 @@ case "$APP" in
     TAG_PREFIX="cueflux-v"
     CHANGELOG_REQUIRED=1
     ;;
-  *) die "unknown app '$APP' (use mkvforge, mp4subrip, pgs2srt, cueflux, or mediaforgecatalog)" ;;
+  recast)
+    APP_DIR="Apps/Recast"
+    TAG_PREFIX="recast-v"
+    CHANGELOG_REQUIRED=1
+    ;;
+  *) die "unknown app '$APP' (use mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, or recast)" ;;
 esac
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
