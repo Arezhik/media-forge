@@ -1,0 +1,3 @@
+# Recast
+
+Recast is a native macOS app (SwiftUI, macOS 15 or later) that pairs file names from a source folder with the files in a target folder and renames the target files in place. Names sort in plain UTF-8 byte order. The source folder is never modified, hidden names are skipped along with subfolders, symlinks, and packages, and a clash blocks the run. Renames use a two-phase move with rollback and undo. Version 1.0.0 (build 1). Open `Apps/Recast/App/Recast.xcodeproj`. The package `RecastKit` (module `RecastCore`) holds the engine. Workflow: `.github/workflows/recast.yml`. Tags: `recast-vX.Y.Z`.

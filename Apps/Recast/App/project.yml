@@ -1,0 +1,120 @@
+# Source of truth for App/Recast.xcodeproj. Never hand-edit project.pbxproj:
+# change this file, then run ./scripts/verify-linux.sh (XcodeGen 2.48.0)
+# from Apps/Recast (the folder reference is named Recast). A second run must
+# change nothing, and the project must have no TEMP_ object IDs.
+# The Xcode project must not sit next to Package.swift, and the package
+# must not be named Recast, or Xcode reports the products as missing.
+name: Recast
+options:
+  bundleIdPrefix: com.arezhik
+  deploymentTarget:
+    macOS: "15.0"
+  # Off: with `path: .`, intermediate groups leave files under random TEMP_ IDs
+  # so every `xcodegen generate` writes a different project (same as mkv-forge L33).
+  createIntermediateGroups: false
+  defaultConfig: Release
+settings:
+  # XcodeGen ignores plain keys next to configs:, so project-wide keys go under base:.
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    SDKROOT: macosx
+    SUPPORTED_PLATFORMS: macosx
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    SWIFT_VERSION: "5.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+  configs:
+    Debug:
+      # Do not set ARCHS here. Debug follows the run destination (My Mac),
+      # so the app and the package module are the same chip.
+      ONLY_ACTIVE_ARCH: YES
+    Release:
+      ONLY_ACTIVE_ARCH: NO
+packages:
+  CorePackage:
+    path: ..
+  MediaForge:
+    path: ../../../Packages/MediaForge
+targets:
+  Recast:
+    type: application
+    platform: macOS
+    sources:
+      - path: .
+        includes:
+          - "*.swift"
+          - Info.plist
+        excludes:
+          - "RecastUITests/**"
+      - path: Assets.xcassets
+        buildPhase: resources
+    # App Sandbox stays off. No entitlements file.
+    dependencies:
+      - package: CorePackage
+        product: RecastCore
+      - package: MediaForge
+        product: MediaCore
+      - package: MediaForge
+        product: MediaUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arezhik.Recast
+        PRODUCT_NAME: Recast
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Version: change with scripts/bump-version.sh only, so this file and the
+        # .xcodeproj stay in sync. MARKETING_VERSION is what users see (MAJOR.MINOR.PATCH).
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: YES
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        INFOPLIST_KEY_CFBundleDisplayName: Recast
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        ENABLE_PREVIEWS: YES
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
+      configs:
+        Debug:
+          ONLY_ACTIVE_ARCH: YES
+        Release:
+          ONLY_ACTIVE_ARCH: NO
+          ARCHS: [arm64, x86_64]
+    scheme:
+      gatherCoverageData: false
+  RecastUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: RecastUITests
+        excludes:
+          - "README.md"
+          - "**/*.md"
+    dependencies:
+      - target: Recast
+      - package: MediaForge
+        product: MediaTesting
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arezhik.RecastUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Recast
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
+schemes:
+  Recast-UITests:
+    build:
+      targets:
+        Recast: all
+        RecastUITests: [test]
+    test:
+      targets:
+        - RecastUITests

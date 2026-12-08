@@ -22,6 +22,7 @@ jobs:
   linux:
     name: CueFlux Linux tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: Apps/CueFlux
@@ -68,6 +69,7 @@ jobs:
   macos-tests:
     name: CueFlux macOS tests
     runs-on: macos-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: Apps/CueFlux
@@ -75,8 +77,76 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
 
+      # temporary diagnostic for #118, remove once the cause is fixed
       - name: Test
-        run: swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          DIAG="$RUNNER_TEMP/hang-diag"
+          mkdir -p "$DIAG"
+
+          # Build outside the 3-minute hang window. Fail the step if the build fails.
+          swift build --build-tests -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors || exit $?
+
+          # The watcher must not run under set -e. The step exits with the test status, or 1 if hung.
+          set +e
+          NSUnbufferedIO=YES swift test --skip-build --no-parallel > >(tee "$DIAG/test.log") 2>&1 &
+          TEST_PID=$!
+          START=$(date +%s)
+          HUNG=0
+
+          while kill -0 "$TEST_PID" 2>/dev/null; do
+            NOW=$(date +%s)
+            ELAPSED=$((NOW - START))
+            if { ! grep -q "Test Suite 'All tests' started" "$DIAG/test.log" 2>/dev/null && [ "$ELAPSED" -ge 180 ]; } || [ "$ELAPSED" -ge 300 ]; then
+              HUNG=1
+              date -u > "$DIAG/date.txt" || true
+              ps -axo pid,ppid,stat,etime,command > "$DIAG/ps.txt" || true
+              PIDS="$(pgrep -f 'xctest|swift-test|swift-package|swift-build' || true)"
+              for pid in $PIDS; do
+                if [ "$pid" = "$$" ] || [ "$pid" = "$PPID" ]; then
+                  continue
+                fi
+                sudo -n sample "$pid" 5 -file "$DIAG/sample-$pid.txt" || true
+                lsof -p "$pid" > "$DIAG/lsof-$pid.txt" || true
+                grep -i PIPE "$DIAG/lsof-$pid.txt" > "$DIAG/lsof-$pid-pipes.txt" || true
+              done
+              lsof -nP | grep -i PIPE | head -200 > "$DIAG/lsof-pipes-all.txt" || true
+              echo "HUNG after $(( $(date +%s) - START ))s, last log line: $(tail -n1 "$DIAG/test.log")" > "$DIAG/summary.txt" || true
+              cat "$DIAG/summary.txt" || true
+              tail -n 20 "$DIAG/test.log" || true
+              CHILDREN="$(pgrep -P "$TEST_PID" || true)"
+              for child in $CHILDREN; do
+                pkill -P "$child" 2>/dev/null || true
+                kill "$child" 2>/dev/null || true
+              done
+              pkill -P "$TEST_PID" 2>/dev/null || true
+              kill "$TEST_PID" 2>/dev/null || true
+              for pid in $PIDS; do
+                if [ "$pid" = "$$" ] || [ "$pid" = "$PPID" ]; then
+                  continue
+                fi
+                kill "$pid" 2>/dev/null || true
+              done
+              break
+            fi
+            sleep 5
+          done
+
+          if [ "$HUNG" -eq 0 ]; then
+            wait "$TEST_PID"
+            exit $?
+          fi
+          wait "$TEST_PID" || true
+          exit 1
+
+      - name: Upload hang diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cueflux-hang-diagnostics
+          path: ${{ runner.temp }}/hang-diag
+          if-no-files-found: ignore
 
       - name: Mojave core build (x86_64, macOS 10.14)
         run: swift build --package-path Mojave --arch x86_64
