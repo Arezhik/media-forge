@@ -15,4 +15,5 @@ Recast pairs names from a source folder with files in a target folder and rename
 - Debug does not set `ARCHS` (`ONLY_ACTIVE_ARCH=YES`). Release is arm64 and x86_64.
 - The app is not sandboxed. Pairing skips names that start with ".", and skips subfolders, symlinks, and packages. The source folder is never modified.
 - Version with `scripts/bump-version.sh recast` from the repo root. The first release is 1.0.0 (build 1). Tags are `recast-vX.Y.Z`. `CHANGELOG.md` is required.
+- Release zip `Recast-<version>-universal.zip` via `release.yml`, tag `recast-vX.Y.Z`.
 - The Linux gate is the "Recast Linux tests" job in `.github/workflows/recast.yml` (working directory `Apps/Recast`): `bash scripts/bump-version.sh --check`, then `swift test` and `swift build`, both with `-Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors`. From the repo root, `./scripts/verify-linux.sh recast` is the same app gate.
