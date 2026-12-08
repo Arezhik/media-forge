@@ -3,6 +3,7 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: AppModel!
     private var controller: MainWindowController?
+    private var preferences: PreferencesWindowController?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
@@ -52,7 +53,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc func openPreferences(_ sender: Any?) {}
+    @objc func openPreferences(_ sender: Any?) {
+        if preferences == nil {
+            preferences = PreferencesWindowController(model: model)
+        }
+        preferences?.showWindow(sender)
+    }
 
     @objc private func chooseFolder(_ sender: Any?) { model.chooseFolder() }
 
