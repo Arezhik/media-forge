@@ -1,9 +1,10 @@
 # Recast CI for the app at Apps/Recast.
-# Two jobs: Linux tests (what cloud agents can also run) and macOS tests.
-# The universal app job is a later phase.
+# Three jobs: Linux tests (what cloud agents can also run), macOS tests,
+# and the macOS universal app.
 # Swift 6.2.4 is pinned here (container image swift:6.2.4).
 # $GITHUB_WORKSPACE is the monorepo root. Run steps use Apps/Recast as the
-# working directory.
+# working directory. Build directories, the zip, and upload-artifact paths
+# include Apps/Recast so they stay inside the checkout.
 name: Recast CI
 
 on:
@@ -54,3 +55,137 @@ jobs:
 
       - name: Test
         run: swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+
+  macos:
+    name: Recast macOS universal app
+    # Same runner as MP4SubRip. Generated with: macos-latest
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: Apps/Recast
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Resolve local package
+        run: |
+          set -euo pipefail
+          rm -rf "$GITHUB_WORKSPACE/Apps/Recast/build" "$GITHUB_WORKSPACE/Apps/Recast/.build"
+          set +e
+          LOG=$(xcodebuild \
+            -resolvePackageDependencies \
+            -project "$GITHUB_WORKSPACE/Apps/Recast/App/Recast.xcodeproj" \
+            -scheme Recast \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/Recast/build" 2>&1)
+          code=$?
+          set -e
+          echo "$LOG"
+          test "$code" -eq 0
+          echo "$LOG" | grep -q "RecastKit"
+          echo "$LOG" | grep -qi "resolved source packages"
+          if echo "$LOG" | grep -q "Missing package product"; then
+            echo "Package products did not bind"
+            exit 1
+          fi
+
+      - name: Build Debug app
+        run: |
+          set -euo pipefail
+          rm -rf "$GITHUB_WORKSPACE/Apps/Recast/build-debug"
+          xcodebuild \
+            -project "$GITHUB_WORKSPACE/Apps/Recast/App/Recast.xcodeproj" \
+            -scheme Recast \
+            -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/Recast/build-debug" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+          BIN="$GITHUB_WORKSPACE/Apps/Recast/build-debug/Build/Products/Debug/Recast.app/Contents/MacOS/Recast"
+          if [ ! -f "$BIN" ]; then
+            BIN="$(find "$GITHUB_WORKSPACE/Apps/Recast/build-debug" -type f -path '*/Debug/Recast.app/Contents/MacOS/Recast' | head -1)"
+          fi
+          test -f "$BIN"
+          lipo -info "$BIN"
+          ARCHS="$(lipo -archs "$BIN")"
+          echo "Debug architectures: $ARCHS"
+          echo "$ARCHS" | grep -qw arm64
+          if echo "$ARCHS" | grep -qw x86_64; then
+            echo "Debug My Mac build included Intel. ONLY_ACTIVE_ARCH should keep it to arm64."
+            exit 1
+          fi
+
+      - name: Build UI tests for testing
+        run: |
+          set -euo pipefail
+          rm -rf "$GITHUB_WORKSPACE/Apps/Recast/build-uitests"
+          xcodebuild \
+            -project "$GITHUB_WORKSPACE/Apps/Recast/App/Recast.xcodeproj" \
+            -scheme Recast-UITests \
+            -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/Recast/build-uitests" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build-for-testing
+
+      - name: Build universal app
+        run: |
+          xcodebuild \
+            -project "$GITHUB_WORKSPACE/Apps/Recast/App/Recast.xcodeproj" \
+            -scheme Recast \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/Recast/build" \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Verify both architectures and zip
+        id: zip
+        run: |
+          set -euo pipefail
+          APP="$GITHUB_WORKSPACE/Apps/Recast/build/Build/Products/Release/Recast.app"
+          if [ ! -d "$APP" ]; then
+            APP="$(find "$GITHUB_WORKSPACE/Apps/Recast/build" -type d -name 'Recast.app' | head -1)"
+          fi
+          test -d "$APP"
+          BIN="$APP/Contents/MacOS/Recast"
+          test -f "$BIN"
+          lipo -info "$BIN"
+          ARCHS="$(lipo -archs "$BIN")"
+          echo "Architectures: $ARCHS"
+          echo "$ARCHS" | grep -qw arm64
+          echo "$ARCHS" | grep -qw x86_64
+          INFO="$APP/Contents/Info.plist"
+          test -f "$INFO"
+          plutil -extract CFBundleIdentifier raw "$INFO" | grep -qx com.arezhik.Recast
+          plutil -extract CFBundleIconName raw "$INFO" | grep -qx AppIcon
+          # Recast chooses folders with NSOpenPanel only. No document types.
+          if plutil -extract CFBundleDocumentTypes xml1 -o - "$INFO" >/dev/null 2>&1; then
+            echo "Info.plist should not declare CFBundleDocumentTypes (no drag and drop or Open With)"
+            exit 1
+          fi
+          # Xcode writes MARKETING_VERSION into the built Info.plist as CFBundleShortVersionString.
+          VERSION="$(plutil -extract CFBundleShortVersionString raw "$INFO")"
+          test -n "$VERSION"
+          echo "MARKETING_VERSION=$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ditto -c -k --keepParent "$APP" "$GITHUB_WORKSPACE/Apps/Recast/Recast-${VERSION}-universal.zip"
+          test -s "$GITHUB_WORKSPACE/Apps/Recast/Recast-${VERSION}-universal.zip"
+
+      - name: Upload app
+        uses: actions/upload-artifact@v7
+        with:
+          name: Recast-${{ steps.zip.outputs.version }}-universal
+          path: Apps/Recast/Recast-${{ steps.zip.outputs.version }}-universal.zip
+          if-no-files-found: error
+          archive: false

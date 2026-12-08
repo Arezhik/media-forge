@@ -18,7 +18,7 @@ Read this before the first change.
 - `.github/workflows/mp4subrip.yml` — MP4SubRip Linux tests, macOS tests, and the universal app.
 - `.github/workflows/pgs2srt.yml` — PGS2SRT Linux tests, macOS tests, and the universal app.
 - `.github/workflows/cueflux.yml` — CueFlux Linux tests, macOS tests, and the universal app.
-- `.github/workflows/recast.yml` — Recast Linux tests and macOS tests. The universal app job is a later phase.
+- `.github/workflows/recast.yml` — Recast Linux tests, macOS tests, and the universal app.
 - `.github/workflows/mediaforgecatalog.yml` — MediaForgeCatalog Linux tests, macOS tests, and the universal app. Not a release.
 
 `Package.swift` at the repo root is a thin umbrella. It depends on
@@ -39,7 +39,7 @@ so `.github/workflows/ci.yml` keeps testing MediaForge and the umbrella.
 - Swift 6 strict concurrency and warnings-as-errors. Pass `-Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors` on every `swift test` and `swift build`.
 - Never hand-edit `project.pbxproj`. Edit `project.yml` and regenerate with XcodeGen.
 - Shared features go into `Packages/MediaForge` first. App-specific engines stay in the apps: PGS OCR/review, MP4 caption engines, MKV scan/remux matching, CueFlux folder scan and Cues inspection, Recast folder pairing and rename, `ConversionQueue` / `BatchRunner`, and track pickers. The one warning orange lives in MediaUI (`WarningOrange`).
-- Releases use per-app tags `<app>-vX.Y.Z` (for example `mkvforge-v0.8.5`) via `.github/workflows/release.yml` on push to `main`. Not a single monorepo `vX.Y.Z`. There is one shared Releases page. Each app keeps its own semver and build number: MKV Forge is 1.2.0 (build 17), MP4SubRip is 1.0.0 (build 16), PGS2SRT is 1.0.0 (build 12), CueFlux is 1.0.0 (build 1), and Recast is 1.0.0 (build 1).
+- Releases use per-app tags `<app>-vX.Y.Z` (for example `mkvforge-v0.8.5`) via `.github/workflows/release.yml` on push to `main`. Not a single monorepo `vX.Y.Z`. There is one shared Releases page. Each app keeps its own semver and build number: MKV Forge is 1.2.0 (build 17), MP4SubRip is 1.0.0 (build 16), PGS2SRT is 1.0.0 (build 12), CueFlux is 1.0.0 (build 1), and Recast is 1.0.0 (build 1), tagged `recast-vX.Y.Z`.
 - MediaForgeCatalog is an internal developer catalog. It is not shipped. Do not add it to `release.yml`.
 - One PR per phase. Green CI is required. Arezhik tests on a Mac before merge.
 - `MediaCore` and `MediaTesting` stay Linux-buildable: no AppKit, SwiftUI, or Vision imports. `MediaUI` may import SwiftUI only inside `#if canImport(SwiftUI)`, with a Linux-safe type outside that guard, so Linux `swift test` still passes.
