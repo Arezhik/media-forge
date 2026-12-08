@@ -87,12 +87,13 @@ final class RenameApplierTests: XCTestCase {
             return XCTFail("case-only apply failed")
         }
         XCTAssertEqual(try TemporaryFolder.read("file.mkv", in: target), "Z")
-        XCTAssertFalse(TemporaryFolder.exists("File.mkv", in: target))
+        XCTAssertEqual(try TemporaryFolder.names(in: target), ["file.mkv"])
 
         guard case .success = RenameApplier().undo(applied) else {
             return XCTFail("case-only undo failed")
         }
         XCTAssertEqual(try TemporaryFolder.read("File.mkv", in: target), "Z")
+        XCTAssertEqual(try TemporaryFolder.names(in: target), ["File.mkv"])
     }
 
     func testRefusesClashWithoutTouchingFiles() throws {
