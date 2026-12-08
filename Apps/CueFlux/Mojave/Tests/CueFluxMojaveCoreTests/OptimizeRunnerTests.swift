@@ -220,6 +220,18 @@ final class OptimizeRunnerTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: second), MatroskaFixture.file(cuesAtFront: false))
     }
 
+    func testReleaseBeforeThePausedRunStartsIsRemembered() async throws {
+        let root = try makeRoot()
+        let input = try write(MatroskaFixture.file(cuesAtFront: false), name: "A.mkv", in: root)
+        let output = root.appendingPathComponent("A.optimized.mkv")
+        let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true), pause: true)
+        script.release()
+        let result = try await script.run(input: input, output: output) { _ in }
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(script.callCount, 1)
+        XCTAssertEqual(try Data(contentsOf: output), MatroskaFixture.file(cuesAtFront: true))
+    }
+
     func testRealMkcleanWhenEnvironmentIsSet() async throws {
         guard let path = ProcessInfo.processInfo.environment["CUEFLUX_MKCLEAN"],
               FileManager.default.isExecutableFile(atPath: path) else {
@@ -459,6 +471,7 @@ private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {
     private var maxFlight = 0
     private var waiters: [CheckedContinuation<Void, Error>] = []
     private var cancelRequested = false
+    private var releaseRequested = false
 
     init(payload: Data, status: Int32 = 0, delayNanoseconds: UInt64 = 0, pause: Bool = false) {
         self.payload = payload
@@ -491,8 +504,16 @@ private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {
         return maxFlight
     }
 
+    /// Resumes a paused run, including a release that wins the race before the waiter is queued.
     func release() {
-        resumeWaiters(throwing: nil)
+        lock.lock()
+        releaseRequested = true
+        let pending = waiters
+        waiters = []
+        lock.unlock()
+        for waiter in pending {
+            waiter.resume()
+        }
     }
 
     /// Resumes a paused run with `CancellationError`, including a cancel that wins the race before the waiter is queued.
@@ -504,20 +525,6 @@ private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {
         lock.unlock()
         for waiter in pending {
             waiter.resume(throwing: CancellationError())
-        }
-    }
-
-    private func resumeWaiters(throwing error: Error?) {
-        lock.lock()
-        let pending = waiters
-        waiters = []
-        lock.unlock()
-        for waiter in pending {
-            if let error {
-                waiter.resume(throwing: error)
-            } else {
-                waiter.resume()
-            }
         }
     }
 
@@ -536,12 +543,15 @@ private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {
     private func enqueue(_ continuation: CheckedContinuation<Void, Error>) {
         lock.lock()
         let alreadyCancelled = cancelRequested
-        if !alreadyCancelled {
+        let alreadyReleased = releaseRequested
+        if !alreadyCancelled && !alreadyReleased {
             waiters.append(continuation)
         }
         lock.unlock()
         if alreadyCancelled {
             continuation.resume(throwing: CancellationError())
+        } else if alreadyReleased {
+            continuation.resume()
         }
     }
 
