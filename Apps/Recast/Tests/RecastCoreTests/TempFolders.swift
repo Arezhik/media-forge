@@ -21,6 +21,13 @@ enum TemporaryFolder {
         FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path)
     }
 
+    /// Stored directory names. `fileExists` folds case on APFS, so case-only renames need this list.
+    static func names(in folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .map(\.lastPathComponent)
+            .sorted()
+    }
+
     static func remove(_ url: URL) {
         try? FileManager.default.removeItem(at: url)
     }
