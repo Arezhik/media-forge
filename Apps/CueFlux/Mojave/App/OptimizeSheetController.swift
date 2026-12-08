@@ -151,7 +151,6 @@ final class OptimizeSheetController: NSWindowController {
         let field = NSTextField(labelWithString: text)
         field.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
         field.textColor = .labelColor
-        field.setAccessibilityRole(.heading)
         return field
     }
 
