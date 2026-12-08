@@ -3,6 +3,7 @@
 # A push is limited to app trees, the shared package, and this file. The detect
 # job then keeps the apps whose <app>-v<version> tag does not exist yet.
 # Tags stay per app (mkvforge-vX.Y.Z, mp4subrip-vX.Y.Z, pgs2srt-vX.Y.Z, cueflux-vX.Y.Z).
+# CueFlux Mojave publishes CueFluxMojave-<version>-intel.zip under tag cuefluxmojave-vX.Y.Z.
 # The zip is <App>-<version>-universal.zip. The build matches each app's
 # macOS universal job (Release, arm64 + x86_64, unsigned), on macos-latest.
 name: Release
@@ -30,6 +31,7 @@ on:
           - mp4subrip
           - pgs2srt
           - cueflux
+          - cuefluxmojave
 
 permissions:
   contents: write
@@ -362,3 +364,123 @@ jobs:
             --title "$DISPLAY $VERSION" \
             --notes "$(cat "$NOTES")" \
             "$ROOT/$ZIP_NAME"
+
+  release-mojave:
+    name: Release CueFlux Mojave (Intel)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.app == 'all' || inputs.app == 'cuefluxmojave')
+    runs-on: macos-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: Apps/CueFlux
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Plan
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          VERSION="$(grep -m1 'MARKETING_VERSION' Mojave/App/project.yml | sed -E 's/.*"([^"]+)".*/\1/')"
+          test -n "$VERSION"
+          TAG="cuefluxmojave-v${VERSION}"
+          skip=false
+          if [ -n "$(git ls-remote --tags origin "refs/tags/${TAG}")" ]; then
+            skip=true
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE" ] && [ -n "$(printf '%s' "$BEFORE" | tr -d '0')" ]; then
+            names="$(git diff --name-only "$BEFORE" "$GITHUB_SHA")"
+            printf '%s\n' "$names" | grep -q '^Apps/CueFlux/Mojave/' || skip=true
+          fi
+          {
+            echo "version=${VERSION}"
+            echo "tag=${TAG}"
+            echo "skip=${skip}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Resolve local package
+        if: steps.plan.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          rm -rf "$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave" "$GITHUB_WORKSPACE/Apps/CueFlux/Mojave/.build"
+          set +e
+          LOG=$(xcodebuild \
+            -resolvePackageDependencies \
+            -project "$GITHUB_WORKSPACE/Apps/CueFlux/Mojave/App/CueFluxMojave.xcodeproj" \
+            -scheme CueFluxMojave \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave" 2>&1)
+          code=$?
+          set -e
+          echo "$LOG"
+          test "$code" -eq 0
+          echo "$LOG" | grep -q "CueFluxMojaveKit"
+          echo "$LOG" | grep -qi "resolved source packages"
+          if echo "$LOG" | grep -q "Missing package product"; then
+            echo "Package products did not bind"
+            exit 1
+          fi
+
+      - name: Build Release Intel app
+        if: steps.plan.outputs.skip != 'true'
+        run: |
+          xcodebuild \
+            -project "$GITHUB_WORKSPACE/Apps/CueFlux/Mojave/App/CueFluxMojave.xcodeproj" \
+            -scheme CueFluxMojave \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave" \
+            ARCHS="x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Verify x86_64 slice and zip
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          APP="$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave/Build/Products/Release/CueFlux.app"
+          if [ ! -d "$APP" ]; then
+            APP="$(find "$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave" -type d -name 'CueFlux.app' | head -1)"
+          fi
+          test -d "$APP"
+          BIN="$APP/Contents/MacOS/CueFlux"
+          test -f "$BIN"
+          test "$(lipo -archs "$BIN")" = "x86_64"
+          MK="$APP/Contents/Helpers/mkclean"
+          test -f "$MK"
+          test "$(lipo -archs "$MK")" = "x86_64"
+          if [ "$(uname -m)" = "arm64" ]; then
+            file "$MK" | grep -q x86_64
+          else
+            "$MK" --version 2>&1 | grep -q '0.9.0'
+          fi
+          INFO="$APP/Contents/Info.plist"
+          plutil -extract CFBundleIdentifier raw "$INFO" | grep -qx com.arezhik.CueFlux.Mojave
+          plutil -extract LSMinimumSystemVersion raw "$INFO" | grep -q '^10.14'
+          ZIP="$GITHUB_WORKSPACE/Apps/CueFlux/CueFluxMojave-${VERSION}-intel.zip"
+          ditto -c -k --keepParent "$APP" "$ZIP"
+          test -s "$ZIP"
+
+      - name: Publish GitHub Release
+        if: steps.plan.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          ZIP="$GITHUB_WORKSPACE/Apps/CueFlux/CueFluxMojave-${VERSION}-intel.zip"
+          gh release create "$TAG" \
+            --target "$GITHUB_SHA" \
+            --title "CueFlux for Mojave ${VERSION} (Intel)" \
+            --notes "Intel-only CueFlux for macOS 10.14.6 Mojave. Unsigned: right-click > Open the first time." \
+            "$ZIP"
