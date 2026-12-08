@@ -152,6 +152,23 @@ verify_app() {
       echo "verify-linux: no project.yml found; skipping XcodeGen"
     fi
 
+    # CueFlux Mojave is a second XcodeGen spec. Same skip-if-missing behavior.
+    if [ "$app" = "cueflux" ] && [ -f "$ROOT/Mojave/App/project.yml" ]; then
+      MOJAVE_SPEC="$ROOT/Mojave/App/project.yml"
+      if [ -n "$XCODEGEN_BIN" ]; then
+        echo "verify-linux: generating Xcode project from $MOJAVE_SPEC"
+        SPEC_DIR="$(cd "$(dirname "$MOJAVE_SPEC")" && pwd)"
+        (
+          cd "$SPEC_DIR"
+          "$XCODEGEN_BIN" generate --spec "$MOJAVE_SPEC"
+        )
+      else
+        echo "verify-linux: xcodegen not found; skipping Mojave XcodeGen." >&2
+        echo "verify-linux: set XCODEGEN to an executable binary, or install xcodegen on PATH." >&2
+        echo "verify-linux: GitHub Actions Linux containers do not have xcodegen; continuing." >&2
+      fi
+    fi
+
     # Run check-project.sh from the app directory when that app has one.
     # Never run bump-version.sh without --check (that would bump the version).
     if [ -x "$ROOT/scripts/check-project.sh" ]; then
