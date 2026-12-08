@@ -947,14 +947,15 @@ final class AppModel {
         alert.messageText = prompt.title
         alert.informativeText = prompt.message
         alert.addButton(withTitle: "Finish Current File")
-        alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")
-        alert.buttons[1].keyEquivalent = ""
-        alert.buttons[2].keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: "Quit")
+        alert.buttons[1].keyEquivalent = "\u{1b}"
+        alert.buttons[2].keyEquivalent = ""
         alert.window.identifier = NSUserInterfaceItemIdentifier("cueflux.quitAlert")
+        alert.window.contentView?.setAccessibilityIdentifier("cueflux.quitAlert")
         alert.buttons[0].setAccessibilityIdentifier("cueflux.quitAlert.finish")
-        alert.buttons[1].setAccessibilityIdentifier("cueflux.quitAlert.quit")
-        alert.buttons[2].setAccessibilityIdentifier("cueflux.quitAlert.cancel")
+        alert.buttons[1].setAccessibilityIdentifier("cueflux.quitAlert.cancel")
+        alert.buttons[2].setAccessibilityIdentifier("cueflux.quitAlert.quit")
         installQuitPeriodMonitor()
         alert.beginSheetModal(for: window) { [weak self] response in
             let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
@@ -969,6 +970,8 @@ final class AppModel {
         case 0:
             finishCurrentFileThenQuit()
         case 1:
+            cancelQuitPrompt()
+        case 2:
             quitImmediately()
         default:
             cancelQuitPrompt()
@@ -1005,7 +1008,7 @@ final class AppModel {
 
     private func closeQuitSheetAsCancel() {
         guard quitPrompt != nil, let window = resolvedMainWindow(), let sheet = window.attachedSheet else { return }
-        window.endSheet(sheet, returnCode: .alertThirdButtonReturn)
+        window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
     }
 
     private func removeQuitKeyMonitor() {

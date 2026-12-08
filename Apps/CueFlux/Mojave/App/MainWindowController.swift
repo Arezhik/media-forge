@@ -11,10 +11,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let empty = EmptyStateView()
     private let scroll = NSScrollView()
     private let footer = FooterBar()
+    private let optimizeSheet: OptimizeSheetController
 
     init(model: AppModel) {
         self.model = model
         toolbar = ToolbarController(model: model)
+        optimizeSheet = OptimizeSheetController(model: model)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -123,5 +125,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         footer.apply(model)
         toolbar.refresh()
+        syncOptimizeSheet()
+    }
+
+    /// One sheet at a time. A quit alert already attached blocks the optimize sheet.
+    private func syncOptimizeSheet() {
+        guard let window else { return }
+        if model.showsOptimizeSheet {
+            if window.attachedSheet == nil {
+                optimizeSheet.reload()
+                window.beginSheet(optimizeSheet.window!, completionHandler: nil)
+                optimizeSheet.focusIfNeeded()
+            } else if window.attachedSheet === optimizeSheet.window {
+                optimizeSheet.reload()
+            }
+        } else if let sheet = window.attachedSheet, sheet === optimizeSheet.window {
+            window.endSheet(sheet)
+        }
     }
 }
