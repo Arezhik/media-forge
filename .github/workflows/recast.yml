@@ -1,0 +1,56 @@
+# Recast CI for the app at Apps/Recast.
+# Two jobs: Linux tests (what cloud agents can also run) and macOS tests.
+# The universal app job is a later phase.
+# Swift 6.2.4 is pinned here (container image swift:6.2.4).
+# $GITHUB_WORKSPACE is the monorepo root. Run steps use Apps/Recast as the
+# working directory.
+name: Recast CI
+
+on:
+  push:
+    branches: [main]
+    paths: ['Apps/Recast/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/recast.yml']
+  pull_request:
+    paths: ['Apps/Recast/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/recast.yml']
+
+concurrency:
+  group: recast-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Recast Linux tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Apps/Recast
+    container:
+      image: swift:6.2.4
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Version is in sync
+        # project.pbxproj, project.yml, and CHANGELOG.md must agree.
+        # Apps/Recast/scripts/bump-version.sh forwards to the repo-root
+        # scripts/bump-version.sh recast.
+        run: bash scripts/bump-version.sh --check
+
+      - name: Test
+        run: swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+
+      - name: Build
+        run: swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+
+  macos-tests:
+    name: Recast macOS tests
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: Apps/Recast
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Test
+        run: swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
