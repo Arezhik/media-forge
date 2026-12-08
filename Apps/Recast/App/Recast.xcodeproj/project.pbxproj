@@ -7,18 +7,52 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		01005FDF06BC355D39478046 /* RecastSmokeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D178CBA1A7C4E75275E70499 /* RecastSmokeUITests.swift */; };
 		05D8F58549B8F0CBB153DC64 /* RecastApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5557234697FDCF6783C2983F /* RecastApp.swift */; };
 		05DD5D5F4F26BA0B0649889C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E15B1C3231E8838494BD1D04 /* Assets.xcassets */; };
+		21739BB6EEF27897509205BB /* PairingTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B46895C015F1A84825F0273 /* PairingTable.swift */; };
+		2202F3A467F5A1AE6C2BD70F /* BannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 437C2185EFCD64631A727213 /* BannerView.swift */; };
+		3E1C57E4CCCBE49CE116C50A /* MediaTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 84BA92835675B10D7AE342FE /* MediaTesting */; };
+		3F2ED3D1FAF243D6CB2840E6 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C1F723B83A9C63EF0477752 /* AppModel.swift */; };
+		474DA4A06DA6BA2D8F6464B5 /* RecastChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0175410AE4B6B3F6315DF176 /* RecastChrome.swift */; };
 		4CEDA540722B5B516D25DCB1 /* MediaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 7887EFBD487FCD5125B3870E /* MediaCore */; };
+		545A3570556B52B9C2AD3974 /* UITestingLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B9BAFF7437EFD527A84AB04 /* UITestingLaunch.swift */; };
+		580987958927BE2CB673E3F7 /* BaseUITest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AB4AD823D019E0E02D46F0B /* BaseUITest.swift */; };
+		5AFEADA2CDB8B34E5B278C3F /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85D2EA93786AF2B42885A069 /* ContentView.swift */; };
 		72CC92BA99D359FF98E80096 /* MediaUI in Frameworks */ = {isa = PBXBuildFile; productRef = AFE6740F6FF44F3496E87007 /* MediaUI */; };
+		AB2E99958C35F6A7C798EC1A /* ConfirmSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01FB4D67DD0911CCB4E0240D /* ConfirmSheet.swift */; };
+		BDF18431DA42763E8E653A0A /* FolderPathButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = B157F5B1D8524C9BF186EA21 /* FolderPathButton.swift */; };
+		BF05B80E880B812716F10033 /* MainWindowPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0578640C2FFCC88F4A7FCD7 /* MainWindowPage.swift */; };
 		DCB9A401AB0154FA7FF9FB9F /* RecastCore in Frameworks */ = {isa = PBXBuildFile; productRef = EC13093C5EC1D3D0E41878D7 /* RecastCore */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		087AFF7DD6CDFC0957E6A9E1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B6F4BBF7DCC51B02C354AE69 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8D509586F150E6A4DB5E0E1D;
+			remoteInfo = Recast;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		0141F593796C8826123AB0D9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		0175410AE4B6B3F6315DF176 /* RecastChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecastChrome.swift; sourceTree = "<group>"; };
+		01FB4D67DD0911CCB4E0240D /* ConfirmSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfirmSheet.swift; sourceTree = "<group>"; };
+		0B46895C015F1A84825F0273 /* PairingTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingTable.swift; sourceTree = "<group>"; };
+		0C1F723B83A9C63EF0477752 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		3AB4AD823D019E0E02D46F0B /* BaseUITest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaseUITest.swift; sourceTree = "<group>"; };
+		437C2185EFCD64631A727213 /* BannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BannerView.swift; sourceTree = "<group>"; };
+		4B9BAFF7437EFD527A84AB04 /* UITestingLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestingLaunch.swift; sourceTree = "<group>"; };
 		5557234697FDCF6783C2983F /* RecastApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecastApp.swift; sourceTree = "<group>"; };
 		679A151A1D7A40A628646AB3 /* MediaForge */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaForge; path = ../../../Packages/MediaForge; sourceTree = SOURCE_ROOT; };
+		85D2EA93786AF2B42885A069 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		89AD7D2BF338C88D303160B7 /* RecastUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RecastUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		92E1EAAA9C0C1CA560B01AD1 /* Recast */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Recast; path = ..; sourceTree = SOURCE_ROOT; };
+		B157F5B1D8524C9BF186EA21 /* FolderPathButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderPathButton.swift; sourceTree = "<group>"; };
+		D0578640C2FFCC88F4A7FCD7 /* MainWindowPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowPage.swift; sourceTree = "<group>"; };
+		D178CBA1A7C4E75275E70499 /* RecastSmokeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecastSmokeUITests.swift; sourceTree = "<group>"; };
 		E15B1C3231E8838494BD1D04 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		ED5A040B1D695E5325D6FE64 /* Recast.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Recast.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -34,6 +68,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F725FF2D584C6824346D1910 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3E1C57E4CCCBE49CE116C50A /* MediaTesting in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -41,15 +83,32 @@
 			isa = PBXGroup;
 			children = (
 				ED5A040B1D695E5325D6FE64 /* Recast.app */,
+				89AD7D2BF338C88D303160B7 /* RecastUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		3A3CCC2D72CEF97A0AEC60F1 /* Base */ = {
+			isa = PBXGroup;
+			children = (
+				3AB4AD823D019E0E02D46F0B /* BaseUITest.swift */,
+			);
+			path = Base;
 			sourceTree = "<group>";
 		};
 		3C07202A45131E59CBB92C04 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				0C1F723B83A9C63EF0477752 /* AppModel.swift */,
+				437C2185EFCD64631A727213 /* BannerView.swift */,
+				01FB4D67DD0911CCB4E0240D /* ConfirmSheet.swift */,
+				85D2EA93786AF2B42885A069 /* ContentView.swift */,
+				B157F5B1D8524C9BF186EA21 /* FolderPathButton.swift */,
 				0141F593796C8826123AB0D9 /* Info.plist */,
+				0B46895C015F1A84825F0273 /* PairingTable.swift */,
 				5557234697FDCF6783C2983F /* RecastApp.swift */,
+				0175410AE4B6B3F6315DF176 /* RecastChrome.swift */,
+				4B9BAFF7437EFD527A84AB04 /* UITestingLaunch.swift */,
 			);
 			name = App;
 			path = .;
@@ -61,6 +120,7 @@
 				E15B1C3231E8838494BD1D04 /* Assets.xcassets */,
 				3C07202A45131E59CBB92C04 /* App */,
 				476A38CAAA68FE6B05C790C3 /* Packages */,
+				7B368C9C494FC23D05E3AC8F /* RecastUITests */,
 				215235E47052AF95AAEAAB99 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -74,9 +134,55 @@
 			name = Packages;
 			sourceTree = "<group>";
 		};
+		76E0DEFF9F19EEE1A037DFDD /* Pages */ = {
+			isa = PBXGroup;
+			children = (
+				D0578640C2FFCC88F4A7FCD7 /* MainWindowPage.swift */,
+			);
+			path = Pages;
+			sourceTree = "<group>";
+		};
+		7B368C9C494FC23D05E3AC8F /* RecastUITests */ = {
+			isa = PBXGroup;
+			children = (
+				3A3CCC2D72CEF97A0AEC60F1 /* Base */,
+				76E0DEFF9F19EEE1A037DFDD /* Pages */,
+				911D5665CBA1D0AF9D59050A /* Tests */,
+			);
+			path = RecastUITests;
+			sourceTree = "<group>";
+		};
+		911D5665CBA1D0AF9D59050A /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				D178CBA1A7C4E75275E70499 /* RecastSmokeUITests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		80C22968247E27E98E9E1BCD /* RecastUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC089C4B3E544C79D9B2C4E8 /* Build configuration list for PBXNativeTarget "RecastUITests" */;
+			buildPhases = (
+				FD8EB26095BA35984EFAC597 /* Sources */,
+				F725FF2D584C6824346D1910 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A6FB96D2A03B60FE1B60FDC7 /* PBXTargetDependency */,
+			);
+			name = RecastUITests;
+			packageProductDependencies = (
+				84BA92835675B10D7AE342FE /* MediaTesting */,
+			);
+			productName = RecastUITests;
+			productReference = 89AD7D2BF338C88D303160B7 /* RecastUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		8D509586F150E6A4DB5E0E1D /* Recast */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 76B7E58D78C36316F51D9747 /* Build configuration list for PBXNativeTarget "Recast" */;
@@ -108,6 +214,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					80C22968247E27E98E9E1BCD = {
+						ProvisioningStyle = Manual;
+						TestTargetID = 8D509586F150E6A4DB5E0E1D;
+					};
 					8D509586F150E6A4DB5E0E1D = {
 						ProvisioningStyle = Manual;
 					};
@@ -132,6 +242,7 @@
 			projectRoot = "";
 			targets = (
 				8D509586F150E6A4DB5E0E1D /* Recast */,
+				80C22968247E27E98E9E1BCD /* RecastUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -152,11 +263,37 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3F2ED3D1FAF243D6CB2840E6 /* AppModel.swift in Sources */,
+				2202F3A467F5A1AE6C2BD70F /* BannerView.swift in Sources */,
+				AB2E99958C35F6A7C798EC1A /* ConfirmSheet.swift in Sources */,
+				5AFEADA2CDB8B34E5B278C3F /* ContentView.swift in Sources */,
+				BDF18431DA42763E8E653A0A /* FolderPathButton.swift in Sources */,
+				21739BB6EEF27897509205BB /* PairingTable.swift in Sources */,
 				05D8F58549B8F0CBB153DC64 /* RecastApp.swift in Sources */,
+				474DA4A06DA6BA2D8F6464B5 /* RecastChrome.swift in Sources */,
+				545A3570556B52B9C2AD3974 /* UITestingLaunch.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FD8EB26095BA35984EFAC597 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				580987958927BE2CB673E3F7 /* BaseUITest.swift in Sources */,
+				BF05B80E880B812716F10033 /* MainWindowPage.swift in Sources */,
+				01005FDF06BC355D39478046 /* RecastSmokeUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A6FB96D2A03B60FE1B60FDC7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8D509586F150E6A4DB5E0E1D /* Recast */;
+			targetProxy = 087AFF7DD6CDFC0957E6A9E1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		286F3CFB3A2964D25948EB8A /* Debug */ = {
@@ -225,6 +362,26 @@
 			};
 			name = Release;
 		};
+		48A781F8AC42585A230DEEFD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.RecastUITests;
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = Recast;
+			};
+			name = Release;
+		};
 		5A6129C1827AAAD24B6E937C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -289,6 +446,26 @@
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		94C88E66C97B82D283EE79C6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.RecastUITests;
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = Recast;
 			};
 			name = Debug;
 		};
@@ -374,6 +551,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		AC089C4B3E544C79D9B2C4E8 /* Build configuration list for PBXNativeTarget "RecastUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				94C88E66C97B82D283EE79C6 /* Debug */,
+				48A781F8AC42585A230DEEFD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -391,6 +577,10 @@
 		7887EFBD487FCD5125B3870E /* MediaCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MediaCore;
+		};
+		84BA92835675B10D7AE342FE /* MediaTesting */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MediaTesting;
 		};
 		AFE6740F6FF44F3496E87007 /* MediaUI */ = {
 			isa = XCSwiftPackageProductDependency;
