@@ -1,0 +1,1162 @@
+import AppKit
+import CueFluxMojaveCore
+import Foundation
+
+/// Menu enablement. Menus observe this, not the whole scan, so a streaming row does not rebuild them
+/// more than once per update.
+struct CommandFlags: Equatable {
+    var canChooseFolder = true
+    var canScan = false
+    var isScanning = false
+    var isOptimizing = false
+    var isStopping = false
+    var quitAlertVisible = false
+    var canOptimize = false
+    var canFilter = false
+    var canCopyPath = false
+    var canSelectAllOptimizable = false
+    var canDeselectAll = false
+    var checkedCount = 0
+    var optimizableOnly = false
+    var recents: [RecentFolder] = []
+}
+
+final class CommandState {
+    var onChange: (() -> Void)?
+    var flags = CommandFlags() { didSet { onChange?() } }
+}
+
+/// Scan state for the one main window, plus the one-file optimize run.
+final class AppModel {
+    var onChange: (() -> Void)?
+    let commands = CommandState()
+
+    private(set) var folder: URL? { didSet { onChange?() } }
+    private(set) var folderAvailable = false { didSet { onChange?() } }
+    private(set) var rows: [ScanRow] = [] { didSet { onChange?() } }
+    private(set) var phase: Phase = .idle { didSet { onChange?() } }
+    private(set) var banner: String? { didSet { onChange?() } }
+    private(set) var currentFolder = "" { didSet { onChange?() } }
+    /// Off at each launch. Stays as set across rescans and folder changes until quit.
+    private(set) var optimizableOnly = false { didSet { onChange?() } }
+    var sortOrder: [KeyPathComparator<ScanRow>] { didSet { onChange?() } }
+    var selectedIDs: Set<ScanRow.ID> = [] { didSet { onChange?() } }
+    private(set) var scanChildFolders: Bool { didSet { onChange?() } }
+    private(set) var originalsMode: OriginalsMode { didSet { onChange?() } }
+    private(set) var cancelFinishesCurrentFile: Bool { didSet { onChange?() } }
+    private(set) var recents: [RecentFolder] = [] { didSet { onChange?() } }
+    private(set) var checks = ScanSelection() { didSet { onChange?() } }
+    private(set) var activities: [String: OptimizeActivity] = [:] { didSet { onChange?() } }
+    var showsOptimizeSheet = false { didSet { onChange?() } }
+    var quitPrompt: OptimizeQuitPrompt? { didSet { onChange?() } }
+    private(set) var outcome: OptimizeOutcomeBanner? { didSet { onChange?() } }
+    private(set) var optimizeFooter: String? { didSet { onChange?() } }
+    private(set) var optimizeFraction: Double? { didSet { onChange?() } }
+    private(set) var isOptimizing = false { didSet { onChange?() } }
+    private(set) var isStopping = false { didSet { onChange?() } }
+    private(set) var noTrashDismissed = false { didSet { onChange?() } }
+
+    private let defaults: UserDefaults
+    private let scanner: FolderScanner
+    private let optimizeStop = OptimizeStop()
+    private let mkcleanControl = MkcleanControl()
+    private var scanCancel: FolderScanCancel?
+    private var optimizeStopFlag: OptimizeStop?
+    private var scopedFolder: URL?
+    private var stickyOptimized: Set<String> = []
+    private var optimizedPaths: [String] = []
+    private var failureDetails: [String] = []
+    private var optimizeIndex = 0
+    private var optimizeTotal = 0
+    private var optimizedCount = 0
+    private var quitAfterStop = false
+    private var movedToTrash = false
+    private var usedOriginals = false
+    private var optimizeOriginals: OriginalsMode = .folder
+    private var currentFilePath: String?
+    private var terminating = false
+    private var awaitingTerminateReply = false
+    private weak var attachedWindow: NSWindow?
+    private var quitKeyMonitor: Any?
+
+    nonisolated static let cancelFinishesCurrentFileKey = "cancelFinishesCurrentFile"
+
+    enum Phase: Equatable {
+        case idle
+        case ready
+        case unavailable
+        case counting
+        case scanning(checked: Int, total: Int)
+        case stopped(checked: Int, total: Int)
+        case results
+    }
+
+    init(defaults: UserDefaults = UserDefaults.standard, scanner: FolderScanner = FolderScanner()) {
+        self.defaults = defaults
+        optimizeStopFlag = optimizeStop
+        self.scanner = scanner
+        let storedChild = defaults.object(forKey: Keys.scanChildFolders) as? Bool
+        scanChildFolders = storedChild ?? true
+        let migrated = OriginalsMode.migrated(
+            newRaw: defaults.string(forKey: OriginalsMode.defaultsKey),
+            oldTrashFlag: defaults.object(forKey: OriginalsMode.legacyTrashKey) as? Bool
+        )
+        originalsMode = migrated
+        defaults.set(migrated.rawValue, forKey: OriginalsMode.defaultsKey)
+        cancelFinishesCurrentFile = defaults.bool(forKey: Self.cancelFinishesCurrentFileKey)
+        sortOrder = [ScanRow.comparator(column: Self.storedColumn(defaults), ascending: Self.storedAscending(defaults))]
+        recents = RecentFolderStore.load(from: defaults)
+        publish()
+        if let input = Optional<URL>.none {
+            adopt(input, bookmark: nil, recordRecent: false)
+        }
+        logLaunch()
+    }
+
+    var isScanning: Bool {
+        switch phase {
+        case .counting, .scanning:
+            return true
+        case .idle, .ready, .unavailable, .stopped, .results:
+            return false
+        }
+    }
+
+    var isBusy: Bool { isScanning || isOptimizing }
+
+    var checkedCount: Int {
+        rows.reduce(0) { $0 + (checks.isChecked($1.file) ? 1 : 0) }
+    }
+
+    var checkedBytes: Int64 {
+        rows.reduce(0) { sum, row in
+            checks.isChecked(row.file) ? sum + row.file.size : sum
+        }
+    }
+
+    var canOptimize: Bool {
+        checkedCount > 0 && !isBusy && folderAvailable
+    }
+
+    var canSelectAllOptimizable: Bool {
+        guard !isBusy else { return false }
+        return rows.contains { $0.file.isOptimizable && !checks.isChecked($0.file) }
+    }
+
+    var canDeselectAll: Bool {
+        !isBusy && checkedCount > 0
+    }
+
+    var showsNoTrashNote: Bool {
+        guard originalsMode == .trash, !noTrashDismissed, !isOptimizing, outcome == nil, banner == nil else {
+            return false
+        }
+        switch phase {
+        case .results, .stopped:
+            break
+        default:
+            return false
+        }
+        guard let folder, folderAvailable else { return false }
+        return !SystemVolumeTrash.hasTrash(for: folder)
+    }
+
+    var noTrashDriveName: String {
+        guard let folder else { return "" }
+        return VolumeCapacity.name(of: folder)
+    }
+
+    var sheetContent: OptimizeSheetContent {
+        let files = rows.map(\.file).filter { checks.isChecked($0) }
+        return OptimizeSheetBuilder.content(files: files, originals: originalsMode) { url in
+            VolumeCapacity.snapshot(for: url, hasTrash: SystemVolumeTrash.hasTrash(for: url))
+        }
+    }
+
+    var windowTitle: String {
+        folder?.lastPathComponent.isEmpty == false ? folder!.lastPathComponent : "CueFlux"
+    }
+
+    /// Full path for the strip under the toolbar. Empty until a folder is chosen.
+    var folderPathDisplay: String {
+        guard let folder else { return "" }
+        return Self.tildePath(folder.path)
+    }
+
+    var filterEnabled: Bool { !rows.isEmpty }
+
+    var optimizableToggleEnabled: Bool { filterEnabled }
+
+    var optimizableCount: Int { ScanList.optimizableCount(rows.map(\.file)) }
+
+    var unreadableCount: Int { ScanList.unreadableCount(rows.map(\.file)) }
+
+    var headerCheckState: HeaderCheckState? {
+        checks.headerState(rows.map(\.file))
+    }
+
+    var showsNothingToOptimize: Bool {
+        NothingToOptimize.isShown(
+            optimizableOnly: optimizableOnly,
+            scanning: isScanning,
+            totalRows: rows.count,
+            visibleRows: visibleRows.count
+        )
+    }
+
+    var nothingToOptimizeHiddenLine: String? {
+        NothingToOptimize.hiddenUnreadable(count: unreadableCount)
+    }
+
+    var optimizableToggleHelp: String {
+        OptimizableToggleCopy.help(
+            optimizableOnly: optimizableOnly,
+            visible: optimizableCount,
+            total: rows.count
+        )
+    }
+
+    var visibleRows: [ScanRow] {
+        let files = rows.map(\.file).filter(matchesFilter)
+        let (column, ascending) = ScanRow.column(in: sortOrder) ?? (.name, true)
+        return ScanList.sorted(files, column: column, ascending: ascending).map { ScanRow(file: $0) }
+    }
+
+    /// Same rows as `ScanList.filtered`, plus files optimized during this visit to the toggle.
+    private func matchesFilter(_ file: ScannedFile) -> Bool {
+        guard optimizableOnly else { return true }
+        return file.isOptimizable || stickyOptimized.contains(file.url.path)
+    }
+
+    var showsTable: Bool {
+        switch phase {
+        case .counting, .scanning, .stopped, .results:
+            return true
+        case .idle, .ready, .unavailable:
+            return false
+        }
+    }
+
+    var progressIndeterminate: Bool {
+        if case .counting = phase { return true }
+        return false
+    }
+
+    var progressFraction: Double? {
+        if isOptimizing { return optimizeFraction }
+        if case let .scanning(checked, total) = phase, total > 0 {
+            return Double(checked) / Double(total)
+        }
+        return nil
+    }
+
+    var showsProgress: Bool { progressIndeterminate || progressFraction != nil }
+
+    var progressLabel: String {
+        isOptimizing ? "Optimize progress" : "Scan progress"
+    }
+
+    var progressValueText: String {
+        if isOptimizing {
+            let current = min(max(optimizeIndex, 1), max(optimizeTotal, 1))
+            return "\(current) of \(optimizeTotal) files"
+        }
+        if case let .scanning(checked, total) = phase {
+            return "\(checked) of \(total) files"
+        }
+        return "Counting files"
+    }
+
+    var noTrashVoiceOver: String {
+        let title = NoTrashNote.title(drives: [noTrashDriveName])
+        return "Note. \(title) \(NoTrashNote.detail)"
+    }
+
+    var footerSummary: String {
+        if let optimizeFooter { return optimizeFooter }
+        switch phase {
+        case .idle:
+            return ""
+        case .ready, .unavailable:
+            return "Scan child folders: \(scanChildFolders ? "On" : "Off")"
+        case .counting:
+            return ScanProgressText.counting
+        case let .scanning(checked, total):
+            let percent = total > 0 ? Int((Double(checked) / Double(total) * 100).rounded()) : 0
+            let place = currentFolder.isEmpty ? "" : " · \(currentFolder)"
+            return "\(ScanProgressText.checking(checked, of: total)) files\(place) · \(percent)%"
+        case let .stopped(checked, total):
+            return "Stopped · \(checked) of \(total) checked"
+        case .results:
+            return resultsSummary
+        }
+    }
+
+    var readyTitle: String {
+        let name = folder?.lastPathComponent ?? ""
+        if folderAvailable {
+            return "Ready to Scan “\(name)”"
+        }
+        return "“\(name)” isn't available. Connect the share or choose another folder."
+    }
+
+    var readyDetail: String {
+        if !folderAvailable {
+            return "Choose another folder to scan."
+        }
+        if scanChildFolders {
+            return "CueFlux will check .mkv files in this folder and in folders inside it. Hidden folders, packages, and folders named Originals are skipped."
+        }
+        return "CueFlux will check .mkv files in this folder only. Hidden folders, packages, and folders named Originals are skipped."
+    }
+
+    func setOptimizableOnly(_ on: Bool) {
+        guard filterEnabled, on != optimizableOnly else { return }
+        stickyOptimized = []
+        optimizableOnly = on
+        publish()
+        announce(
+            OptimizableToggleCopy.announcement(
+                optimizableOnly: on,
+                visible: optimizableCount,
+                total: rows.count
+            )
+        )
+    }
+
+    func setScanChildFolders(_ on: Bool) {
+        guard !isScanning, on != scanChildFolders else { return }
+        scanChildFolders = on
+        defaults.set(on, forKey: Keys.scanChildFolders)
+        DebugLog.shared.record(.lifecycle, "Scan child folders \(on ? "on" : "off")")
+        publish()
+    }
+
+    func setOriginalsMode(_ mode: OriginalsMode) {
+        guard mode != originalsMode else { return }
+        originalsMode = mode
+        defaults.set(mode.rawValue, forKey: OriginalsMode.defaultsKey)
+        DebugLog.shared.record(.lifecycle, "Originals: \(mode.summaryText)")
+        publish()
+    }
+
+    func setCancelFinishesCurrentFile(_ on: Bool) {
+        guard on != cancelFinishesCurrentFile else { return }
+        cancelFinishesCurrentFile = on
+        defaults.set(on, forKey: Self.cancelFinishesCurrentFileKey)
+        DebugLog.shared.record(.lifecycle, "Cancel finishes the current file first \(on ? "on" : "off")")
+        publish()
+    }
+
+    func setChecked(path: String, _ checked: Bool) {
+        guard !isBusy else { return }
+        guard let file = rows.first(where: { $0.file.url.path == path })?.file, file.isOptimizable else { return }
+        checks.setChecked(path: path, checked)
+        publish()
+    }
+
+    func toggleHighlightedChecks() {
+        toggleChecks(ids: selectedIDs)
+    }
+
+    func toggleChecks(ids: Set<ScanRow.ID>) {
+        guard !isBusy else { return }
+        let highlighted = rows.filter { ids.contains($0.id) }.map(\.file)
+        checks.toggleHighlighted(highlighted)
+        publish()
+    }
+
+    func selectAllOptimizable() {
+        guard canSelectAllOptimizable else { return }
+        checks.selectAllOptimizable(rows.map(\.file))
+        publish()
+        announceCheckedCount()
+    }
+
+    func deselectAll() {
+        guard canDeselectAll else { return }
+        checks.deselectAll()
+        publish()
+        announce("No files checked")
+    }
+
+    /// Same selection and announcement as Select All Optimizable or Deselect All.
+    func headerCheckClick() {
+        switch headerCheckState {
+        case .checked:
+            deselectAll()
+        case .unchecked, .mixed:
+            selectAllOptimizable()
+        case nil:
+            break
+        }
+    }
+
+    func presentOptimizeSheet() {
+        guard canOptimize else { return }
+        showsOptimizeSheet = true
+    }
+
+    func dismissOptimizeSheet() {
+        showsOptimizeSheet = false
+    }
+
+    func confirmOptimize() {
+        let files = rows.map(\.file).filter { checks.isChecked($0) && $0.isOptimizable }
+        guard !files.isEmpty, !isBusy else { return }
+        showsOptimizeSheet = false
+        startOptimize(files)
+    }
+
+    func dismissOutcome() {
+        outcome = nil
+        publish()
+    }
+
+    func dismissBanner() {
+        guard banner != nil else { return }
+        banner = nil
+        publish()
+    }
+
+    func dismissNoTrashNote() {
+        noTrashDismissed = true
+        publish()
+    }
+
+    func showOptimizedInFinder() {
+        let urls = optimizedPaths.map { URL(fileURLWithPath: $0) }
+        guard !urls.isEmpty else { return }
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
+    }
+
+    func showLicenses() {
+        guard let url = Bundle.main.url(forResource: "ThirdPartyNotices", withExtension: "txt") else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    func persistSort(_ order: [KeyPathComparator<ScanRow>]) {
+        guard let (column, ascending) = ScanRow.column(in: order) else { return }
+        defaults.set(column.rawValue, forKey: Keys.sortColumn)
+        defaults.set(ascending, forKey: Keys.sortAscending)
+    }
+
+    func setSelection(_ ids: Set<ScanRow.ID>) {
+        selectedIDs = ids
+        publish()
+    }
+
+    func chooseFolder() {
+        guard !isBusy else { return }
+        let start = folder
+        FilePanels.chooseFolder(
+            title: "Choose Folder",
+            message: "CueFlux scans .mkv files in this folder.",
+            prompt: "Choose",
+            directoryURL: start,
+            attachedTo: NSApp.keyWindow
+        ) { [weak self] url in
+            guard let self, let url else { return }
+            let bookmark = Self.bookmarkData(for: url)
+            self.adopt(url, bookmark: bookmark, recordRecent: true)
+            DebugLog.shared.record(.lifecycle, "Chose a folder")
+        }
+    }
+
+    func openRecent(_ recent: RecentFolder) {
+        guard !isBusy else { return }
+        if let data = recent.bookmark {
+            var stale = false
+            if let url = try? URL(
+                resolvingBookmarkData: data,
+                options: [.withSecurityScope],
+                relativeTo: nil,
+                bookmarkDataIsStale: &stale
+            ) {
+                let bookmark = stale ? Self.bookmarkData(for: url) : data
+                adopt(url, bookmark: bookmark, recordRecent: true)
+                return
+            }
+        }
+        adopt(URL(fileURLWithPath: recent.path), bookmark: recent.bookmark, recordRecent: true)
+    }
+
+    func clearRecents() {
+        recents = []
+        RecentFolderStore.save([], to: defaults)
+        publish()
+    }
+
+    func scan() {
+        guard let folder, folderAvailable, !isBusy else { return }
+        let known = Set(rows.map(\.file.url.path))
+        let previous = checks.checkedPaths
+        banner = nil
+        outcome = nil
+        optimizeFooter = nil
+        rows = []
+        checks = ScanSelection()
+        activities = [:]
+        stickyOptimized = []
+        optimizedPaths = []
+        failureDetails = []
+        selectedIDs = []
+        currentFolder = folder.lastPathComponent
+        phase = .counting
+        publish()
+        let child = scanChildFolders
+        let scanner = self.scanner
+        DebugLog.shared.record(.lifecycle, "Scan started")
+        final class ScanTally {
+            var checked = 0
+            var total = 0
+        }
+        let tally = ScanTally()
+        scanCancel = scanner.scan(folder: folder, scanChildFolders: child, onEvent: { [weak self] event in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                switch event {
+                case .counting:
+                    self.phase = .counting
+                case let .progress(now, of):
+                    tally.checked = now
+                    tally.total = of
+                    if of == 0 {
+                        self.phase = .results
+                    } else {
+                        self.phase = .scanning(checked: now, total: of)
+                    }
+                case let .file(file):
+                    self.rows.append(ScanRow(file: file))
+                    self.checks.applyArriving(file, knownPaths: known, previouslyChecked: previous)
+                    self.currentFolder = file.relativeFolder
+                }
+                self.publish()
+            }
+        }, onFinish: { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                let checked = tally.checked
+                let total = tally.total
+                if let error {
+                    if error is MojaveCancelled {
+                        self.phase = .stopped(checked: checked, total: max(total, checked))
+                        DebugLog.shared.record(.lifecycle, "Scan stopped")
+                    } else {
+                        self.phase = .stopped(checked: checked, total: max(total, checked))
+                        self.banner = self.banner(for: error, checked: checked, total: total)
+                        DebugLog.shared.record(.error, "Scan stopped", isError: true)
+                    }
+                } else {
+                    if self.phase != .results {
+                        self.phase = .results
+                    }
+                    DebugLog.shared.record(
+                        .lifecycle,
+                        "Scan finished: \(self.rows.count) files, \(self.optimizableCount) optimizable"
+                    )
+                }
+                self.scanCancel = nil
+                self.publish()
+            }
+        })
+    }
+
+    func stopScan() {
+        guard isScanning else { return }
+        scanCancel?.cancel()
+    }
+
+    func stopCurrent() {
+        if isOptimizing {
+            stopOptimizing()
+        } else {
+            stopScan()
+        }
+    }
+
+    func stopOptimizing() {
+        guard isOptimizing, !isStopping else { return }
+        if cancelFinishesCurrentFile {
+            isStopping = true
+            optimizeStop.requestStop()
+            refreshOptimizeFooter()
+            publish()
+            return
+        }
+        abortOptimize()
+    }
+
+    /// Kills mkclean now and keeps the collector, so the row returns to its flagged status.
+    private func abortOptimize() {
+        optimizeStop.requestAbort()
+        mkcleanControl.cancel()
+    }
+
+    func attachMainWindow(_ window: NSWindow) {
+        attachedWindow = window
+    }
+
+    /// False while optimizing, so the close button shows the quit alert instead of closing.
+    func mainWindowShouldClose() -> Bool {
+        if terminating { return true }
+        guard isOptimizing else { return true }
+        _ = presentQuitAlert()
+        return false
+    }
+
+    /// A normal close quits. The optimizing path never reaches this until the run has ended.
+    func mainWindowWillClose() {
+        guard !terminating else { return }
+        terminating = true
+        scanCancel?.cancel()
+        optimizeStopFlag?.requestAbort()
+        DebugLog.shared.record(.lifecycle, "Main window closed; quitting")
+        DispatchQueue.main.async {
+            NSApp.terminate(nil)
+        }
+    }
+
+    func shouldTerminate() -> NSApplication.TerminateReply {
+        if terminating { return .terminateNow }
+        guard isOptimizing else {
+            scanCancel?.cancel()
+            terminating = true
+            return .terminateNow
+        }
+        if presentQuitAlert() {
+            awaitingTerminateReply = true
+            return .terminateLater
+        }
+        return .terminateCancel
+    }
+
+    func finishCurrentFileThenQuit() {
+        quitPrompt = nil
+        quitAfterStop = true
+        isStopping = true
+        optimizeStop.requestStop()
+        refreshOptimizeFooter()
+        publish()
+        replyToTerminate(false)
+    }
+
+    func quitImmediately() {
+        quitPrompt = nil
+        quitAfterStop = true
+        abortOptimize()
+        publish()
+    }
+
+    func cancelQuitPrompt() {
+        quitPrompt = nil
+        publish()
+        replyToTerminate(false)
+    }
+
+    func announce(_ text: String) {
+        guard !text.isEmpty else { return }
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: text,
+                .priority: NSAccessibilityPriorityLevel.high.rawValue
+            ]
+        )
+    }
+
+    func willTerminate() {
+        terminating = true
+        removeQuitKeyMonitor()
+        scanCancel?.cancel()
+        optimizeStopFlag?.requestAbort()
+        releaseScope()
+    }
+
+    func copySelectedPaths() {
+        let paths = rows.filter { selectedIDs.contains($0.id) }.map(\.file.url.path)
+        guard !paths.isEmpty else { return }
+        copyPath(paths.joined(separator: "\n"))
+    }
+
+    /// Pasteboard writes stay on the main thread.
+    func copyPath(_ path: String) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(path, forType: .string)
+    }
+
+    func showInFinder(_ row: ScanRow) {
+        Reveal.selectFile(path: row.file.url.path)
+    }
+
+    func exportDebugLog() {
+        let summary = settingsSummary
+        DispatchQueue.global(qos: .userInitiated).async {
+            let environment = DebugMachine.environment(settings: summary)
+            DispatchQueue.main.async {
+                let name = DebugLogDocument.fileName(appName: "CueFlux", at: Date())
+                DebugLog.shared.record(.lifecycle, "Exporting debug log \(name)")
+                let text = DebugLogDocument.document(
+                    appName: "CueFlux",
+                    environment: environment,
+                    logText: DebugLog.shared.recentText(),
+                    homeDirectory: NSHomeDirectory()
+                )
+                DebugLogExporter.write(text: text, fileName: name)
+            }
+        }
+    }
+
+    private var resultsSummary: String {
+        ResultsFooterText.summary(
+            total: rows.count,
+            optimizable: optimizableCount,
+            unreadable: unreadableCount,
+            checked: checkedCount,
+            checkedSize: FileSizeText.string(checkedBytes),
+            optimizableOnly: optimizableOnly
+        )
+    }
+
+    private var settingsSummary: String {
+        let cancel = cancelFinishesCurrentFile ? "On" : "Off"
+        return "Scan child folders: \(scanChildFolders ? "On" : "Off"); Originals: \(originalsMode.summaryText); Cancel finishes the current file first: \(cancel)"
+    }
+
+    private func adopt(_ url: URL, bookmark: Data?, recordRecent: Bool) {
+        scanCancel?.cancel()
+        scanCancel = nil
+        releaseScope()
+        let standardized = url.standardizedFileURL
+        folder = standardized
+        folderAvailable = Self.directoryExists(standardized.path)
+        rows = []
+        checks = ScanSelection()
+        activities = [:]
+        stickyOptimized = []
+        optimizedPaths = []
+        failureDetails = []
+        outcome = nil
+        optimizeFooter = nil
+        noTrashDismissed = false
+        selectedIDs = []
+        banner = nil
+        currentFolder = ""
+        phase = folderAvailable ? .ready : .unavailable
+        if folderAvailable {
+            _ = standardized.startAccessingSecurityScopedResource()
+            scopedFolder = standardized
+        }
+        if recordRecent {
+            recents = RecentFolderStore.remembering(standardized.path, bookmark: bookmark, in: recents)
+            RecentFolderStore.save(recents, to: defaults)
+        }
+        publish()
+    }
+
+    private func releaseScope() {
+        scopedFolder?.stopAccessingSecurityScopedResource()
+        scopedFolder = nil
+    }
+
+    private func banner(for error: Error, checked: Int, total: Int) -> String {
+        let gone = folder.map { !Self.directoryExists($0.path) } ?? true
+        let unread = error is ScanFolderError
+        guard gone || unread else {
+            return "Scan stopped. \(checked) of \(max(total, checked)) files were checked."
+        }
+        let name = volumeName() ?? folder?.lastPathComponent ?? "The volume"
+        let remaining = max(total - checked, 0)
+        if total > 0 {
+            return "Scan stopped: “\(name)” disconnected. \(remaining) files weren't checked."
+        }
+        return "Scan stopped: “\(name)” disconnected."
+    }
+
+    private func volumeName() -> String? {
+        guard let folder else { return nil }
+        return try? folder.resourceValues(forKeys: [.volumeNameKey]).volumeName
+    }
+
+    private func publish() {
+        commands.flags = CommandFlags(
+            canChooseFolder: !isBusy,
+            canScan: folder != nil && folderAvailable && !isBusy,
+            isScanning: isScanning,
+            isOptimizing: isOptimizing,
+            isStopping: isStopping,
+            quitAlertVisible: quitPrompt != nil,
+            canOptimize: canOptimize,
+            canFilter: filterEnabled,
+            canCopyPath: !selectedIDs.isEmpty,
+            canSelectAllOptimizable: canSelectAllOptimizable,
+            canDeselectAll: canDeselectAll,
+            checkedCount: checkedCount,
+            optimizableOnly: optimizableOnly,
+            recents: recents
+        )
+    }
+
+    private func logLaunch() {
+        let system = ProcessInfo.processInfo.operatingSystemVersionString
+        DebugLog.shared.record(.lifecycle, "Launched \(AppVersion.marketing) (\(AppVersion.build)), \(system)")
+        DebugLog.shared.record(.lifecycle, "Settings \(settingsSummary)")
+    }
+
+    private static func bookmarkData(for url: URL) -> Data? {
+        try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+    }
+
+    private static func directoryExists(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    private static func storedColumn(_ defaults: UserDefaults) -> ScanSortColumn {
+        let raw = defaults.string(forKey: Keys.sortColumn) ?? ScanSortColumn.name.rawValue
+        return ScanSortColumn(rawValue: raw) ?? .name
+    }
+
+    private static func storedAscending(_ defaults: UserDefaults) -> Bool {
+        if defaults.object(forKey: Keys.sortAscending) == nil { return true }
+        return defaults.bool(forKey: Keys.sortAscending)
+    }
+
+    static func tildePath(_ path: String) -> String {
+        let home = NSHomeDirectory()
+        if path == home { return "~" }
+        let prefix = home.hasSuffix("/") ? home : home + "/"
+        if path.hasPrefix(prefix) {
+            return "~/" + path.dropFirst(prefix.count)
+        }
+        return path
+    }
+
+    private enum Keys {
+        static let scanChildFolders = "scanChildFolders"
+        static let sortColumn = "sortColumn"
+        static let sortAscending = "sortAscending"
+    }
+
+    private func startOptimize(_ files: [ScannedFile]) {
+        optimizeStop.reset()
+        optimizeStopFlag = optimizeStop
+        activities = [:]
+        failureDetails = []
+        optimizedPaths = []
+        movedToTrash = false
+        usedOriginals = false
+        optimizeOriginals = originalsMode
+        optimizedCount = 0
+        optimizeIndex = 0
+        optimizeTotal = files.count
+        outcome = nil
+        isStopping = false
+        quitAfterStop = false
+        isOptimizing = true
+        optimizeFraction = 0
+        optimizeFooter = OptimizeFooter.optimizing(1, of: files.count, name: files.first?.name ?? "")
+        for file in files {
+            activities[file.url.path] = .waiting
+        }
+        publish()
+        let runner = makeRunner()
+        let originals = optimizeOriginals
+        runner.run(files: files, originals: originals) { [weak self] event in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.apply(event)
+                switch event {
+                case .stopped, .finished:
+                    self.completeOptimizeTask()
+                case .update, .log:
+                    break
+                }
+            }
+        }
+    }
+
+    private func makeRunner() -> OptimizeRunner {
+        let override = ProcessInfo.processInfo.environment["CUEFLUX_MKCLEAN"]
+        let bundled = MkcleanLocation.bundledPath(bundleURL: Bundle.main.bundleURL) { path in
+            FileManager.default.isExecutableFile(atPath: path)
+        }
+        let path = override.flatMap { FileManager.default.isExecutableFile(atPath: $0) ? $0 : nil } ?? bundled
+        let mkclean: any MkcleanRunning
+        if let path {
+            mkclean = ProcessMkcleanRunner(executable: path, control: mkcleanControl)
+        } else {
+            mkclean = UnavailableMkclean()
+        }
+        return OptimizeRunner(
+            mkclean: mkclean,
+            gate: VolumeReadGate(),
+            environment: OptimizeEnvironment(
+                freeBytes: { VolumeCapacity.freeBytes(at: $0) },
+                hasTrash: { SystemVolumeTrash.hasTrash(for: $0) },
+                trash: { try SystemVolumeTrash.trash($0) },
+                volumeName: { VolumeCapacity.name(of: $0) }
+            ),
+            stop: optimizeStop
+        )
+    }
+
+    private func completeOptimizeTask() {
+        noteStoppedIfNeeded()
+        optimizeStopFlag = nil
+        let shouldQuit = quitAfterStop
+        quitAfterStop = false
+        publish()
+        if terminating { return }
+        if awaitingTerminateReply {
+            replyToTerminate(shouldQuit)
+            return
+        }
+        if shouldQuit {
+            terminating = true
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func noteStoppedIfNeeded() {
+        guard isOptimizing else { return }
+        clearTransientActivities()
+        optimizeFooter = OptimizeFooter.stopped(optimized: optimizedCount, of: optimizeTotal)
+        isOptimizing = false
+        isStopping = false
+        optimizeFraction = nil
+    }
+
+    @discardableResult
+    private func presentQuitAlert() -> Bool {
+        NSApp.activate(ignoringOtherApps: true)
+        guard let window = resolvedMainWindow() else { return false }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        guard window.attachedSheet == nil else { return false }
+        let prompt = OptimizeQuitPrompt.make(
+            fileName: optimizeRunName(),
+            stopAlreadyPending: isStopping || quitAfterStop
+        )
+        quitPrompt = prompt
+        publish()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = prompt.title
+        alert.informativeText = prompt.message
+        alert.addButton(withTitle: "Finish Current File")
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons[1].keyEquivalent = ""
+        alert.buttons[2].keyEquivalent = "\u{1b}"
+        alert.window.identifier = NSUserInterfaceItemIdentifier("cueflux.quitAlert")
+        alert.buttons[0].setAccessibilityIdentifier("cueflux.quitAlert.finish")
+        alert.buttons[1].setAccessibilityIdentifier("cueflux.quitAlert.quit")
+        alert.buttons[2].setAccessibilityIdentifier("cueflux.quitAlert.cancel")
+        installQuitPeriodMonitor()
+        alert.beginSheetModal(for: window) { [weak self] response in
+            let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+            self?.answerQuit(index)
+        }
+        return true
+    }
+
+    private func answerQuit(_ index: Int) {
+        removeQuitKeyMonitor()
+        switch index {
+        case 0:
+            finishCurrentFileThenQuit()
+        case 1:
+            quitImmediately()
+        default:
+            cancelQuitPrompt()
+        }
+    }
+
+    private func replyToTerminate(_ quit: Bool) {
+        guard awaitingTerminateReply else { return }
+        awaitingTerminateReply = false
+        if quit { terminating = true }
+        NSApp.reply(toApplicationShouldTerminate: quit)
+    }
+
+    private func resolvedMainWindow() -> NSWindow? {
+        if let attachedWindow { return attachedWindow }
+        let identifier = "cueflux.mainWindow"
+        if let match = NSApp.windows.first(where: { $0.identifier?.rawValue == identifier }) {
+            return match
+        }
+        return NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
+    }
+
+    private func installQuitPeriodMonitor() {
+        removeQuitKeyMonitor()
+        quitKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let commandPeriod = event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "."
+            guard commandPeriod else { return event }
+            DispatchQueue.main.async {
+                self?.closeQuitSheetAsCancel()
+            }
+            return nil
+        }
+    }
+
+    private func closeQuitSheetAsCancel() {
+        guard quitPrompt != nil, let window = resolvedMainWindow(), let sheet = window.attachedSheet else { return }
+        window.endSheet(sheet, returnCode: .alertThirdButtonReturn)
+    }
+
+    private func removeQuitKeyMonitor() {
+        if let quitKeyMonitor {
+            NSEvent.removeMonitor(quitKeyMonitor)
+        }
+        quitKeyMonitor = nil
+    }
+
+    private func announceCheckedCount() {
+        let count = checkedCount
+        if count == 0 {
+            announce("No files checked")
+        } else if count == 1 {
+            announce("1 file checked")
+        } else {
+            announce("\(count) files checked")
+        }
+    }
+
+    private func apply(_ event: OptimizeEvent) {
+        switch event {
+        case let .update(path, activity):
+            activities[path] = activity
+            switch activity {
+            case let .optimizing(progress):
+                noteOptimizing(path: path, progress: progress)
+            case .verifying:
+                refreshOptimizeFooter()
+            case .optimized:
+                markOptimized(path)
+            case let .failed(failure):
+                failureDetails.append(failure.detail)
+            case .waiting:
+                break
+            }
+        case .log:
+            break
+        case let .stopped(optimized, total):
+            clearTransientActivities()
+            optimizeFooter = OptimizeFooter.stopped(optimized: optimized, of: total)
+            isOptimizing = false
+            isStopping = false
+            optimizeFraction = nil
+        case let .finished(optimized, failed, total, trash, originals):
+            movedToTrash = trash
+            usedOriginals = originals
+            optimizeFooter = nil
+            isOptimizing = false
+            isStopping = false
+            optimizeFraction = nil
+            if failed > 0 {
+                outcome = OptimizeOutcomeBanner(
+                    kind: .error,
+                    title: OptimizeOutcomeCopy.errorTitle(failed: failed, total: total),
+                    detail: OptimizeOutcomeCopy.errorDetail(reasons: failureDetails)
+                )
+            } else if optimized > 0 {
+                outcome = OptimizeOutcomeBanner(
+                    kind: .success,
+                    title: OptimizeOutcomeCopy.successTitle(count: optimized),
+                    detail: OptimizeOutcomeCopy.successDetail(
+                        movedToTrash: trash,
+                        usedOriginals: originals,
+                        replaced: optimizeOriginals == .replace
+                    )
+                )
+            }
+        }
+        publish()
+    }
+
+    private func noteOptimizing(path: String, progress: OptimizeProgress?) {
+        if currentFilePath != path {
+            optimizeIndex += 1
+            currentFilePath = path
+        }
+        let completed = max(optimizeIndex - 1, 0)
+        optimizeFraction = OptimizeBars.windowFraction(
+            completedFiles: completed,
+            fileFraction: progress?.fraction ?? 0,
+            fileCount: optimizeTotal
+        )
+        refreshOptimizeFooter()
+    }
+
+    private func markOptimized(_ path: String) {
+        optimizedCount += 1
+        checks.noteOptimized(path: path)
+        if optimizableOnly {
+            stickyOptimized.insert(path)
+        }
+        if !optimizedPaths.contains(path) {
+            optimizedPaths.append(path)
+        }
+        if let index = rows.firstIndex(where: { $0.file.url.path == path }) {
+            var file = rows[index].file
+            file.status = .front
+            rows[index] = ScanRow(file: file)
+        }
+    }
+
+    private func clearTransientActivities() {
+        for (path, activity) in activities {
+            switch activity {
+            case .waiting, .optimizing, .verifying:
+                activities[path] = nil
+            case .optimized, .failed:
+                break
+            }
+        }
+    }
+
+    private func optimizeRunName() -> String {
+        if let currentFilePath, let name = rows.first(where: { $0.id == currentFilePath })?.file.name {
+            return name
+        }
+        return rows.first?.file.name ?? "the file"
+    }
+
+    private func refreshOptimizeFooter() {
+        let name = optimizeRunName()
+        if isStopping {
+            optimizeFooter = OptimizeFooter.finishing(name, optimized: optimizedCount, of: optimizeTotal)
+        } else {
+            let current = max(optimizeIndex, 1)
+            optimizeFooter = OptimizeFooter.optimizing(current, of: optimizeTotal, name: name)
+        }
+    }
+}
+
+struct OptimizeOutcomeBanner: Equatable {
+    enum Kind: Equatable {
+        case success
+        case error
+    }
+
+    var kind: Kind
+    var title: String
+    var detail: String
+}
+
+private struct UnavailableMkclean: MkcleanRunning {
+    func run(
+        input: URL,
+        output: URL,
+        onProgress: @escaping @Sendable (OptimizeProgress) -> Void
+    ) throws -> MkcleanRunResult {
+        _ = input
+        _ = output
+        _ = onProgress
+        return MkcleanRunResult(status: 1, arguments: MkcleanInvocation.arguments(inputPath: input.path, outputPath: output.path))
+    }
+}
