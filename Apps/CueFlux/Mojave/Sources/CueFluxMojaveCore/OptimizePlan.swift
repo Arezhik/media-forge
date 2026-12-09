@@ -145,6 +145,22 @@ public struct OptimizeFailure: Equatable, Sendable, Error {
             detail: "The optimized copy couldn't be swapped in for the original: \(reason). The original wasn't changed and the copy was deleted."
         )
     }
+
+    /// The chosen folder is missing. The original is unchanged.
+    public static func anotherFolderUnavailable(displayName: String) -> OptimizeFailure {
+        OptimizeFailure(
+            tag: OptimizeFailureTag.replace,
+            detail: AnotherFolderCopy.unavailable(displayName)
+        )
+    }
+
+    /// The move into the chosen folder failed. The original is unchanged.
+    public static func anotherFolderMoveFailed(displayName: String, reason: String) -> OptimizeFailure {
+        OptimizeFailure(
+            tag: OptimizeFailureTag.replace,
+            detail: AnotherFolderCopy.moveFailed(displayName, reason: reason)
+        )
+    }
 }
 
 public enum OptimizeActivity: Equatable, Sendable {

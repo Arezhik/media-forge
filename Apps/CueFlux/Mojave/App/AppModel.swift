@@ -63,6 +63,10 @@ final class AppModel {
     private var scanCancel: FolderScanCancel?
     private var optimizeStopFlag: OptimizeStop?
     private var scopedFolder: URL?
+    private var scopedChosenFolder: URL?
+    private var chosenFolderRecord: ChosenFolderRecord? {
+        didSet { onChange?() }
+    }
     private var stickyOptimized: Set<String> = []
     private var optimizedPaths: [String] = []
     private var failureDetails: [String] = []
@@ -103,9 +107,11 @@ final class AppModel {
         )
         originalsMode = migrated
         defaults.set(migrated.rawValue, forKey: OriginalsMode.defaultsKey)
+        chosenFolderRecord = ChosenFolderRecord.load(from: defaults)
         cancelFinishesCurrentFile = defaults.bool(forKey: Self.cancelFinishesCurrentFileKey)
         sortOrder = [ScanRow.comparator(column: Self.storedColumn(defaults), ascending: Self.storedAscending(defaults))]
         recents = RecentFolderStore.load(from: defaults)
+        resolveChosenFolderBookmark()
         publish()
         if let input = Optional<URL>.none {
             adopt(input, bookmark: nil, recordRecent: false)
@@ -338,6 +344,48 @@ final class AppModel {
         defaults.set(mode.rawValue, forKey: OriginalsMode.defaultsKey)
         DebugLog.shared.record(.lifecycle, "Originals: \(mode.summaryText)")
         publish()
+    }
+
+    /// Saved path of the chosen originals folder. Kept when the folder is unavailable and when the mode changes.
+    var chosenFolderPath: String? {
+        chosenFolderRecord?.path
+    }
+
+    /// Recomputed from the mode's saved folder, the scanned folder, and the volume.
+    var anotherFolderStatus: AnotherFolderStatus {
+        let chosen = chosenFolderURL
+        return AnotherFolderStatus.status(
+            chosen: chosen,
+            scanned: folder,
+            caseSensitive: Self.volumeIsCaseSensitive(chosen ?? folder),
+            exists: { Self.directoryExists($0.path) },
+            isWritable: { FileManager.default.isWritableFile(atPath: $0.path) },
+            displayName: { Self.folderDisplayName($0) }
+        )
+    }
+
+    /// Nil means the folder was saved with a new bookmark. A refusal saves nothing.
+    func chooseOriginalsFolder(_ url: URL) -> AnotherFolderRefusal? {
+        let chosen = url.standardizedFileURL
+        if let scanned = folder,
+           let refusal = AnotherFolderRefusal.refusal(
+               scanned: scanned,
+               chosen: chosen,
+               caseSensitive: Self.volumeIsCaseSensitive(chosen)
+           ) {
+            return refusal
+        }
+        let bookmark = Self.bookmarkData(for: chosen)
+        let record = ChosenFolderRecord(path: chosen.path, bookmark: bookmark)
+        scopedChosenFolder?.stopAccessingSecurityScopedResource()
+        scopedChosenFolder = nil
+        if Self.directoryExists(chosen.path) {
+            _ = chosen.startAccessingSecurityScopedResource()
+            scopedChosenFolder = chosen
+        }
+        record.save(to: defaults)
+        chosenFolderRecord = record
+        return nil
     }
 
     func setCancelFinishesCurrentFile(_ on: Bool) {
@@ -672,6 +720,7 @@ final class AppModel {
         scanCancel?.cancel()
         optimizeStopFlag?.requestAbort()
         releaseScope()
+        releaseChosenScope()
     }
 
     func copySelectedPaths() {
@@ -809,6 +858,51 @@ final class AppModel {
         try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 
+    private var chosenFolderURL: URL? {
+        if let scopedChosenFolder { return scopedChosenFolder }
+        guard let path = chosenFolderRecord?.path, !path.isEmpty else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    /// Resolves the saved bookmark. A failure keeps the record. A stale bookmark is renewed and the path is updated.
+    private func resolveChosenFolderBookmark() {
+        guard let record = chosenFolderRecord, let data = record.bookmark else { return }
+        var stale = false
+        guard let resolved = try? URL(
+            resolvingBookmarkData: data,
+            options: [.withSecurityScope, .withoutUI, .withoutMounting],
+            relativeTo: nil,
+            bookmarkDataIsStale: &stale
+        ) else {
+            return
+        }
+        _ = resolved.startAccessingSecurityScopedResource()
+        scopedChosenFolder = resolved
+        guard stale else { return }
+        let renewed = Self.bookmarkData(for: resolved) ?? data
+        let updated = ChosenFolderRecord(path: resolved.path, bookmark: renewed)
+        chosenFolderRecord = updated
+        updated.save(to: defaults)
+    }
+
+    private func releaseChosenScope() {
+        scopedChosenFolder?.stopAccessingSecurityScopedResource()
+        scopedChosenFolder = nil
+    }
+
+    private static func volumeIsCaseSensitive(_ url: URL?) -> Bool {
+        guard let url else { return false }
+        let values = try? url.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        return values?.volumeSupportsCaseSensitiveNames == true
+    }
+
+    private static func folderDisplayName(_ url: URL) -> String {
+        let name = FileManager.default.displayName(atPath: url.path)
+        if !name.isEmpty { return name }
+        let component = url.lastPathComponent
+        return component.isEmpty ? url.path : component
+    }
+
     private static func directoryExists(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
@@ -841,6 +935,18 @@ final class AppModel {
     }
 
     private func startOptimize(_ files: [ScannedFile]) {
+        let destination: AnotherFolderTarget?
+        if originalsMode == .chosenFolder {
+            guard case .ready = anotherFolderStatus else { return }
+            guard let scanned = folder, let chosen = chosenFolderURL else { return }
+            destination = AnotherFolderTarget(
+                scannedRoot: scanned,
+                chosenFolder: chosen,
+                caseSensitive: Self.volumeIsCaseSensitive(chosen)
+            )
+        } else {
+            destination = nil
+        }
         optimizeStop.reset()
         optimizeStopFlag = optimizeStop
         activities = [:]
@@ -864,7 +970,7 @@ final class AppModel {
         publish()
         let runner = makeRunner()
         let originals = optimizeOriginals
-        runner.run(files: files, originals: originals) { [weak self] event in
+        runner.run(files: files, originals: originals, destination: destination) { [weak self] event in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.apply(event)

@@ -145,6 +145,7 @@ public struct OptimizeRunner: Sendable {
     public func run(
         files: [ScannedFile],
         originals: OriginalsMode,
+        destination: AnotherFolderTarget? = nil,
         onEvent: @escaping (OptimizeEvent) -> Void
     ) {
         let sink = OptimizeEventSink(onEvent)
@@ -172,6 +173,7 @@ public struct OptimizeRunner: Sendable {
                 let outcome = Self.process(
                     file: job,
                     originals: originals,
+                    destination: destination,
                     mkclean: mkclean,
                     gate: gate,
                     inspector: inspector,
@@ -257,6 +259,7 @@ public struct OptimizeRunner: Sendable {
     private static func process(
         file: ScannedFile,
         originals: OriginalsMode,
+        destination: AnotherFolderTarget?,
         mkclean: any MkcleanRunning,
         gate: VolumeReadGate,
         inspector: CuesInspector,
@@ -274,6 +277,7 @@ public struct OptimizeRunner: Sendable {
                     file: file,
                     temp: temp,
                     originals: originals,
+                    destination: destination,
                     mkclean: mkclean,
                     inspector: inspector,
                     environment: environment,
@@ -303,6 +307,7 @@ public struct OptimizeRunner: Sendable {
         file: ScannedFile,
         temp: URL,
         originals: OriginalsMode,
+        destination: AnotherFolderTarget?,
         mkclean: any MkcleanRunning,
         inspector: CuesInspector,
         environment: OptimizeEnvironment,
@@ -317,6 +322,14 @@ public struct OptimizeRunner: Sendable {
         }
         guard FileManager.default.fileExists(atPath: file.url.path) else {
             throw OptimizeFailure.shareDropped(volume: environment.volumeName(file.url))
+        }
+        if originals == .chosenFolder {
+            try prepareChosenFolder(
+                file: file,
+                destination: destination,
+                freeBytes: environment.freeBytes,
+                volumeName: environment.volumeName
+            )
         }
         let needed = OptimizeSpace.bytesNeeded(largestFile: file.size)
         if let free = environment.freeBytes(file.url), free < needed {
@@ -383,7 +396,8 @@ public struct OptimizeRunner: Sendable {
                 originals: originals,
                 hasTrash: environment.hasTrash(file.url),
                 trash: environment.trash,
-                replaceItem: environment.replaceItem
+                replaceItem: environment.replaceItem,
+                destination: originals == .chosenFolder ? destination : nil
             )
         } catch let error as VolumeTrashError {
             let destination = originals == .trash ? "the Trash" : "Originals"
@@ -401,8 +415,46 @@ public struct OptimizeRunner: Sendable {
                 throw OptimizeFailure.couldNotMove(destination: destination, reason: reason)
             }
         } catch let error as ReplaceFailure {
-            let destination = originals == .trash ? "the Trash" : "Originals"
-            throw OptimizeFailure.couldNotMove(destination: destination, reason: error.reason)
+            if originals == .chosenFolder {
+                let name = destination.map { AnotherFolderMove.displayName(of: $0.chosenFolder) } ?? "another folder"
+                throw OptimizeFailure.anotherFolderMoveFailed(displayName: name, reason: error.reason)
+            }
+            let place = originals == .trash ? "the Trash" : "Originals"
+            throw OptimizeFailure.couldNotMove(destination: place, reason: error.reason)
+        }
+    }
+
+    /// Fails the row before mkclean when the chosen folder cannot take this file.
+    private static func prepareChosenFolder(
+        file: ScannedFile,
+        destination: AnotherFolderTarget?,
+        freeBytes: (URL) -> Int64?,
+        volumeName: (URL) -> String
+    ) throws {
+        guard let destination else {
+            throw OptimizeFailure.anotherFolderMoveFailed(
+                displayName: "another folder",
+                reason: "No folder is chosen for originals."
+            )
+        }
+        let name = AnotherFolderMove.displayName(of: destination.chosenFolder)
+        var isDirectory: ObjCBool = false
+        let present = FileManager.default.fileExists(
+            atPath: destination.chosenFolder.path,
+            isDirectory: &isDirectory
+        )
+        guard present, isDirectory.boolValue else {
+            throw OptimizeFailure.anotherFolderUnavailable(displayName: name)
+        }
+        guard destination.destination(for: file.url) != nil else {
+            throw OptimizeFailure.anotherFolderMoveFailed(
+                displayName: name,
+                reason: "The file is not inside the scanned folder."
+            )
+        }
+        let crossVolume = !AnotherFolderMove.sameVolume(file.url, destination.chosenFolder)
+        if crossVolume, let free = freeBytes(destination.chosenFolder), free < file.size {
+            throw OptimizeFailure.diskFull(volume: volumeName(destination.chosenFolder))
         }
     }
 
@@ -523,11 +575,27 @@ public enum FileReplacer {
         originals: OriginalsMode,
         hasTrash: Bool,
         trash: @Sendable (URL) throws -> URL,
-        replaceItem: @Sendable (URL, URL) throws -> Void
+        replaceItem: @Sendable (URL, URL) throws -> Void,
+        destination: AnotherFolderTarget? = nil,
+        sameVolume: @Sendable (URL, URL) -> Bool = { FileReplacer.sameVolume($0, $1) },
+        copyItem: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) },
+        moveItem: (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) }
     ) throws -> ReplaceKind {
         if originals == .chosenFolder {
-            try? FileManager.default.removeItem(at: temp)
-            throw ReplaceFailure(reason: "No folder is chosen for originals.")
+            guard let destination else {
+                try? FileManager.default.removeItem(at: temp)
+                throw ReplaceFailure(reason: "No folder is chosen for originals.")
+            }
+            try replaceInChosenFolder(
+                original: original,
+                temp: temp,
+                destination: destination,
+                sameVolume: sameVolume,
+                copyItem: copyItem,
+                moveItem: moveItem,
+                replaceItem: replaceItem
+            )
+            return .anotherFolder
         }
         if originals == .replace {
             do {
@@ -570,6 +638,59 @@ public enum FileReplacer {
         }
         _ = try moveToOriginals(original: original, temp: temp)
         return .originals
+    }
+
+    /// Default volume check for `replace`. Public so that default argument can reference it.
+    public static func sameVolume(_ lhs: URL, _ rhs: URL) -> Bool {
+        AnotherFolderMove.sameVolume(lhs, rhs)
+    }
+
+    private static func replaceInChosenFolder(
+        original: URL,
+        temp: URL,
+        destination: AnotherFolderTarget,
+        sameVolume: (URL, URL) -> Bool,
+        copyItem: (URL, URL) throws -> Void,
+        moveItem: (URL, URL) throws -> Void,
+        replaceItem: (URL, URL) throws -> Void
+    ) throws {
+        let displayName = AnotherFolderMove.displayName(of: destination.chosenFolder)
+        guard let planned = destination.destination(for: original) else {
+            try? FileManager.default.removeItem(at: temp)
+            throw OptimizeFailure.anotherFolderMoveFailed(
+                displayName: displayName,
+                reason: "The file is not inside the scanned folder."
+            )
+        }
+        let directory = planned.deletingLastPathComponent()
+        guard let relative = AnotherFolderMove.relativeComponents(from: destination.chosenFolder, to: directory) else {
+            try? FileManager.default.removeItem(at: temp)
+            throw OptimizeFailure.anotherFolderMoveFailed(
+                displayName: displayName,
+                reason: "The destination path left the chosen folder."
+            )
+        }
+        do {
+            try AnotherFolderMove.perform(
+                original: original,
+                temp: temp,
+                chosenFolder: destination.chosenFolder,
+                relativeDirectory: relative,
+                fileName: planned.lastPathComponent,
+                displayName: displayName,
+                sameVolume: sameVolume,
+                copyItem: copyItem,
+                moveItem: moveItem,
+                replaceItem: replaceItem
+            )
+        } catch let error as AnotherFolderMoveError {
+            switch error {
+            case .destinationMissing(let name):
+                throw OptimizeFailure.anotherFolderUnavailable(displayName: name)
+            case .failed(let name, let reason):
+                throw OptimizeFailure.anotherFolderMoveFailed(displayName: name, reason: reason)
+            }
+        }
     }
 
     public static func originalsDestination(folder: URL, name: String, exists: (String) -> Bool) -> URL {
