@@ -50,14 +50,15 @@ public enum OriginalsMode: String, Sendable, CaseIterable {
     case folder
     case trash
     case replace
+    case chosenFolder
 
     public static let defaultsKey = "originalsMode"
     public static let legacyTrashKey = "moveOriginalsToTrash"
 
-    /// A stored mode wins, including Replace. An absent or unrecognized value follows the old Trash checkbox.
+    /// A stored mode wins, including Replace. A present but unrecognized value becomes the Originals folder, even when the legacy Trash flag is on. An absent value still follows that flag.
     public static func migrated(newRaw: String?, oldTrashFlag: Bool?) -> OriginalsMode {
-        if let newRaw, let mode = OriginalsMode(rawValue: newRaw) {
-            return mode
+        if let newRaw {
+            return OriginalsMode(rawValue: newRaw) ?? .folder
         }
         if oldTrashFlag == true { return .trash }
         return .folder
@@ -71,6 +72,8 @@ public enum OriginalsMode: String, Sendable, CaseIterable {
             return "Trash"
         case .replace:
             return "Replace in place"
+        case .chosenFolder:
+            return "Another folder"
         }
     }
 }
@@ -140,6 +143,22 @@ public struct OptimizeFailure: Equatable, Sendable, Error {
         OptimizeFailure(
             tag: OptimizeFailureTag.replace,
             detail: "The optimized copy couldn't be swapped in for the original: \(reason). The original wasn't changed and the copy was deleted."
+        )
+    }
+
+    /// The chosen folder is missing. The original is unchanged.
+    public static func anotherFolderUnavailable(displayName: String) -> OptimizeFailure {
+        OptimizeFailure(
+            tag: OptimizeFailureTag.replace,
+            detail: AnotherFolderCopy.unavailable(displayName)
+        )
+    }
+
+    /// The move into the chosen folder failed. The original is unchanged.
+    public static func anotherFolderMoveFailed(displayName: String, reason: String) -> OptimizeFailure {
+        OptimizeFailure(
+            tag: OptimizeFailureTag.replace,
+            detail: AnotherFolderCopy.moveFailed(displayName, reason: reason)
         )
     }
 }
@@ -540,6 +559,9 @@ public enum OptimizeSheetBuilder {
             return (OptimizeSheetContent.originalsTitle, caption)
         case .folder:
             return (OptimizeSheetContent.originalsTitle, OptimizeSheetContent.originalsCaption)
+        case .chosenFolder:
+            // Placeholder until #127 writes the final sheet copy.
+            return ("Moved to another folder", "Moved to another folder")
         }
     }
 }

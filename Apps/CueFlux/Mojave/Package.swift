@@ -13,6 +13,11 @@ let package = Package(
         )
     ],
     targets: [
-        .target(name: "CueFluxMojaveCore")
+        .target(name: "CueFluxMojaveCore"),
+        .testTarget(
+            name: "CueFluxMojaveOriginalsTests",
+            dependencies: ["CueFluxMojaveCore"],
+            path: "Tests/OriginalsTests"
+        )
     ]
 )

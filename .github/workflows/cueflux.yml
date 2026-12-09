@@ -66,6 +66,9 @@ jobs:
       - name: Mojave core build
         run: swift build --package-path Mojave
 
+      - name: Mojave core tests
+        run: swift test --package-path Mojave
+
   macos-tests:
     name: CueFlux macOS tests
     runs-on: macos-latest
