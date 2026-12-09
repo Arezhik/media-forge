@@ -1,4 +1,5 @@
 import AppKit
+import CueFluxMojaveCore
 
 /// Four textured toolbar buttons: Choose Folder, Scan/Stop, Filter Optimizable, Optimize Now.
 final class ToolbarController: NSObject, NSToolbarDelegate {
@@ -12,6 +13,9 @@ final class ToolbarController: NSObject, NSToolbarDelegate {
     private let filterID = NSToolbarItem.Identifier("cueflux.toolbar.optimizable")
     private let optimizeID = NSToolbarItem.Identifier("cueflux.toolbar.optimize")
     private lazy var scanWidth: CGFloat = fittedScanWidth()
+    private weak var toolbar: NSToolbar?
+    private var loggedToolbarState = false
+    private var pinnedSizeConstraints: [ObjectIdentifier: [NSLayoutConstraint]] = [:]
 
     init(model: AppModel) {
         self.model = model
@@ -29,6 +33,8 @@ final class ToolbarController: NSObject, NSToolbarDelegate {
         toolbar.autosavesConfiguration = false
         toolbar.displayMode = .iconOnly
         window.toolbar = toolbar
+        toolbar.isVisible = true
+        self.toolbar = toolbar
     }
 
     func refresh() {
@@ -59,6 +65,7 @@ final class ToolbarController: NSObject, NSToolbarDelegate {
             optimize.toolTip = flags.canOptimize ? nil : "Check at least one file to optimize."
         }
         optimize.setAccessibilityValue("\(flags.checkedCount) checked")
+        logToolbarStateIfNeeded()
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -72,7 +79,7 @@ final class ToolbarController: NSObject, NSToolbarDelegate {
     func toolbar(
         _ toolbar: NSToolbar,
         itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
-        willBeInserted flag: Bool
+        willBeInsertedIntoToolbar flag: Bool
     ) -> NSToolbarItem? {
         switch itemIdentifier {
         case chooseID: return pinned(choose, id: chooseID, width: choose.fittingSize.width)
@@ -91,10 +98,36 @@ final class ToolbarController: NSObject, NSToolbarDelegate {
         let item = NSToolbarItem(itemIdentifier: id)
         item.view = button
         item.label = ""
+        let width = max(width, 60)
         let height = max(button.fittingSize.height, 24)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        let key = ObjectIdentifier(button)
+        if let previous = pinnedSizeConstraints[key] {
+            NSLayoutConstraint.deactivate(previous)
+            button.removeConstraints(previous)
+        }
+        let constraints = [
+            button.widthAnchor.constraint(equalToConstant: width),
+            button.heightAnchor.constraint(equalToConstant: height),
+        ]
+        NSLayoutConstraint.activate(constraints)
+        pinnedSizeConstraints[key] = constraints
+        button.frame = NSRect(x: 0, y: 0, width: width, height: height)
         item.minSize = NSSize(width: width, height: height)
         item.maxSize = NSSize(width: width, height: height)
         return item
+    }
+
+    /// Logs once, the first time refresh runs after the toolbar is installed.
+    /// install(on:) runs before the window is on screen, so frames are not meaningful there.
+    private func logToolbarStateIfNeeded() {
+        guard loggedToolbarState == false, let tb = toolbar else { return }
+        loggedToolbarState = true
+        let frames = tb.items.compactMap { item -> String? in
+            guard item.view != nil else { return nil }
+            return NSStringFromRect(item.view?.frame ?? .zero)
+        }.joined(separator: ",")
+        DebugLog.shared.record(.lifecycle, "Toolbar visible=\(tb.isVisible) items=\(tb.items.count) frames=\(frames)")
     }
 
     private func fittedScanWidth() -> CGFloat {

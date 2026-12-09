@@ -5,6 +5,7 @@ final class PathStripView: NSView {
     private let glyph = NSImageView()
     private let field = NSTextField(labelWithString: "")
     private let separator = NSBox()
+    private var edgeConstraints: [NSLayoutConstraint] = []
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -20,6 +21,10 @@ final class PathStripView: NSView {
         glyph.setAccessibilityElement(false)
         glyph.contentTintColor = NSColor(named: NSColor.Name("secondaryText"))
         field.translatesAutoresizingMaskIntoConstraints = false
+        field.alignment = .left
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.font = NSFont.systemFont(ofSize: 12)
         field.textColor = NSColor(named: NSColor.Name("secondaryText")) ?? .labelColor
         field.lineBreakMode = .byTruncatingMiddle
@@ -51,6 +56,21 @@ final class PathStripView: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// Pin to the stack view, not the window. The strip is detached while hidden.
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        NSLayoutConstraint.deactivate(edgeConstraints)
+        edgeConstraints.removeAll()
+        guard let sv = superview else { return }
+        let leading = leadingAnchor.constraint(equalTo: sv.leadingAnchor)
+        let trailing = trailingAnchor.constraint(equalTo: sv.trailingAnchor)
+        let edgePriority = NSLayoutConstraint.Priority(rawValue: 999)
+        leading.priority = edgePriority
+        trailing.priority = edgePriority
+        edgeConstraints = [leading, trailing]
+        NSLayoutConstraint.activate(edgeConstraints)
     }
 
     func apply(_ model: AppModel) {
