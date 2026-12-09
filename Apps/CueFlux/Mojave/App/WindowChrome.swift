@@ -1,5 +1,22 @@
 import AppKit
 
+/// Leading and trailing pins for a stack-arranged view. Hidden rows are detached, so the pins are
+/// reapplied from `viewDidMoveToSuperview`. Never pin to the window content view.
+final class EdgePin {
+    static func install(on view: NSView, replacing previous: [NSLayoutConstraint]) -> [NSLayoutConstraint] {
+        NSLayoutConstraint.deactivate(previous)
+        guard let superview = view.superview else { return [] }
+        let leading = view.leadingAnchor.constraint(equalTo: superview.leadingAnchor)
+        let trailing = view.trailingAnchor.constraint(equalTo: superview.trailingAnchor)
+        let priority = NSLayoutConstraint.Priority(rawValue: 999)
+        leading.priority = priority
+        trailing.priority = priority
+        let installed = [leading, trailing]
+        NSLayoutConstraint.activate(installed)
+        return installed
+    }
+}
+
 /// 28 pt path under the toolbar. Hidden until a folder is chosen.
 final class PathStripView: NSView {
     private let glyph = NSImageView()
@@ -61,16 +78,7 @@ final class PathStripView: NSView {
     /// Pin to the stack view, not the window. The strip is detached while hidden.
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
-        NSLayoutConstraint.deactivate(edgeConstraints)
-        edgeConstraints.removeAll()
-        guard let sv = superview else { return }
-        let leading = leadingAnchor.constraint(equalTo: sv.leadingAnchor)
-        let trailing = trailingAnchor.constraint(equalTo: sv.trailingAnchor)
-        let edgePriority = NSLayoutConstraint.Priority(rawValue: 999)
-        leading.priority = edgePriority
-        trailing.priority = edgePriority
-        edgeConstraints = [leading, trailing]
-        NSLayoutConstraint.activate(edgeConstraints)
+        edgeConstraints = EdgePin.install(on: self, replacing: edgeConstraints)
     }
 
     func apply(_ model: AppModel) {
@@ -85,10 +93,16 @@ final class PathStripView: NSView {
 /// 30 pt summary plus the scan or optimize progress bar.
 final class FooterBar: NSView {
     private let label = NSTextField(labelWithString: "")
+    private let percent = NSTextField(labelWithString: "")
     private let progress = NSProgressIndicator()
     private var progressWidth: NSLayoutConstraint!
+    private var percentWidth: NSLayoutConstraint!
+    private var barPercentGap: NSLayoutConstraint!
+    private let percentSlot: CGFloat
 
     override init(frame frameRect: NSRect) {
+        let percentFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        percentSlot = CGFloat(ceil(Double(("100%" as NSString).size(withAttributes: [.font: percentFont]).width)))
         super.init(frame: frameRect)
         translatesAutoresizingMaskIntoConstraints = false
         heightAnchor.constraint(equalToConstant: 30).isActive = true
@@ -97,6 +111,14 @@ final class FooterBar: NSView {
         label.textColor = NSColor(named: NSColor.Name("secondaryText")) ?? .labelColor
         label.lineBreakMode = .byTruncatingTail
         label.setAccessibilityIdentifier("cueflux.footer.summary")
+        percent.translatesAutoresizingMaskIntoConstraints = false
+        percent.font = percentFont
+        percent.alignment = .right
+        percent.textColor = NSColor(named: NSColor.Name("secondaryText")) ?? .labelColor
+        percent.lineBreakMode = .byClipping
+        percent.maximumNumberOfLines = 1
+        percent.setAccessibilityIdentifier("cueflux.footer.percent")
+        percent.setAccessibilityElement(false)
         progress.translatesAutoresizingMaskIntoConstraints = false
         progress.style = .bar
         progress.controlSize = .small
@@ -106,14 +128,20 @@ final class FooterBar: NSView {
         progress.setAccessibilityIdentifier("cueflux.footer.progress")
         addSubview(label)
         addSubview(progress)
+        addSubview(percent)
         progressWidth = progress.widthAnchor.constraint(equalToConstant: 120)
+        percentWidth = percent.widthAnchor.constraint(equalToConstant: 0)
+        barPercentGap = progress.trailingAnchor.constraint(equalTo: percent.leadingAnchor, constant: -6)
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            progress.leadingAnchor.constraint(greaterThanOrEqualTo: label.trailingAnchor, constant: 8),
-            progress.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: progress.leadingAnchor, constant: -8),
             progress.centerYAnchor.constraint(equalTo: centerYAnchor),
             progressWidth,
+            barPercentGap,
+            percent.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            percent.centerYAnchor.constraint(equalTo: centerYAnchor),
+            percentWidth,
         ])
     }
 
@@ -133,6 +161,17 @@ final class FooterBar: NSView {
             progress.isIndeterminate = false
             progress.stopAnimation(nil)
             progress.doubleValue = model.progressFraction ?? 0
+        }
+        if model.showsProgress, model.isOptimizing, let fraction = model.optimizeFraction {
+            percent.isHidden = false
+            percent.stringValue = "\(Int((fraction * 100).rounded()))%"
+            percentWidth.constant = percentSlot
+            barPercentGap.constant = -6
+        } else {
+            percent.stringValue = ""
+            percentWidth.constant = 0
+            percent.isHidden = !model.showsProgress
+            barPercentGap.constant = 0
         }
     }
 }

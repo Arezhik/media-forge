@@ -13,11 +13,19 @@ final class BannerView: NSView {
     private let dismissButton = NSButton(title: "Dismiss", target: nil, action: nil)
     private let revealButton = NSButton(title: "Show in Finder", target: nil, action: nil)
     private weak var model: AppModel?
+    private var edgeConstraints: [NSLayoutConstraint] = []
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         translatesAutoresizingMaskIntoConstraints = false
+        setContentHuggingPriority(.defaultLow, for: .horizontal)
         build()
+    }
+
+    /// Same full-width pin as the path strip. The banner is detached while hidden.
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        edgeConstraints = EdgePin.install(on: self, replacing: edgeConstraints)
     }
 
     required init?(coder: NSCoder) {
