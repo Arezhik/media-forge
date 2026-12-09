@@ -17,6 +17,8 @@ final class PreferencesWindowController: NSWindowController {
     private let statusRow = NSStackView()
     private var keyObserver: NSObjectProtocol?
     private var volumeObservers: [NSObjectProtocol] = []
+    /// Width pins created before their views share an ancestor. Activated at the end of build().
+    private var deferredConstraints: [NSLayoutConstraint] = []
 
     init(model: AppModel) {
         self.model = model
@@ -99,6 +101,8 @@ final class PreferencesWindowController: NSWindowController {
             grid.widthAnchor.constraint(equalToConstant: 500),
         ])
         window?.contentView = root
+        // Column is an ancestor of the picker rows only after the block is in the window.
+        activateDeferredConstraints()
         // #127 paints the sheet link. Resolving the named color here keeps the asset linked.
         _ = PrefPalette.linkText
     }
@@ -226,11 +230,51 @@ final class PreferencesWindowController: NSWindowController {
 
         block.addArrangedSubview(row)
         block.addArrangedSubview(statusRow)
-        NSLayoutConstraint.activate([
-            row.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -20),
-            statusRow.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -20),
-        ])
+        // Do not activate yet: addChoice evaluates this block before it is inside column.
+        deferredConstraints.append(row.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -20))
+        deferredConstraints.append(statusRow.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -20))
         return block
+    }
+
+    /// Activates stored pins once both items are in one window or share a superview ancestor.
+    private func activateDeferredConstraints() {
+        var pending: [NSLayoutConstraint] = []
+        var ready: [NSLayoutConstraint] = []
+        for constraint in deferredConstraints {
+            if constraintSharesInstalledAncestor(constraint) {
+                ready.append(constraint)
+            } else {
+                pending.append(constraint)
+            }
+        }
+        deferredConstraints = pending
+        if !ready.isEmpty {
+            NSLayoutConstraint.activate(ready)
+        }
+    }
+
+    private func constraintSharesInstalledAncestor(_ constraint: NSLayoutConstraint) -> Bool {
+        guard let first = constraint.firstItem as? NSView,
+              let second = constraint.secondItem as? NSView else {
+            return false
+        }
+        if let firstWindow = first.window, firstWindow === second.window {
+            return true
+        }
+        var ancestors = Set<ObjectIdentifier>()
+        var cursor: NSView? = first
+        while let view = cursor {
+            ancestors.insert(ObjectIdentifier(view))
+            cursor = view.superview
+        }
+        cursor = second
+        while let view = cursor {
+            if ancestors.contains(ObjectIdentifier(view)) {
+                return true
+            }
+            cursor = view.superview
+        }
+        return false
     }
 
     private func trashWarning() -> NSView {
