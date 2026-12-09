@@ -8,6 +8,7 @@ public enum ReplaceKind: String, Equatable, Sendable {
     case trash = "Trash"
     case trashFellBackToOriginals = "Trash→Originals fallback"
     case replaced = "Replace"
+    case anotherFolder = "Another folder"
 }
 
 public struct OptimizeEnvironment: Sendable {
@@ -190,7 +191,7 @@ public struct OptimizeRunner: Sendable {
                         switch kind {
                         case .trash:
                             movedToTrash = true
-                        case .originals, .trashFellBackToOriginals:
+                        case .originals, .trashFellBackToOriginals, .anotherFolder:
                             usedOriginals = true
                         case .replaced:
                             break
@@ -415,6 +416,8 @@ public struct OptimizeRunner: Sendable {
             return ReplaceKind.trashFellBackToOriginals.rawValue
         case .folder:
             return ReplaceKind.originals.rawValue
+        case .chosenFolder:
+            return ReplaceKind.anotherFolder.rawValue
         }
     }
 }
@@ -522,6 +525,10 @@ public enum FileReplacer {
         trash: @Sendable (URL) throws -> URL,
         replaceItem: @Sendable (URL, URL) throws -> Void
     ) throws -> ReplaceKind {
+        if originals == .chosenFolder {
+            try? FileManager.default.removeItem(at: temp)
+            throw ReplaceFailure(reason: "No folder is chosen for originals.")
+        }
         if originals == .replace {
             do {
                 try replaceItem(original, temp)

@@ -93,12 +93,14 @@ verify_cueflux_mojave() {
     (
       cd "$REPO"
       swift build --package-path Apps/CueFlux/Mojave
+      swift test --package-path Apps/CueFlux/Mojave
     )
   else
     cat <<'EOF'
 verify-linux: swift is not on PATH.
 GitHub Actions will run:
   swift build --package-path Apps/CueFlux/Mojave
+  swift test --package-path Apps/CueFlux/Mojave
 EOF
   fi
 }
