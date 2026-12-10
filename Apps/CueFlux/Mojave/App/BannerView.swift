@@ -44,7 +44,8 @@ final class BannerView: NSView {
                 systemTint: error ? nil : .systemGreen,
                 fillName: error ? "bannerErrorFill" : "bannerSuccessFill",
                 identifier: error ? "cueflux.banner.error" : "cueflux.banner.success",
-                reveal: !error
+                reveal: !error,
+                singleLine: outcome.singleLineDetail
             )
         } else if let text = model.banner {
             show(
@@ -55,7 +56,8 @@ final class BannerView: NSView {
                 systemTint: nil,
                 fillName: "bannerWarningFill",
                 identifier: "cueflux.banner.warning",
-                reveal: false
+                reveal: false,
+                singleLine: false
             )
         } else if model.showsNoTrashNote {
             show(
@@ -66,7 +68,8 @@ final class BannerView: NSView {
                 systemTint: nil,
                 fillName: "bannerInfoFill",
                 identifier: "cueflux.banner.noTrash",
-                reveal: false
+                reveal: false,
+                singleLine: false
             )
         } else {
             isHidden = true
@@ -134,12 +137,16 @@ final class BannerView: NSView {
         systemTint: NSColor?,
         fillName: String,
         identifier: String,
-        reveal: Bool
+        reveal: Bool,
+        singleLine: Bool
     ) {
         isHidden = false
         setAccessibilityIdentifier(identifier)
         titleField.stringValue = title
         detailField.stringValue = detail
+        detailField.maximumNumberOfLines = singleLine ? 1 : 3
+        detailField.lineBreakMode = singleLine ? .byTruncatingMiddle : .byWordWrapping
+        detailField.toolTip = singleLine ? detail : nil
         detailField.isHidden = detail.isEmpty
         let image = NSImage(named: glyphName)
         image?.isTemplate = true

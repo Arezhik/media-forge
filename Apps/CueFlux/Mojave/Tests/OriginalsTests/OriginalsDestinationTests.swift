@@ -25,13 +25,25 @@ final class OriginalsDestinationTests: XCTestCase {
         XCTAssertEqual(OriginalsMode.replace.summaryText, "Replace in place")
     }
 
-    func testChosenFolderSheetUsesPlaceholderCopy() {
+    func testChosenFolderSheetWithoutAFolderIsBlocked() {
         let chosen = sheet(originals: .chosenFolder)
-        XCTAssertEqual(chosen.drives.first?.originalsTitle, "Moved to another folder")
-        XCTAssertEqual(chosen.drives.first?.originalsCaption, "Moved to another folder")
-        XCTAssertEqual(sheet(originals: .folder).drives.first?.originalsTitle, OptimizeSheetContent.originalsTitle)
+        XCTAssertEqual(chosen.drives.first?.originalsTitle, "No folder chosen")
+        XCTAssertEqual(
+            chosen.drives.first?.originalsCaption,
+            "Originals need a destination. Set in Preferences."
+        )
+        XCTAssertEqual(chosen.confirmTitle, "Optimize 1 File")
+        XCTAssertFalse(chosen.showPlexFootnote)
+        XCTAssertTrue(chosen.blocked)
+        XCTAssertEqual(chosen.anotherFolder?.originals.linkTitle, AnotherFolderSheet.chooseLink)
+        XCTAssertEqual(chosen.anotherFolder?.originals.isRed, true)
+        let folder = sheet(originals: .folder)
+        XCTAssertNil(folder.anotherFolder)
+        XCTAssertTrue(folder.showPlexFootnote)
+        XCTAssertEqual(folder.drives.first?.originalsTitle, OptimizeSheetContent.originalsTitle)
         XCTAssertEqual(sheet(originals: .trash).drives.first?.originalsTitle, OptimizeSheetContent.trashTitle)
         XCTAssertEqual(sheet(originals: .replace).drives.first?.originalsTitle, OptimizeSheetContent.replaceTitle)
+        XCTAssertNil(sheet(originals: .replace).anotherFolder)
     }
 
     func testIntendedStrategyNamesAnotherFolder() {

@@ -285,7 +285,15 @@ public enum OptimizeOutcomeCopy {
         return "Optimized \(count) files. Their Cues are now at the front."
     }
 
-    public static func successDetail(movedToTrash: Bool, usedOriginals: Bool, replaced: Bool = false) -> String {
+    public static func successDetail(
+        movedToTrash: Bool,
+        usedOriginals: Bool,
+        replaced: Bool = false,
+        anotherFolderRoot: String? = nil
+    ) -> String {
+        if let anotherFolderRoot {
+            return "Originals are in \(anotherFolderRoot), with the same subfolders."
+        }
         if replaced {
             return "Optimized files replaced the originals. No backup was kept."
         }
@@ -399,6 +407,8 @@ public struct OptimizeSheetContent: Equatable, Sendable {
     /// Replace in place. The confirm button is destructive and is not the default.
     public var isReplace: Bool
     public var showReplaceWarning: Bool
+    /// Option 4 sheet copy and destination space. Nil for the other Originals modes.
+    public var anotherFolder: AnotherFolderSheetState?
 
     public static let lead = "CueFlux moves each file's Cues to the front with mkclean, checks the result, then replaces the file. One file at a time."
     public static let plexFootnote = "Plex shows Originals folders unless you exclude them in Plex. CueFlux skips them when it scans."
@@ -424,7 +434,8 @@ public struct OptimizeSheetContent: Equatable, Sendable {
         blocked: Bool,
         spaceError: String?,
         isReplace: Bool = false,
-        showReplaceWarning: Bool = false
+        showReplaceWarning: Bool = false,
+        anotherFolder: AnotherFolderSheetState? = nil
     ) {
         self.title = title
         self.confirmTitle = confirmTitle
@@ -438,6 +449,7 @@ public struct OptimizeSheetContent: Equatable, Sendable {
         self.spaceError = spaceError
         self.isReplace = isReplace
         self.showReplaceWarning = showReplaceWarning
+        self.anotherFolder = anotherFolder
     }
 }
 
@@ -445,6 +457,11 @@ public enum OptimizeSheetBuilder {
     public static func content(
         files: [ScannedFile],
         originals: OriginalsMode,
+        chosenFolder: URL? = nil,
+        scannedRoot: URL? = nil,
+        anotherFolderStatus: AnotherFolderStatus? = nil,
+        destination: AnotherFolderDestinationSnapshot? = nil,
+        volumeID: (@Sendable (URL) -> String?)? = nil,
         drive: (URL) -> DriveSnapshot
     ) -> OptimizeSheetContent {
         let checked = files.filter(\.isOptimizable)
@@ -476,13 +493,46 @@ public enum OptimizeSheetBuilder {
             groups[snapshot.key]?.files.append(file)
         }
 
-        var lines: [OptimizeDriveLine] = []
-        var errors: [String] = []
+        var prepared: [(snapshot: DriveSnapshot, files: [ScannedFile], needed: Int64, volumeID: String?)] = []
         for key in order {
             guard let group = groups[key] else { continue }
             let largest = group.files.map(\.size).max() ?? 0
             let needed = OptimizeSpace.bytesNeeded(largestFile: largest)
-            let free = group.snapshot.freeBytes
+            let volume = group.files.first.flatMap { volumeID?($0.url) }
+            prepared.append((group.snapshot, group.files, needed, volume))
+        }
+
+        let anotherState: AnotherFolderSheetState?
+        if originals == .chosenFolder {
+            let sourceDrives = prepared.map { item in
+                AnotherFolderSourceDrive(
+                    volumeID: item.volumeID,
+                    name: item.snapshot.name,
+                    neededBytes: item.needed,
+                    freeBytes: item.snapshot.freeBytes ?? 0,
+                    freeKnown: item.snapshot.freeBytes != nil
+                )
+            }
+            let checkedFiles = checked.map { AnotherFolderCheckedFile(url: $0.url, size: $0.size) }
+            anotherState = AnotherFolderSheet.state(
+                files: checkedFiles,
+                status: anotherFolderStatus ?? .noFolder,
+                chosenFolder: chosenFolder,
+                scannedRoot: scannedRoot,
+                destination: destination,
+                sourceDrives: sourceDrives,
+                volumeID: volumeID ?? { _ in nil }
+            )
+        } else {
+            anotherState = nil
+        }
+        let adjusted = anotherState?.sourceDrives ?? []
+
+        var lines: [OptimizeDriveLine] = []
+        var errors: [String] = []
+        for (index, item) in prepared.enumerated() {
+            let needed = index < adjusted.count ? adjusted[index].neededBytes : item.needed
+            let free = item.snapshot.freeBytes
             let enough: Bool
             let shortfall: Int64
             let spaceCopy: String?
@@ -495,11 +545,23 @@ public enum OptimizeSheetBuilder {
                 shortfall = 0
                 spaceCopy = OptimizeSheetContent.freeSpaceUnknown
             }
-            let usesTrash = originals == .trash && group.snapshot.hasTrash
-            let copy = originalsCopy(name: group.snapshot.name, originals: originals, hasTrash: group.snapshot.hasTrash)
+            let usesTrash = originals == .trash && item.snapshot.hasTrash
+            let copy: (title: String, caption: String)
+            if let row = anotherState?.originals {
+                let caption = [row.captionLine1, row.captionLine2]
+                    .filter { !$0.isEmpty }
+                    .joined(separator: " ")
+                copy = (row.value, caption)
+            } else {
+                copy = originalsCopy(
+                    name: item.snapshot.name,
+                    originals: originals,
+                    hasTrash: item.snapshot.hasTrash
+                )
+            }
             lines.append(
                 OptimizeDriveLine(
-                    name: group.snapshot.name,
+                    name: item.snapshot.name,
                     neededBytes: needed,
                     freeBytes: free ?? 0,
                     enough: enough,
@@ -511,13 +573,13 @@ public enum OptimizeSheetBuilder {
                 )
             )
             if !enough {
-                errors.append("“\(group.snapshot.name)”")
+                errors.append("“\(item.snapshot.name)”")
             }
         }
 
         let showTrash = lines.contains { $0.usesTrash }
-        let showPlex = originals != .replace && lines.contains { !$0.usesTrash }
-        let blocked = lines.contains { !$0.enough }
+        let showPlex = originals != .replace && originals != .chosenFolder && lines.contains { !$0.usesTrash }
+        let blocked = lines.contains { !$0.enough } || (anotherState?.blocked ?? false)
         let spaceError: String?
         if errors.isEmpty {
             spaceError = nil
@@ -540,7 +602,8 @@ public enum OptimizeSheetBuilder {
             blocked: blocked,
             spaceError: spaceError,
             isReplace: originals == .replace,
-            showReplaceWarning: originals == .replace
+            showReplaceWarning: originals == .replace,
+            anotherFolder: anotherState
         )
     }
 
@@ -560,8 +623,7 @@ public enum OptimizeSheetBuilder {
         case .folder:
             return (OptimizeSheetContent.originalsTitle, OptimizeSheetContent.originalsCaption)
         case .chosenFolder:
-            // Placeholder until #127 writes the final sheet copy.
-            return ("Moved to another folder", "Moved to another folder")
+            return ("No folder chosen", "Originals need a destination.")
         }
     }
 }
