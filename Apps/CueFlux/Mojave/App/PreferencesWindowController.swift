@@ -103,11 +103,9 @@ final class PreferencesWindowController: NSWindowController {
         window?.contentView = root
         // Column is an ancestor of the picker rows only after the block is in the window.
         activateDeferredConstraints()
-        // #127 paints the sheet link. Resolving the named color here keeps the asset linked.
-        _ = PrefPalette.linkText
     }
 
-    private func addRow(_ title: String, control: NSView) -> Void {
+    private func addRow(_ title: String, control: NSView) {
         let label = NSTextField(labelWithString: title)
         label.font = NSFont.systemFont(ofSize: 13)
         label.alignment = .right
@@ -642,6 +640,4 @@ private enum PrefPalette {
     static var secondary: NSColor { NSColor(named: NSColor.Name("secondaryText")) ?? .secondaryLabelColor }
     static var warning: NSColor { NSColor(named: NSColor.Name("warningOrange")) ?? .systemOrange }
     static var failure: NSColor { NSColor(named: NSColor.Name("failureRed")) ?? .systemRed }
-    /// Sheet link color for #127. Preferences does not paint with it.
-    static var linkText: NSColor { NSColor(named: NSColor.Name("linkText")) ?? .controlAccentColor }
 }

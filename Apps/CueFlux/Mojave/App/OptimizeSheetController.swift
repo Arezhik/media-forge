@@ -7,6 +7,8 @@ final class OptimizeSheetController: NSWindowController {
     private let cancelButton = NSButton(title: "Cancel", target: nil, action: nil)
     private let confirmButton = NSButton(title: "Optimize", target: nil, action: nil)
     private var replaceMode = false
+    private var blockedMode = false
+    private var volumeObservers: [NSObjectProtocol] = []
 
     init(model: AppModel) {
         self.model = model
@@ -29,10 +31,18 @@ final class OptimizeSheetController: NSWindowController {
         confirmButton.action = #selector(confirm(_:))
         confirmButton.bezelStyle = .rounded
         confirmButton.setAccessibilityIdentifier("cueflux.optimizeSheet.confirm")
+        observeVolumes()
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        let workspace = NSWorkspace.shared.notificationCenter
+        for token in volumeObservers {
+            workspace.removeObserver(token)
+        }
     }
 
     /// Rebuilds the 500 pt sheet from `model.sheetContent`.
@@ -40,6 +50,7 @@ final class OptimizeSheetController: NSWindowController {
         guard let window else { return }
         let content = model.sheetContent
         replaceMode = content.isReplace
+        blockedMode = content.blocked
         let effect = NSVisualEffectView()
         effect.material = .sheet
         effect.blendingMode = .behindWindow
@@ -72,7 +83,14 @@ final class OptimizeSheetController: NSWindowController {
                 identifier: "cueflux.optimizeSheet.trashWarning"
             ))
         }
-        if let error = content.spaceError {
+        if let note = content.anotherFolder?.blockedNote {
+            stack.addArrangedSubview(warningBox(
+                markdown: preferencesCopy(note),
+                tint: SheetPalette.failure,
+                glyph: "cueflux-glyph-failed",
+                identifier: "cueflux.optimizeSheet.originalsBlocked"
+            ))
+        } else if let error = content.spaceError {
             stack.addArrangedSubview(warningBox(
                 markdown: preferencesCopy(error),
                 tint: SheetPalette.failure,
@@ -93,13 +111,14 @@ final class OptimizeSheetController: NSWindowController {
         ])
         let height = stack.fittingSize.height + 40
         window.setContentSize(NSSize(width: 500, height: max(height, 180)))
-        window.initialFirstResponder = content.isReplace ? cancelButton : confirmButton
+        let cancelFirst = content.isReplace || content.blocked
+        window.initialFirstResponder = cancelFirst ? cancelButton : confirmButton
     }
 
-    /// Replace is destructive: Cancel starts as first responder so Return confirms nothing.
+    /// Replace and a blocked another-folder sheet start on Cancel so Return confirms nothing.
     func focusIfNeeded() {
         guard let window else { return }
-        if replaceMode {
+        if replaceMode || blockedMode {
             window.makeFirstResponder(cancelButton)
         }
     }
@@ -181,13 +200,30 @@ final class OptimizeSheetController: NSWindowController {
                 identifier: "cueflux.optimizeSheet.space"
             )
         }
-        for (index, line) in content.drives.enumerated() {
+        if let another = content.anotherFolder {
+            if let space = another.destinationSpace {
+                addGridRow(
+                    grid,
+                    label: content.drives.isEmpty ? "Space needed:" : "",
+                    value: destinationSpaceValue(space),
+                    identifier: "cueflux.optimizeSheet.space.destination"
+                )
+            }
             addGridRow(
                 grid,
-                label: index == 0 ? "Originals:" : "",
-                value: originalsValue(line),
+                label: "Originals:",
+                value: anotherFolderOriginals(another.originals),
                 identifier: "cueflux.optimizeSheet.originals"
             )
+        } else {
+            for (index, line) in content.drives.enumerated() {
+                addGridRow(
+                    grid,
+                    label: index == 0 ? "Originals:" : "",
+                    value: originalsValue(line),
+                    identifier: "cueflux.optimizeSheet.originals"
+                )
+            }
         }
         if grid.numberOfColumns > 1 {
             grid.column(at: 0).xPlacement = .trailing
@@ -229,6 +265,114 @@ final class OptimizeSheetController: NSWindowController {
         let free = FileSizeText.string(line.freeBytes)
         let shortfall = "Not enough space · About \(needed) needed · \(free) free."
         return iconLine(glyph: "cueflux-glyph-failed", tint: SheetPalette.failure, text: shortfall, textColor: SheetPalette.failure, caption: nil)
+    }
+
+    private func destinationSpaceValue(_ line: AnotherFolderSpaceLine) -> NSView {
+        if line.isRed {
+            return iconLine(
+                glyph: "cueflux-glyph-failed",
+                tint: SheetPalette.failure,
+                text: preferencesCopy(line.value),
+                textColor: SheetPalette.failure,
+                caption: preferencesCopy(line.caption)
+            )
+        }
+        return iconLine(
+            glyph: "cueflux-glyph-front",
+            tint: .systemGreen,
+            text: preferencesCopy(line.value),
+            textColor: .labelColor,
+            caption: preferencesCopy(line.caption)
+        )
+    }
+
+    /// One Originals row for option 4. Caption 1 is the path; the link sits on caption 2.
+    private func anotherFolderOriginals(_ row: AnotherFolderOriginalsRow) -> NSView {
+        let column = NSStackView()
+        column.orientation = .vertical
+        column.alignment = .leading
+        column.spacing = 2
+        let value = NSTextField(labelWithString: preferencesCopy(row.value))
+        value.font = row.isRed
+            ? NSFont.systemFont(ofSize: 13, weight: .semibold)
+            : NSFont.systemFont(ofSize: 13)
+        value.textColor = row.isRed ? SheetPalette.failure : .labelColor
+        column.addArrangedSubview(value)
+        if !row.captionLine1.isEmpty {
+            column.addArrangedSubview(pathCaption(row.captionLine1))
+        }
+        let captionRow = NSStackView()
+        captionRow.orientation = .horizontal
+        captionRow.alignment = .firstBaseline
+        captionRow.spacing = 4
+        if !row.captionLine2.isEmpty {
+            let caption = NSTextField(wrappingLabelWithString: preferencesCopy(row.captionLine2))
+            caption.font = NSFont.systemFont(ofSize: 11)
+            caption.textColor = SheetPalette.secondary
+            caption.preferredMaxLayoutWidth = 280
+            caption.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            captionRow.addArrangedSubview(caption)
+        }
+        captionRow.addArrangedSubview(linkButton(title: row.linkTitle))
+        column.addArrangedSubview(captionRow)
+        return column
+    }
+
+    /// Middle-truncated path. The field shows `~` for home; the tooltip keeps the full path.
+    private func pathCaption(_ path: String) -> NSTextField {
+        let field = NSTextField(labelWithString: AppModel.tildePath(path))
+        field.font = NSFont.systemFont(ofSize: 11)
+        field.textColor = SheetPalette.secondary
+        field.usesSingleLineMode = true
+        field.maximumNumberOfLines = 1
+        field.lineBreakMode = .byTruncatingMiddle
+        field.cell?.lineBreakMode = .byTruncatingMiddle
+        field.cell?.usesSingleLineMode = true
+        field.cell?.truncatesLastVisibleLine = true
+        field.cell?.wraps = false
+        field.cell?.isScrollable = false
+        field.toolTip = path
+        field.setAccessibilityValue(path)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    private func linkButton(title: String) -> NSButton {
+        let button = NSButton(title: title, target: self, action: #selector(openPreferences(_:)))
+        button.isBordered = false
+        button.setButtonType(.momentaryPushIn)
+        button.font = NSFont.systemFont(ofSize: 11)
+        button.attributedTitle = NSAttributedString(
+            string: title,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 11),
+                .foregroundColor: SheetPalette.linkText,
+            ]
+        )
+        button.setAccessibilityIdentifier("cueflux.optimizeSheet.originals.change")
+        button.setAccessibilityLabel("Change originals setting")
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return button
+    }
+
+    /// Mount, unmount, and rename rebuild the sheet only while it is up.
+    private func observeVolumes() {
+        guard volumeObservers.isEmpty else { return }
+        let workspace = NSWorkspace.shared.notificationCenter
+        let names = [
+            NSWorkspace.didMountNotification,
+            NSWorkspace.didUnmountNotification,
+            NSWorkspace.didRenameVolumeNotification,
+        ]
+        for name in names {
+            let token = workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.model.showsOptimizeSheet else { return }
+                self.reload()
+            }
+            volumeObservers.append(token)
+        }
     }
 
     private func originalsValue(_ line: OptimizeDriveLine) -> NSView {
@@ -374,4 +518,5 @@ private enum SheetPalette {
     static var secondary: NSColor { NSColor(named: NSColor.Name("secondaryText")) ?? .secondaryLabelColor }
     static var warning: NSColor { NSColor(named: NSColor.Name("warningOrange")) ?? .systemOrange }
     static var failure: NSColor { NSColor(named: NSColor.Name("failureRed")) ?? .systemRed }
+    static var linkText: NSColor { NSColor(named: NSColor.Name("linkText")) ?? .controlAccentColor }
 }
