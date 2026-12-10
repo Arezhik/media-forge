@@ -366,13 +366,17 @@ jobs:
           INFO="$APP/Contents/Info.plist"
           plutil -extract CFBundleIdentifier raw "$INFO" | grep -qx com.arezhik.CueFlux.Mojave
           plutil -extract LSMinimumSystemVersion raw "$INFO" | grep -q '^10.14'
-          ditto -c -k --keepParent "$APP" "$GITHUB_WORKSPACE/Apps/CueFlux/CueFluxMojave-1.1.0-intel.zip"
-          test -s "$GITHUB_WORKSPACE/Apps/CueFlux/CueFluxMojave-1.1.0-intel.zip"
+          cd "$GITHUB_WORKSPACE/Apps/CueFlux"
+          VERSION="$(grep -m1 'MARKETING_VERSION' Mojave/App/project.yml | sed -E 's/.*"([^"]+)".*/\1/')"
+          ZIP="$PWD/CueFluxMojave-${VERSION}-intel.zip"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+          ditto -c -k --keepParent "$APP" "$ZIP"
+          test -s "$ZIP"
 
       - name: Upload Intel zip
         uses: actions/upload-artifact@v7
         with:
           name: CueFluxMojave-intel
-          path: Apps/CueFlux/CueFluxMojave-1.1.0-intel.zip
+          path: ${{ env.ZIP }}
           if-no-files-found: error
           archive: false
