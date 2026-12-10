@@ -1218,7 +1218,8 @@ final class AppModel {
                         movedToTrash: trash,
                         usedOriginals: originals,
                         replaced: optimizeOriginals == .replace
-                    )
+                    ),
+                    singleLineDetail: optimizeOriginals == .chosenFolder && optimizeDestinationRoot != nil
                 )
             }
         }
@@ -1293,6 +1294,7 @@ struct OptimizeOutcomeBanner: Equatable {
     var kind: Kind
     var title: String
     var detail: String
+    var singleLineDetail: Bool = false
 }
 
 private struct UnavailableMkclean: MkcleanRunning {
