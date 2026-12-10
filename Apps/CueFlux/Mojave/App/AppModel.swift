@@ -77,6 +77,8 @@ final class AppModel {
     private var movedToTrash = false
     private var usedOriginals = false
     private var optimizeOriginals: OriginalsMode = .folder
+    /// Tilde-abbreviated originals destination shown on the success banner. Set only for another folder.
+    private var optimizeDestinationRoot: String?
     private var currentFilePath: String?
     private var terminating = false
     private var awaitingTerminateReply = false
@@ -174,6 +176,23 @@ final class AppModel {
 
     var sheetContent: OptimizeSheetContent {
         let files = rows.map(\.file).filter { checks.isChecked($0) }
+        if originalsMode == .chosenFolder {
+            let destination = anotherFolderDestinationSnapshot()
+            let volumeID: @Sendable (URL) -> String? = { url in
+                ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemNumber] as? NSNumber).map { "\($0)" }
+            }
+            return OptimizeSheetBuilder.content(
+                files: files,
+                originals: originalsMode,
+                chosenFolder: chosenFolderURL,
+                scannedRoot: folder,
+                anotherFolderStatus: anotherFolderStatus,
+                destination: destination,
+                volumeID: volumeID
+            ) { url in
+                VolumeCapacity.snapshot(for: url, hasTrash: SystemVolumeTrash.hasTrash(for: url))
+            }
+        }
         return OptimizeSheetBuilder.content(files: files, originals: originalsMode) { url in
             VolumeCapacity.snapshot(for: url, hasTrash: SystemVolumeTrash.hasTrash(for: url))
         }
@@ -452,6 +471,13 @@ final class AppModel {
     func confirmOptimize() {
         let files = rows.map(\.file).filter { checks.isChecked($0) && $0.isOptimizable }
         guard !files.isEmpty, !isBusy else { return }
+        if originalsMode == .chosenFolder {
+            let content = sheetContent
+            if content.blocked {
+                publish()
+                return
+            }
+        }
         showsOptimizeSheet = false
         startOptimize(files)
     }
@@ -903,6 +929,16 @@ final class AppModel {
         return component.isEmpty ? url.path : component
     }
 
+    /// Nil when no chosen folder is saved or the folder is not on disk.
+    private func anotherFolderDestinationSnapshot() -> AnotherFolderDestinationSnapshot? {
+        guard let chosen = chosenFolderURL, Self.directoryExists(chosen.path) else { return nil }
+        return AnotherFolderDestinationSnapshot(
+            displayName: Self.folderDisplayName(chosen),
+            driveDisplayName: VolumeCapacity.name(of: chosen),
+            freeBytes: VolumeCapacity.freeBytes(at: chosen)
+        )
+    }
+
     private static func directoryExists(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
@@ -944,8 +980,10 @@ final class AppModel {
                 chosenFolder: chosen,
                 caseSensitive: Self.volumeIsCaseSensitive(chosen)
             )
+            optimizeDestinationRoot = sheetContent.anotherFolder?.destinationRoot.map(Self.tildePath)
         } else {
             destination = nil
+            optimizeDestinationRoot = nil
         }
         optimizeStop.reset()
         optimizeStopFlag = optimizeStop
