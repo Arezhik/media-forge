@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-11 (build 4)
+### Fixed
+- Optimize runs hold off App Nap, quitting removes the in-progress temporary file, the footer numbers each run from file 1 again, and progress redraws are grouped (#143)
+
 ## [1.2.0] - 2026-12-10 (build 3)
 ### Added
 - The optimize footer starts again at file 1 when a new run begins on the same file, progress redraws are grouped, and quit removes the in-progress temporary file. (#132)
