@@ -83,6 +83,7 @@ public enum OptimizeFailureTag {
     public static let share = "Share disconnected"
     public static let changed = "File changed"
     public static let replace = "Couldn't replace"
+    public static let timedOut = "Timed out"
 }
 
 /// §10 row tag and the full sentence used in the tooltip and the error banner.
@@ -99,6 +100,14 @@ public struct OptimizeFailure: Equatable, Sendable, Error {
         OptimizeFailure(
             tag: OptimizeFailureTag.mkclean,
             detail: "mkclean stopped with an error (code \(code)). The original wasn't changed."
+        )
+    }
+
+    /// mkclean wrote nothing for the stall limit and was stopped. The original is unchanged.
+    public static func timedOut() -> OptimizeFailure {
+        OptimizeFailure(
+            tag: OptimizeFailureTag.timedOut,
+            detail: "mkclean made no progress for 10 minutes, so CueFlux stopped it. The original wasn't changed."
         )
     }
 

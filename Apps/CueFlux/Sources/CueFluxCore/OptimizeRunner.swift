@@ -332,6 +332,8 @@ public struct OptimizeRunner: Sendable {
             }
         } catch is CancellationError {
             throw CancellationError()
+        } catch is MkcleanStalled {
+            throw OptimizeFailure.timedOut()
         } catch {
             if !FileManager.default.fileExists(atPath: file.url.path) {
                 throw OptimizeFailure.shareDropped(volume: environment.volumeName(file.url))

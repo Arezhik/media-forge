@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-11 (build 5)
+### Fixed
+- mkclean that goes silent for 10 minutes is stopped with a Timed out row, stopping it also stops its child processes, and the next file still runs (#144)
+
 ## [1.2.1] - 2026-12-11 (build 4)
 ### Fixed
 - Optimize runs hold off App Nap, quitting removes the in-progress temporary file, the footer numbers each run from file 1 again, and progress redraws are grouped (#143)
