@@ -51,14 +51,17 @@ public enum OriginalsMode: String, Sendable, CaseIterable {
     case folder
     case trash
     case replace
+    case chosenFolder
 
     public static let defaultsKey = "originalsMode"
     public static let legacyTrashKey = "moveOriginalsToTrash"
+    /// Settings keeps offering the first three until the chosen-folder picker exists.
+    public static let userSelectable: [OriginalsMode] = [.folder, .trash, .replace]
 
-    /// A stored mode wins, including Replace. An absent or unrecognized value follows the old Trash checkbox.
+    /// A stored known mode wins, including Replace. A present unrecognized value becomes the Originals folder even when the legacy Trash flag is on. An absent value follows the old Trash checkbox.
     public static func migrated(newRaw: String?, oldTrashFlag: Bool?) -> OriginalsMode {
-        if let newRaw, let mode = OriginalsMode(rawValue: newRaw) {
-            return mode
+        if let newRaw {
+            return OriginalsMode(rawValue: newRaw) ?? .folder
         }
         if oldTrashFlag == true { return .trash }
         return .folder
@@ -72,6 +75,8 @@ public enum OriginalsMode: String, Sendable, CaseIterable {
             return "Trash"
         case .replace:
             return "Replace in place"
+        case .chosenFolder:
+            return "Another folder"
         }
     }
 }
@@ -276,7 +281,15 @@ public enum OptimizeOutcomeCopy {
         return "Optimized \(count) files. Their Cues are now at the front."
     }
 
-    public static func successDetail(movedToTrash: Bool, usedOriginals: Bool, replaced: Bool = false) -> String {
+    public static func successDetail(
+        movedToTrash: Bool,
+        usedOriginals: Bool,
+        replaced: Bool = false,
+        anotherFolderRoot: String? = nil
+    ) -> String {
+        if let anotherFolderRoot {
+            return "Originals are in \(anotherFolderRoot), with the same subfolders."
+        }
         if replaced {
             return "Optimized files replaced the originals. No backup was kept."
         }
@@ -550,6 +563,8 @@ public enum OptimizeSheetBuilder {
             return (OptimizeSheetContent.originalsTitle, caption)
         case .folder:
             return (OptimizeSheetContent.originalsTitle, OptimizeSheetContent.originalsCaption)
+        case .chosenFolder:
+            return ("Another folder", "Another folder")
         }
     }
 }

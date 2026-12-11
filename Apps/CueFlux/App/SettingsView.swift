@@ -146,7 +146,7 @@ private struct OriginalsPicker: View {
 
     var body: some View {
         Picker("Originals", selection: selection) {
-            ForEach(OriginalsMode.allCases, id: \.self) { choice in
+            ForEach(OriginalsMode.userSelectable, id: \.self) { choice in
                 OriginalsChoice(mode: choice, selected: mode == choice)
                     .tag(choice)
                     .accessibilityIdentifier("cueflux.settings.originals.\(choice.rawValue)")
@@ -196,6 +196,8 @@ private struct OriginalsChoice: View {
             "Originals go to the Trash. Drives with no Trash (many network and external drives) use an Originals folder instead."
         case .replace:
             "The optimized file overwrites the original."
+        case .chosenFolder:
+            ""
         }
     }
 }

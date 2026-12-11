@@ -388,7 +388,8 @@ final class OptimizeRunnerTests: XCTestCase {
         freeBytes: Int64? = Int64.max,
         hasTrash: Bool = false,
         replaceItem: (@Sendable (URL, URL) throws -> Void)? = nil,
-        trashItem: (@Sendable (URL) throws -> URL)? = nil
+        trashItem: (@Sendable (URL) throws -> URL)? = nil,
+        destination: ChosenFolderTarget? = nil
     ) async -> [OptimizeEvent] {
         let runner = makeRunner(
             script: script,
@@ -397,7 +398,7 @@ final class OptimizeRunnerTests: XCTestCase {
             replaceItem: replaceItem,
             trashItem: trashItem
         )
-        return await collect(runner.run(files: files, originals: originals))
+        return await collect(runner.run(files: files, originals: originals, destination: destination))
     }
 
     private func makeRunner(
@@ -463,6 +464,117 @@ final class OptimizeRunnerTests: XCTestCase {
         )
         XCTAssertEqual(clock.fileLine(at: start.addingTimeInterval(44)), "Optimize file Show.mkv network 44.0s")
         XCTAssertEqual(clock.note(done, now: start.addingTimeInterval(45)), [])
+    }
+
+    func testChosenFolderKeepsTheScannedLayoutOnTheSameVolume() async throws {
+        let root = try makeRoot()
+        let movies = root.appendingPathComponent("Movies", isDirectory: true)
+        let season = movies.appendingPathComponent("Season1", isDirectory: true)
+        try FileManager.default.createDirectory(at: season, withIntermediateDirectories: true)
+        let parked = root.appendingPathComponent("Parked", isDirectory: true)
+        try FileManager.default.createDirectory(at: parked, withIntermediateDirectories: true)
+        let originalBytes = MatroskaFixture.file(cuesAtFront: false)
+        let optimizedBytes = MatroskaFixture.file(cuesAtFront: true)
+        let original = try write(originalBytes, name: "Show.mkv", in: season)
+        let script = ScriptMkclean(payload: optimizedBytes)
+        let destination = ChosenFolderTarget(scannedRoot: movies, chosenFolder: parked, caseSensitive: true)
+        let events = await run(
+            [scanned(original)],
+            originals: .chosenFolder,
+            script: script,
+            root: root,
+            destination: destination
+        )
+        let parkedFile = parked.appendingPathComponent("Movies/Season1/Show.mkv")
+        XCTAssertEqual(try Data(contentsOf: parkedFile), originalBytes)
+        XCTAssertEqual(try Data(contentsOf: original), optimizedBytes)
+        XCTAssertEqual(script.callCount, 1)
+        XCTAssertTrue(events.contains { event in
+            if case let .finished(optimized, failed, _, _, usedOriginals) = event {
+                return optimized == 1 && failed == 0 && usedOriginals
+            }
+            return false
+        })
+    }
+
+    func testChosenFolderMissingFailsBeforeMkclean() async throws {
+        let root = try makeRoot()
+        let movies = root.appendingPathComponent("Movies", isDirectory: true)
+        try FileManager.default.createDirectory(at: movies, withIntermediateDirectories: true)
+        let originalBytes = MatroskaFixture.file(cuesAtFront: false)
+        let original = try write(originalBytes, name: "Show.mkv", in: movies)
+        let missing = root.appendingPathComponent("MissingParked", isDirectory: true)
+        let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
+        let destination = ChosenFolderTarget(scannedRoot: movies, chosenFolder: missing, caseSensitive: true)
+        let events = await run(
+            [scanned(original)],
+            originals: .chosenFolder,
+            script: script,
+            root: root,
+            destination: destination
+        )
+        XCTAssertEqual(try Data(contentsOf: original), originalBytes)
+        XCTAssertEqual(script.callCount, 0)
+        let expected = OptimizeFailure.anotherFolderUnavailable(
+            displayName: ChosenFolderMove.displayName(of: missing)
+        )
+        let failure = try XCTUnwrap(failedUpdate(events))
+        XCTAssertEqual(failure.tag, "Couldn't replace")
+        XCTAssertEqual(failure.detail, expected.detail)
+    }
+
+    func testChosenFolderWithoutADestinationFailsBeforeMkclean() async throws {
+        let root = try makeRoot()
+        let originalBytes = MatroskaFixture.file(cuesAtFront: false)
+        let original = try write(originalBytes, name: "Show.mkv", in: root)
+        let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
+        let events = await run([scanned(original)], originals: .chosenFolder, script: script, root: root)
+        XCTAssertEqual(try Data(contentsOf: original), originalBytes)
+        XCTAssertEqual(script.callCount, 0)
+        let expected = OptimizeFailure.anotherFolderMoveFailed(
+            displayName: "another folder",
+            reason: "No folder is chosen for originals."
+        )
+        let failure = try XCTUnwrap(failedUpdate(events))
+        XCTAssertEqual(failure.tag, "Couldn't replace")
+        XCTAssertEqual(failure.detail, expected.detail)
+    }
+
+    func testChosenFolderRejectsAFileOutsideTheScannedRoot() async throws {
+        let root = try makeRoot()
+        let movies = root.appendingPathComponent("Movies", isDirectory: true)
+        let other = root.appendingPathComponent("Other", isDirectory: true)
+        try FileManager.default.createDirectory(at: movies, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let parked = root.appendingPathComponent("Parked", isDirectory: true)
+        try FileManager.default.createDirectory(at: parked, withIntermediateDirectories: true)
+        let originalBytes = MatroskaFixture.file(cuesAtFront: false)
+        let original = try write(originalBytes, name: "Show.mkv", in: other)
+        let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
+        let destination = ChosenFolderTarget(scannedRoot: movies, chosenFolder: parked, caseSensitive: true)
+        let events = await run(
+            [scanned(original)],
+            originals: .chosenFolder,
+            script: script,
+            root: root,
+            destination: destination
+        )
+        XCTAssertEqual(try Data(contentsOf: original), originalBytes)
+        XCTAssertEqual(script.callCount, 0)
+        let expected = OptimizeFailure.anotherFolderMoveFailed(
+            displayName: ChosenFolderMove.displayName(of: parked),
+            reason: "The file is not inside the scanned folder."
+        )
+        let failure = try XCTUnwrap(failedUpdate(events))
+        XCTAssertEqual(failure.tag, "Couldn't replace")
+        XCTAssertEqual(failure.detail, expected.detail)
+    }
+
+    private func failedUpdate(_ events: [OptimizeEvent]) -> OptimizeFailure? {
+        for event in events {
+            if case let .update(_, .failed(failure)) = event { return failure }
+        }
+        return nil
     }
 
     private func write(_ data: Data, name: String, in folder: URL) throws -> URL {

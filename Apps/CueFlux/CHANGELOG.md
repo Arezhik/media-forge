@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-11 (build 6)
+### Fixed
+- Core logic for the Another folder originals option: destination layout, safety checks, same-volume and cross-volume moves with rollback, and a runner hook; no screens yet (#137)
+
 ## [1.2.2] - 2026-12-11 (build 5)
 ### Fixed
 - mkclean that goes silent for 10 minutes is stopped with a Timed out row, stopping it also stops its child processes, and the next file still runs (#144)
