@@ -255,6 +255,59 @@ final class OptimizeRunnerTests: XCTestCase {
         }
     }
 
+    func testSilentMkcleanBecomesTimedOutRowAndNextFileStillRuns() async throws {
+        func writeSilentScript(in folder: URL) throws -> String {
+            let url = folder.appendingPathComponent("mkclean-stub")
+            try Data("#!/bin/sh\nsleep 30\n".utf8).write(to: url)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+            return url.path
+        }
+
+        let root = try makeRoot()
+        let executable = try writeSilentScript(in: root)
+        let bytes = MatroskaFixture.file(cuesAtFront: false)
+        let one = try write(bytes, name: "One.mkv", in: root)
+        let two = try write(bytes, name: "Two.mkv", in: root)
+        let runner = OptimizeRunner(
+            mkclean: ProcessMkcleanRunner(
+                executable: executable,
+                timeouts: MkcleanTimeouts(stall: 0.6, drain: 0.5)
+            ),
+            environment: environment(freeBytes: Int64.max, hasTrash: false, trashItem: { _ in
+                throw VolumeTrashError.noTrash
+            })
+        )
+        let started = Date()
+        let events = await collect(runner.run(files: [scanned(one), scanned(two)], originals: .folder))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 8)
+
+        let timedOut = events.compactMap { event -> String? in
+            if case let .update(path, .failed(failure)) = event, failure.tag == "Timed out" {
+                return path
+            }
+            return nil
+        }
+        XCTAssertEqual(Set(timedOut), [one.path, two.path])
+
+        let finishedCount = events.filter { event in
+            if case .finished = event { return true }
+            return false
+        }.count
+        XCTAssertEqual(finishedCount, 1)
+        guard case let .finished(optimized, failed, total, _, _) = events.last else {
+            XCTFail("finished should be the last event")
+            return
+        }
+        XCTAssertEqual(optimized, 0)
+        XCTAssertEqual(failed, 2)
+        XCTAssertEqual(total, 2)
+
+        XCTAssertEqual(try Data(contentsOf: one), bytes)
+        XCTAssertEqual(try Data(contentsOf: two), bytes)
+        let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        XCTAssertFalse(names.contains { $0.contains(".cueflux-tmp.mkv") })
+    }
+
     func testReplaceSwapsTheOriginalWithoutOriginalsOrTrash() async throws {
         let root = try makeRoot()
         let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: root)
