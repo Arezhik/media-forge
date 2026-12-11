@@ -297,7 +297,7 @@ jobs:
 
   mojave-intel:
     name: CueFlux Mojave Intel app (10.14)
-    runs-on: macos-latest
+    runs-on: macos-15
     defaults:
       run:
         working-directory: Apps/CueFlux
@@ -305,8 +305,10 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
 
-      - name: Xcode version
-        run: xcodebuild -version
+      - name: Select Xcode 16.4
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app
+          xcodebuild -version
 
       - name: Resolve local package
         run: |
@@ -372,6 +374,17 @@ jobs:
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
           ditto -c -k --keepParent "$APP" "$ZIP"
           test -s "$ZIP"
+
+      - name: Check deployment target is 10.14
+        run: |
+          set -euo pipefail
+          APP="$GITHUB_WORKSPACE/Apps/CueFlux/build-mojave/Build/Products/Release/CueFlux.app"
+          BIN="$APP/Contents/MacOS/CueFlux"
+          vtool -show-build "$BIN" || otool -l "$BIN"
+          MINOS="$(vtool -show-build "$BIN" | awk '/minos/{print $2; exit}')"
+          [ -n "$MINOS" ] || MINOS="$(otool -l "$BIN" | awk '/LC_VERSION_MIN_MACOSX/{f=1} f && /version/{print $2; exit}')"
+          echo "minos=$MINOS"
+          case "$MINOS" in 10.14*) ;; *) echo "Expected minos 10.14, got $MINOS"; exit 1 ;; esac
 
       - name: Upload Intel zip
         uses: actions/upload-artifact@v7
