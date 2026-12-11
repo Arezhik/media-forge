@@ -194,13 +194,33 @@ public final class MkcleanControl: @unchecked Sendable {
     }
 }
 
+/// Limits for one mkclean run. `stall` is a no-output limit, not a wall-clock limit, so long files are not killed.
+public struct MkcleanTimeouts: Equatable, Sendable {
+    /// Stop mkclean when it writes nothing (progress or other output) for this many seconds.
+    public var stall: TimeInterval
+    /// After mkclean exits, wait at most this many seconds for each output pipe to reach end of file.
+    public var drain: TimeInterval
+
+    public init(stall: TimeInterval = 600, drain: TimeInterval = 30) {
+        self.stall = stall
+        self.drain = drain
+    }
+}
+
+/// mkclean was stopped because it wrote nothing for `MkcleanTimeouts.stall`.
+public struct MkcleanStalled: Error, Equatable, Sendable {
+    public init() {}
+}
+
 public struct ProcessMkcleanRunner: MkcleanRunning, Sendable {
     public var executable: String
     public var control: MkcleanControl
+    public var timeouts: MkcleanTimeouts
 
-    public init(executable: String, control: MkcleanControl = MkcleanControl()) {
+    public init(executable: String, control: MkcleanControl = MkcleanControl(), timeouts: MkcleanTimeouts = MkcleanTimeouts()) {
         self.executable = executable
         self.control = control
+        self.timeouts = timeouts
     }
 
     public static func arguments(input: URL, output: URL) -> [String] {
@@ -219,7 +239,8 @@ public struct ProcessMkcleanRunner: MkcleanRunning, Sendable {
             executable: executable,
             arguments: arguments,
             onProgress: onProgress,
-            control: control
+            control: control,
+            timeouts: timeouts
         )
     }
 }
@@ -229,17 +250,21 @@ final class MkcleanProcess: @unchecked Sendable {
     private let lock = NSLock()
     private var process: Process?
     private var cancelled = false
+    /// Process-group id of the launched child. `stop` signals this group so grandchildren
+    /// (for example `sleep` under `/bin/sh`) die with the direct child and release the pipes.
+    private var groupPid: Int32 = 0
 
     static func run(
         executable: String,
         arguments: [String],
         onProgress: @escaping @Sendable (OptimizeProgress) -> Void,
-        control: MkcleanControl? = nil
+        control: MkcleanControl? = nil,
+        timeouts: MkcleanTimeouts = MkcleanTimeouts()
     ) throws -> MkcleanRunResult {
         let runner = MkcleanProcess()
         control?.adopt(runner)
         defer { control?.clear(runner) }
-        return try runner.blocking(executable: executable, arguments: arguments, onProgress: onProgress)
+        return try runner.blocking(executable: executable, arguments: arguments, onProgress: onProgress, timeouts: timeouts)
     }
 
     func cancel() {
@@ -266,10 +291,20 @@ final class MkcleanProcess: @unchecked Sendable {
     }
 
     private func stop(_ process: Process) {
-        guard process.isRunning else { return }
-        let pid = process.processIdentifier
-        process.terminate()
+        lock.lock()
+        let remembered = groupPid
+        lock.unlock()
+        let direct = process.processIdentifier
+        let pid: Int32 = remembered > 0 ? remembered : direct
         if pid > 0 {
+            kill(-pid, SIGTERM)
+        }
+        if process.isRunning {
+            process.terminate()
+        }
+        if pid > 0 {
+            Thread.sleep(forTimeInterval: 0.2)
+            kill(-pid, SIGKILL)
             kill(pid, SIGKILL)
         }
     }
@@ -283,7 +318,8 @@ final class MkcleanProcess: @unchecked Sendable {
     private func blocking(
         executable: String,
         arguments: [String],
-        onProgress: @escaping @Sendable (OptimizeProgress) -> Void
+        onProgress: @escaping @Sendable (OptimizeProgress) -> Void,
+        timeouts: MkcleanTimeouts
     ) throws -> MkcleanRunResult {
         if isCancelled { throw MojaveCancelled() }
         let process = Process()
@@ -298,6 +334,13 @@ final class MkcleanProcess: @unchecked Sendable {
         guard adopt(process) else { throw MojaveCancelled() }
         do {
             try process.run()
+        let launched = process.processIdentifier
+        if launched > 0 {
+            _ = setpgid(launched, launched)
+            lock.lock()
+            groupPid = launched
+            lock.unlock()
+        }
         } catch {
             forget()
             throw ToolFailure.couldNotStart((executable as NSString).lastPathComponent)
@@ -308,16 +351,23 @@ final class MkcleanProcess: @unchecked Sendable {
             stderr: stderrPipe.fileHandleForReading,
             onProgress: onProgress
         )
-        collector.readUntilExit(process)
+        let stalled = collector.readUntilExit(process, timeouts: timeouts) { [self] in
+            self.stop(process)
+        }
         let status = process.terminationStatus
         forget()
         if isCancelled { throw MojaveCancelled() }
+        if stalled { throw MkcleanStalled() }
         return MkcleanRunResult(status: status, arguments: arguments)
     }
 }
 
 /// Reads both pipes while mkclean runs. Progress lines are on stderr and may be split across reads.
 final class MkcleanOutputCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastOutput = Date()
+    private var exited = false
+    private var stalled = false
     private let stdout: FileHandle
     private let stderr: FileHandle
     private let onProgress: @Sendable (OptimizeProgress) -> Void
@@ -332,9 +382,15 @@ final class MkcleanOutputCollector: @unchecked Sendable {
         self.onProgress = onProgress
     }
 
-    func readUntilExit(_ process: Process) {
+    /// Returns true when the stall watchdog stopped mkclean.
+    func readUntilExit(
+        _ process: Process,
+        timeouts: MkcleanTimeouts = MkcleanTimeouts(),
+        onStall: @escaping () -> Void = {}
+    ) -> Bool {
         let stdoutDone = DispatchSemaphore(value: 0)
         let stderrDone = DispatchSemaphore(value: 0)
+        noteOutput()
         Thread {
             self.drain(self.stdout, parseProgress: false)
             stdoutDone.signal()
@@ -343,16 +399,46 @@ final class MkcleanOutputCollector: @unchecked Sendable {
             self.drain(self.stderr, parseProgress: true)
             stderrDone.signal()
         }.start()
+        Thread {
+            let tick = max(0.05, min(1.0, timeouts.stall / 4))
+            while true {
+                Thread.sleep(forTimeInterval: tick)
+                self.lock.lock()
+                let done = self.exited
+                if !done && Date().timeIntervalSince(self.lastOutput) >= timeouts.stall {
+                    self.stalled = true
+                }
+                let hit = self.stalled
+                self.lock.unlock()
+                if done { return }
+                if hit {
+                    onStall()
+                    return
+                }
+            }
+        }.start()
         process.waitUntilExit()
-        stdoutDone.wait()
-        stderrDone.wait()
+        lock.lock()
+        exited = true
+        let wasStalled = stalled
+        lock.unlock()
+        _ = stdoutDone.wait(timeout: .now() + timeouts.drain)
+        _ = stderrDone.wait(timeout: .now() + timeouts.drain)
+        return wasStalled
+    }
+
+    private func noteOutput() {
+        lock.lock()
+        lastOutput = Date()
+        lock.unlock()
     }
 
     private func drain(_ handle: FileHandle, parseProgress: Bool) {
         var buffer = MkcleanProgressBuffer()
         while true {
-            let chunk = handle.readData(ofLength: 4096)
+            let chunk = handle.availableData
             if chunk.isEmpty { break }
+            noteOutput()
             guard parseProgress else { continue }
             let text = String(data: chunk, encoding: .utf8) ?? ""
             guard !text.isEmpty else { continue }
