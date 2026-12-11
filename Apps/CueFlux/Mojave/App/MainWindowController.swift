@@ -1,4 +1,5 @@
 import AppKit
+import CueFluxMojaveCore
 
 /// The one CueFlux window: toolbar, path, banner, results, and footer.
 final class MainWindowController: NSWindowController, NSWindowDelegate {
