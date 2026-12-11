@@ -179,7 +179,7 @@ private struct OriginalsChoice: View {
     @ViewBuilder
     private var selectedNote: some View {
         switch mode {
-        case .folder:
+        case .folder, .chosenFolder:
             EmptyView()
         case .trash:
             TrashSelectedNote()
