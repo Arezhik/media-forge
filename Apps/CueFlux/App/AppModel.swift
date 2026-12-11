@@ -76,6 +76,11 @@ final class AppModel: ObservableObject {
     private var usedOriginals = false
     private var optimizeOriginals: OriginalsMode = .folder
     private var currentFilePath: String?
+    private var fileCounter = OptimizeFileCounter()
+    private var refreshGate = ProgressRefreshGate()
+    private var pendingProgressEvent: OptimizeEvent?
+    private var refreshFlushTask: Task<Void, Never>?
+    private var optimizeActivity: NSObjectProtocol?
     private var terminating = false
     private var awaitingTerminateReply = false
     private weak var attachedWindow: NSWindow?
@@ -655,7 +660,30 @@ final class AppModel: ObservableObject {
         removeQuitKeyMonitor()
         scanTask?.cancel()
         optimizeTask?.cancel()
+        if isOptimizing {
+            mkcleanControl.cancel()
+            removeActiveOptimizeTemp()
+        }
+        endOptimizeActivity()
         releaseScope()
+    }
+
+    private func beginOptimizeActivity() {
+        guard optimizeActivity == nil else { return }
+        optimizeActivity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Optimizing files")
+    }
+
+    private func endOptimizeActivity() {
+        guard let activity = optimizeActivity else { return }
+        ProcessInfo.processInfo.endActivity(activity)
+        optimizeActivity = nil
+    }
+
+    /// Quit during a run: remove only the hidden in-progress temp file of the current file. Never the original.
+    private func removeActiveOptimizeTemp() {
+        guard let path = currentFilePath else { return }
+        let temp = OptimizeTemp.url(beside: URL(fileURLWithPath: path))
+        try? FileManager.default.removeItem(at: temp)
     }
 
     func copySelectedPaths() {
@@ -834,11 +862,15 @@ final class AppModel: ObservableObject {
         optimizeOriginals = originalsMode
         optimizedCount = 0
         optimizeIndex = 0
+        fileCounter.beginRun()
+        currentFilePath = nil
+        resetProgressRefresh()
         optimizeTotal = files.count
         outcome = nil
         isStopping = false
         quitAfterStop = false
         isOptimizing = true
+        beginOptimizeActivity()
         optimizeFraction = 0
         optimizeFooter = OptimizeFooter.optimizing(1, of: files.count, name: files.first?.name ?? "")
         for file in files {
@@ -885,6 +917,8 @@ final class AppModel: ObservableObject {
     }
 
     private func completeOptimizeTask() {
+        endOptimizeActivity()
+        resetProgressRefresh()
         noteStoppedIfNeeded()
         optimizeTask = nil
         let shouldQuit = quitAfterStop
@@ -906,6 +940,7 @@ final class AppModel: ObservableObject {
         clearTransientActivities()
         optimizeFooter = OptimizeFooter.stopped(optimized: optimizedCount, of: optimizeTotal)
         isOptimizing = false
+        endOptimizeActivity()
         isStopping = false
         optimizeFraction = nil
     }
@@ -1010,6 +1045,26 @@ final class AppModel: ObservableObject {
     }
 
     private func apply(_ event: OptimizeEvent) {
+        if case let .update(path, .optimizing(_)) = event {
+            let isNewFile = fileCounter.currentPath != path
+            switch refreshGate.offer(at: Date(), force: isNewFile) {
+            case .apply:
+                pendingProgressEvent = nil
+            case .wait:
+                pendingProgressEvent = event
+                return
+            case let .schedule(delay):
+                pendingProgressEvent = event
+                scheduleProgressFlush(after: delay)
+                return
+            }
+        } else {
+            cancelPendingProgress()
+        }
+        applyNow(event)
+    }
+
+    private func applyNow(_ event: OptimizeEvent) {
         switch event {
         case let .update(path, activity):
             activities[path] = activity
@@ -1031,6 +1086,7 @@ final class AppModel: ObservableObject {
             clearTransientActivities()
             optimizeFooter = OptimizeFooter.stopped(optimized: optimized, of: total)
             isOptimizing = false
+            endOptimizeActivity()
             isStopping = false
             optimizeFraction = nil
         case let .finished(optimized, failed, total, trash, originals):
@@ -1038,6 +1094,7 @@ final class AppModel: ObservableObject {
             usedOriginals = originals
             optimizeFooter = nil
             isOptimizing = false
+            endOptimizeActivity()
             isStopping = false
             optimizeFraction = nil
             if failed > 0 {
@@ -1061,11 +1118,39 @@ final class AppModel: ObservableObject {
         publish()
     }
 
-    private func noteOptimizing(path: String, progress: OptimizeProgress?) {
-        if currentFilePath != path {
-            optimizeIndex += 1
-            currentFilePath = path
+    private func scheduleProgressFlush(after delay: TimeInterval) {
+        refreshFlushTask?.cancel()
+        refreshFlushTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.flushPendingProgress()
         }
+    }
+
+    private func flushPendingProgress() {
+        refreshFlushTask = nil
+        refreshGate.flushed(at: Date())
+        let event = pendingProgressEvent
+        pendingProgressEvent = nil
+        if let event {
+            applyNow(event)
+        }
+    }
+
+    private func cancelPendingProgress() {
+        refreshFlushTask?.cancel()
+        refreshFlushTask = nil
+        pendingProgressEvent = nil
+    }
+
+    private func resetProgressRefresh() {
+        cancelPendingProgress()
+        refreshGate.reset()
+    }
+
+    private func noteOptimizing(path: String, progress: OptimizeProgress?) {
+        optimizeIndex = fileCounter.note(path: path)
+        currentFilePath = path
         let completed = max(optimizeIndex - 1, 0)
         optimizeFraction = OptimizeBars.windowFraction(
             completedFiles: completed,
