@@ -160,11 +160,38 @@ public struct OptimizeRunner: Sendable {
             var failed = 0
             var movedToTrash = false
             var usedOriginals = false
+            var terminalSent = false
+            #if os(macOS)
+            let activityToken = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiated,
+                reason: "Optimizing MKV files"
+            )
+            defer { ProcessInfo.processInfo.endActivity(activityToken) }
+            #endif
+            defer {
+                if !terminalSent {
+                    if stop.isRequested() {
+                        terminalSent = true
+                        sink.emit(.stopped(optimized: optimized, total: jobs.count))
+                    } else {
+                        sink.emit(
+                            .finished(
+                                optimized: optimized,
+                                failed: failed,
+                                total: jobs.count,
+                                movedToTrash: movedToTrash,
+                                usedOriginals: usedOriginals
+                            )
+                        )
+                    }
+                }
+            }
             for job in jobs {
                 sink.emit(.update(path: job.url.path, activity: .waiting))
             }
             for job in jobs {
                 if stop.isRequested() {
+                    terminalSent = true
                     sink.emit(.stopped(optimized: optimized, total: jobs.count))
                     return
                 }
@@ -230,14 +257,17 @@ public struct OptimizeRunner: Sendable {
                         )
                         DebugLog.shared.record(.mkv, line.message)
                         sink.emit(.log(line))
-                        sink.emit(.stopped(optimized: optimized, total: jobs.count))
+                        terminalSent = true
+                    sink.emit(.stopped(optimized: optimized, total: jobs.count))
                         return
                     }
                     if stop.isRequested() {
-                        sink.emit(.stopped(optimized: optimized, total: jobs.count))
+                        terminalSent = true
+                    sink.emit(.stopped(optimized: optimized, total: jobs.count))
                         return
                     }
                 }
+                terminalSent = true
                 sink.emit(
                     .finished(
                         optimized: optimized,

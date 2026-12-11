@@ -70,7 +70,7 @@ final class AppModel {
     private var stickyOptimized: Set<String> = []
     private var optimizedPaths: [String] = []
     private var failureDetails: [String] = []
-    private var optimizeIndex = 0
+    private var numbering = OptimizeFileNumbering()
     private var optimizeTotal = 0
     private var optimizedCount = 0
     private var quitAfterStop = false
@@ -79,7 +79,9 @@ final class AppModel {
     private var optimizeOriginals: OriginalsMode = .folder
     /// Tilde-abbreviated originals destination shown on the success banner. Set only for another folder.
     private var optimizeDestinationRoot: String?
-    private var currentFilePath: String?
+    /// True only while `noteOptimizing` publishes a progress tick, so those refreshes coalesce.
+    private var ordinaryProgressTick = false
+    private var activityToken: NSObjectProtocol?
     private var terminating = false
     private var awaitingTerminateReply = false
     private weak var attachedWindow: NSWindow?
@@ -283,7 +285,7 @@ final class AppModel {
 
     var progressValueText: String {
         if isOptimizing {
-            let current = min(max(optimizeIndex, 1), max(optimizeTotal, 1))
+            let current = numbering.displayIndex(total: optimizeTotal)
             return "\(current) of \(optimizeTotal) files"
         }
         if case let .scanning(checked, total) = phase {
@@ -740,7 +742,33 @@ final class AppModel {
         )
     }
 
+    /// Progress ticks coalesce. User actions and terminal events draw immediately.
+    func takeImmediateRefresh() -> Bool {
+        !ordinaryProgressTick
+    }
+
+    private func beginOptimizeActivity() {
+        guard activityToken == nil else { return }
+        activityToken = ProcessInfo.processInfo.beginActivity(
+            options: .userInitiated,
+            reason: "Optimizing MKV files"
+        )
+    }
+
+    private func endOptimizeActivity() {
+        guard let token = activityToken else { return }
+        activityToken = nil
+        ProcessInfo.processInfo.endActivity(token)
+    }
+
     func willTerminate() {
+        mkcleanControl.cancel()
+        endOptimizeActivity()
+        if let path = numbering.currentPath {
+            try? FileManager.default.removeItem(
+                at: OptimizeTemp.url(beside: URL(fileURLWithPath: path))
+            )
+        }
         terminating = true
         removeQuitKeyMonitor()
         scanCancel?.cancel()
@@ -994,12 +1022,13 @@ final class AppModel {
         usedOriginals = false
         optimizeOriginals = originalsMode
         optimizedCount = 0
-        optimizeIndex = 0
+        numbering.beginRun()
         optimizeTotal = files.count
         outcome = nil
         isStopping = false
         quitAfterStop = false
         isOptimizing = true
+        beginOptimizeActivity()
         optimizeFraction = 0
         optimizeFooter = OptimizeFooter.optimizing(1, of: files.count, name: files.first?.name ?? "")
         for file in files {
@@ -1048,6 +1077,7 @@ final class AppModel {
     }
 
     private func completeOptimizeTask() {
+        endOptimizeActivity()
         noteStoppedIfNeeded()
         optimizeStopFlag = nil
         let shouldQuit = quitAfterStop
@@ -1227,11 +1257,10 @@ final class AppModel {
     }
 
     private func noteOptimizing(path: String, progress: OptimizeProgress?) {
-        if currentFilePath != path {
-            optimizeIndex += 1
-            currentFilePath = path
-        }
-        let completed = max(optimizeIndex - 1, 0)
+        ordinaryProgressTick = true
+        defer { ordinaryProgressTick = false }
+        numbering.noteFile(path: path)
+        let completed = numbering.completed
         optimizeFraction = OptimizeBars.windowFraction(
             completedFiles: completed,
             fileFraction: progress?.fraction ?? 0,
@@ -1268,7 +1297,7 @@ final class AppModel {
     }
 
     private func optimizeRunName() -> String {
-        if let currentFilePath, let name = rows.first(where: { $0.id == currentFilePath })?.file.name {
+        if let currentFilePath = numbering.currentPath, let name = rows.first(where: { $0.id == currentFilePath })?.file.name {
             return name
         }
         return rows.first?.file.name ?? "the file"
@@ -1279,7 +1308,7 @@ final class AppModel {
         if isStopping {
             optimizeFooter = OptimizeFooter.finishing(name, optimized: optimizedCount, of: optimizeTotal)
         } else {
-            let current = max(optimizeIndex, 1)
+            let current = numbering.displayIndex(total: optimizeTotal)
             optimizeFooter = OptimizeFooter.optimizing(current, of: optimizeTotal, name: name)
         }
     }
