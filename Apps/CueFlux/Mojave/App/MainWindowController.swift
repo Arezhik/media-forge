@@ -1,4 +1,5 @@
 import AppKit
+import CueFluxMojaveCore
 
 /// The one CueFlux window: toolbar, path, banner, results, and footer.
 final class MainWindowController: NSWindowController, NSWindowDelegate {
@@ -52,7 +53,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         empty.onShowAll = { [weak model] in model?.setOptimizableOnly(false) }
         model.onChange = { [weak self] in
-            DispatchQueue.main.async { self?.refresh() }
+            let immediate = self?.model.takeImmediateRefresh() ?? false
+            DispatchQueue.main.async {
+                self?.noteModelChange(immediate: immediate)
+            }
         }
         refresh()
         window.center()
@@ -110,10 +114,41 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         ])
     }
 
+    private var refreshCoalescer = RefreshCoalescer()
+    private var scheduledRefresh: DispatchWorkItem?
+
+    /// Ordinary model ticks share one refresh per interval. Terminal events and
+    /// user actions pass `immediate` and draw now.
+    private func noteModelChange(immediate: Bool) {
+        switch refreshCoalescer.noteChange(immediate: immediate) {
+        case .refreshNow:
+            scheduledRefresh?.cancel()
+            scheduledRefresh = nil
+            refresh()
+        case .alreadyScheduled:
+            break
+        case .schedule(let delay):
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.scheduledRefresh = nil
+                if self.refreshCoalescer.performScheduled() {
+                    self.refresh()
+                }
+            }
+            scheduledRefresh = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+    }
+
     private func refresh() {
         window?.title = model.windowTitle
         pathStrip.apply(model)
         banner.apply(model)
+        defer {
+            footer.apply(model)
+            toolbar.refresh()
+            syncOptimizeSheet()
+        }
         let placeholder = model.showsNothingToOptimize || (model.rows.isEmpty && !model.isScanning)
         scroll.isHidden = placeholder
         empty.isHidden = !placeholder
@@ -123,9 +158,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             empty.clearDefaultButton()
             table.reload()
         }
-        footer.apply(model)
-        toolbar.refresh()
-        syncOptimizeSheet()
     }
 
     /// One sheet at a time. A quit alert already attached blocks the optimize sheet.

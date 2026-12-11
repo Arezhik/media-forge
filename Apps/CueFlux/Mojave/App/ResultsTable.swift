@@ -36,10 +36,10 @@ final class ResultsTableController: NSObject, NSTableViewDataSource, NSTableView
 
     func reload() {
         updating = true
+        defer { updating = false }
         tableView.reloadData()
         restoreSelection()
         header.apply(model: model)
-        updating = false
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int {

@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-10 (build 3)
+### Added
+- The optimize footer starts again at file 1 when a new run begins on the same file, progress redraws are grouped, and quit removes the in-progress temporary file. (#132)
+
 ## [1.1.0] - 2026-12-05 (build 2)
 ### Added
 - Optimize Selected… moves flagged files' Cues to the front with a bundled mkclean, keeping originals in an Originals folder or the Trash (#95)
