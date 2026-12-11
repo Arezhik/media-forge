@@ -2,6 +2,16 @@
 
 Monorepo for Arezhik's macOS media apps and the shared MediaForge package.
 Read this before the first change.
+Tool-use limits: Execution & Turn Efficiency (below).
+
+## Execution & Turn Efficiency
+
+- No blind exploration: never run `ls`, `find`, `tree`, `list_dir`, or broad repo searches. Use the repo map and the pre-packed files that run-issue.sh puts at the start of the prompt (sections "Repo map", "Pre-packed files", "Anchors"). If no map was given, run ONE `rg --files <scope>` once, not several.
+- Hard read cap: Read at most 3 files beyond the pre-packed ones before your first edit, batched in ONE turn. Only files named in the task or listed in Anchors. Do not trace every downstream dependency when the interfaces are clear from the pre-packed code. Never re-read a file you already have; a pre-packed file is already in your prompt.
+- Batch all reads: never read one file per turn. Read extras together in one command, for example `nl -ba A.swift B.swift`, or several read_file calls in the same turn.
+- Edit early, verify via the compiler: start writing code by turn 2 or 3. Start editing by turn 3. Rely on `swift build`, `swift test`, and `scripts/grok/verify.sh` errors instead of reading the codebase preemptively. Fix what the compiler reports; do not pre-read to avoid errors.
+- Stay in scope: edit only the app and target the task names (for CueFlux Mojave: `Apps/CueFlux/Mojave/**`). Main-app files named in a task are reference only and are listed as "Mentioned but out of scope".
+- If the task says to commit, push, or open a PR, do it. Otherwise leave git alone (the orchestrator script handles closeout).
 
 ## Layout
 
