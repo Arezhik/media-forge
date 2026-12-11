@@ -9,6 +9,7 @@ public enum ReplaceKind: String, Equatable, Sendable {
     case trash = "Trash"
     case trashFellBackToOriginals = "Trash→Originals fallback"
     case replaced = "Replace"
+    case anotherFolder = "Another folder"
 }
 
 public struct OptimizeEnvironment: Sendable {
@@ -130,7 +131,11 @@ public struct OptimizeRunner: Sendable {
         self.stop = stop
     }
 
-    public func run(files: [ScannedFile], originals: OriginalsMode) -> AsyncStream<OptimizeEvent> {
+    public func run(
+        files: [ScannedFile],
+        originals: OriginalsMode,
+        destination: ChosenFolderTarget? = nil
+    ) -> AsyncStream<OptimizeEvent> {
         let mkclean = self.mkclean
         let gate = self.gate
         let inspector = self.inspector
@@ -157,6 +162,7 @@ public struct OptimizeRunner: Sendable {
                     let outcome = await Self.process(
                         file: job,
                         originals: originals,
+                        destination: destination,
                         mkclean: mkclean,
                         gate: gate,
                         inspector: inspector,
@@ -176,7 +182,7 @@ public struct OptimizeRunner: Sendable {
                         switch kind {
                         case .trash:
                             movedToTrash = true
-                        case .originals, .trashFellBackToOriginals:
+                        case .originals, .trashFellBackToOriginals, .anotherFolder:
                             usedOriginals = true
                         case .replaced:
                             break
@@ -249,6 +255,7 @@ public struct OptimizeRunner: Sendable {
     private static func process(
         file: ScannedFile,
         originals: OriginalsMode,
+        destination: ChosenFolderTarget?,
         mkclean: any MkcleanRunning,
         gate: VolumeReadGate,
         inspector: CuesInspector,
@@ -266,6 +273,7 @@ public struct OptimizeRunner: Sendable {
                     file: file,
                     temp: temp,
                     originals: originals,
+                    destination: destination,
                     mkclean: mkclean,
                     inspector: inspector,
                     environment: environment,
@@ -295,6 +303,7 @@ public struct OptimizeRunner: Sendable {
         file: ScannedFile,
         temp: URL,
         originals: OriginalsMode,
+        destination: ChosenFolderTarget?,
         mkclean: any MkcleanRunning,
         inspector: CuesInspector,
         environment: OptimizeEnvironment,
@@ -309,6 +318,9 @@ public struct OptimizeRunner: Sendable {
         }
         guard FileManager.default.fileExists(atPath: file.url.path) else {
             throw OptimizeFailure.shareDropped(volume: environment.volumeName(file.url))
+        }
+        if originals == .chosenFolder {
+            try validateChosenFolder(file: file, destination: destination, environment: environment)
         }
         let needed = OptimizeSpace.bytesNeeded(largestFile: file.size)
         if let free = environment.freeBytes(file.url), free < needed {
@@ -372,6 +384,14 @@ public struct OptimizeRunner: Sendable {
         }
         try Task.checkCancellation()
         if stop.isAborting() { throw CancellationError() }
+        if originals == .chosenFolder {
+            return try moveOriginalToChosenFolder(
+                file: file,
+                temp: temp,
+                destination: destination,
+                environment: environment
+            )
+        }
         do {
             return try FileReplacer.replace(
                 original: file.url,
@@ -412,7 +432,105 @@ public struct OptimizeRunner: Sendable {
             return ReplaceKind.trashFellBackToOriginals.rawValue
         case .folder:
             return ReplaceKind.originals.rawValue
+        case .chosenFolder:
+            return ReplaceKind.anotherFolder.rawValue
         }
+    }
+
+    /// Fails before mkclean when another-folder originals cannot run for this file.
+    private static func validateChosenFolder(
+        file: ScannedFile,
+        destination: ChosenFolderTarget?,
+        environment: OptimizeEnvironment
+    ) throws {
+        guard let destination else {
+            throw OptimizeFailure.anotherFolderMoveFailed(
+                displayName: "another folder",
+                reason: "No folder is chosen for originals."
+            )
+        }
+        let chosenFolder = destination.chosenFolder
+        let displayName = ChosenFolderMove.displayName(of: chosenFolder)
+        var isDirectory = ObjCBool(false)
+        let exists = FileManager.default.fileExists(atPath: chosenFolder.path, isDirectory: &isDirectory)
+        if !exists || !isDirectory.boolValue {
+            throw OptimizeFailure.anotherFolderUnavailable(displayName: displayName)
+        }
+        let volumeName = environment.volumeName(destination.scannedRoot)
+        guard destination.destination(for: file.url, volumeName: volumeName) != nil else {
+            throw OptimizeFailure.anotherFolderMoveFailed(
+                displayName: displayName,
+                reason: "The file is not inside the scanned folder."
+            )
+        }
+        if !ChosenFolderMove.sameVolume(file.url, chosenFolder),
+           let free = environment.freeBytes(chosenFolder),
+           free < file.size {
+            throw OptimizeFailure.diskFull(volume: environment.volumeName(chosenFolder))
+        }
+    }
+
+    /// Puts the original under the chosen folder and the optimized temp in its place.
+    private static func moveOriginalToChosenFolder(
+        file: ScannedFile,
+        temp: URL,
+        destination: ChosenFolderTarget?,
+        environment: OptimizeEnvironment
+    ) throws -> ReplaceKind {
+        guard let destination else {
+            throw OptimizeFailure.anotherFolderMoveFailed(
+                displayName: "another folder",
+                reason: "No folder is chosen for originals."
+            )
+        }
+        let displayName = ChosenFolderMove.displayName(of: destination.chosenFolder)
+        let volumeName = environment.volumeName(destination.scannedRoot)
+        guard let placed = destination.destination(for: file.url, volumeName: volumeName) else {
+            throw OptimizeFailure.anotherFolderMoveFailed(
+                displayName: displayName,
+                reason: "The file is not inside the scanned folder."
+            )
+        }
+        guard let relativeDirectory = ChosenFolderMove.relativeComponents(
+            from: destination.chosenFolder,
+            to: placed.deletingLastPathComponent()
+        ) else {
+            throw OptimizeFailure.anotherFolderMoveFailed(
+                displayName: displayName,
+                reason: "The destination path left the chosen folder."
+            )
+        }
+        do {
+            try ChosenFolderMove.perform(
+                original: file.url,
+                temp: temp,
+                chosenFolder: destination.chosenFolder,
+                relativeDirectory: relativeDirectory,
+                fileName: file.url.lastPathComponent,
+                displayName: displayName,
+                sameVolume: ChosenFolderMove.sameVolume,
+                copyItem: { source, target in
+                    try FileManager.default.copyItem(at: source, to: target)
+                },
+                moveItem: { source, target in
+                    try FileManager.default.moveItem(at: source, to: target)
+                },
+                replaceItem: environment.replaceItem
+            )
+        } catch let error as ChosenFolderMoveError {
+            switch error {
+            case let .destinationMissing(name):
+                throw OptimizeFailure.anotherFolderUnavailable(displayName: name)
+            case let .failed(name, reason):
+                throw OptimizeFailure.anotherFolderMoveFailed(displayName: name, reason: reason)
+            }
+        } catch {
+            throw OptimizeFailure.anotherFolderMoveFailed(
+                displayName: displayName,
+                reason: error.localizedDescription
+            )
+        }
+        return .anotherFolder
     }
 }
 

@@ -254,15 +254,36 @@ final class OptimizePlanTests: XCTestCase {
         XCTAssertEqual(OriginalsMode.migrated(newRaw: nil, oldTrashFlag: true), .trash)
         XCTAssertEqual(OriginalsMode.migrated(newRaw: nil, oldTrashFlag: false), .folder)
         XCTAssertEqual(OriginalsMode.migrated(newRaw: nil, oldTrashFlag: nil), .folder)
-        XCTAssertEqual(OriginalsMode.migrated(newRaw: "nope", oldTrashFlag: true), .trash)
+        XCTAssertEqual(OriginalsMode.migrated(newRaw: "nope", oldTrashFlag: true), .folder)
         XCTAssertEqual(OriginalsMode.migrated(newRaw: "nope", oldTrashFlag: false), .folder)
         XCTAssertEqual(OriginalsMode.migrated(newRaw: "nope", oldTrashFlag: nil), .folder)
-        XCTAssertEqual(OriginalsMode.migrated(newRaw: "", oldTrashFlag: true), .trash)
+        XCTAssertEqual(OriginalsMode.migrated(newRaw: "", oldTrashFlag: true), .folder)
         XCTAssertNotEqual(OriginalsMode.migrated(newRaw: nil, oldTrashFlag: true), .replace)
         XCTAssertNotEqual(OriginalsMode.migrated(newRaw: "garbage", oldTrashFlag: nil), .replace)
         XCTAssertEqual(OriginalsMode.folder.summaryText, "Originals folder")
         XCTAssertEqual(OriginalsMode.trash.summaryText, "Trash")
         XCTAssertEqual(OriginalsMode.replace.summaryText, "Replace in place")
+        XCTAssertEqual(
+            OptimizeOutcomeCopy.successDetail(
+                movedToTrash: true,
+                usedOriginals: true,
+                replaced: true,
+                anotherFolderRoot: "X"
+            ),
+            "Originals are in X, with the same subfolders."
+        )
+        let unavailable = OptimizeFailure.anotherFolderUnavailable(displayName: "Parked")
+        XCTAssertEqual(unavailable.tag, OptimizeFailureTag.replace)
+        XCTAssertEqual(
+            unavailable.detail,
+            "“Parked” isn’t available. The original wasn’t changed and the copy was deleted. Reconnect and try again. Later files fail the same way."
+        )
+        let failedMove = OptimizeFailure.anotherFolderMoveFailed(displayName: "Parked", reason: "disk locked")
+        XCTAssertEqual(failedMove.tag, OptimizeFailureTag.replace)
+        XCTAssertEqual(
+            failedMove.detail,
+            "The original couldn’t be moved to “Parked”: disk locked. Nothing was replaced and the copy was deleted."
+        )
         XCTAssertEqual(
             OptimizeOutcomeCopy.successDetail(movedToTrash: false, usedOriginals: false, replaced: true),
             "Optimized files replaced the originals. No backup was kept."
