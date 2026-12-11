@@ -393,7 +393,7 @@ jobs:
   release-mojave:
     name: Release CueFlux Mojave (Intel)
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.app == 'all' || inputs.app == 'cuefluxmojave')
-    runs-on: macos-latest
+    runs-on: macos-15
     defaults:
       run:
         shell: bash
@@ -404,6 +404,11 @@ jobs:
         with:
           fetch-depth: 0
           fetch-tags: true
+
+      - name: Select Xcode 16.4
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app
+          xcodebuild -version
 
       - name: Plan
         id: plan
