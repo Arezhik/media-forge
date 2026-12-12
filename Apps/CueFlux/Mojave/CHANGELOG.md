@@ -1,5 +1,9 @@
 # CueFlux Mojave
 
+## 1.5.1 (9)
+
+Fix: Stop with finish first now lets the file that is running finish, then stops without starting the next file (found in #158)
+
 ## 1.4.1 (8)
 
 The results list reuses its sorted and filtered rows instead of recomputing them for every cell, so a long scan stays responsive while optimizing (#132)

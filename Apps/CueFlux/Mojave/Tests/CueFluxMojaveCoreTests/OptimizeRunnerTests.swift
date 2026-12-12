@@ -197,7 +197,6 @@ final class OptimizeRunnerTests: XCTestCase {
     }
 
     func testFinishFirstCompletesTheCurrentFileOnly() throws {
-        throw XCTSkip("Known fork-core difference: Stop in finish-first mode aborts the file that is running (OptimizeRunner checks stop.isRequested() || stop.isAborting() after mkclean and after verify; the universal app checks only isAborting()). Remove this skip when the core is fixed.")
         let root = try makeRoot()
         let first = try write(MatroskaFixture.file(cuesAtFront: false), name: "A.mkv", in: root)
         let second = try write(MatroskaFixture.file(cuesAtFront: false), name: "B.mkv", in: root)

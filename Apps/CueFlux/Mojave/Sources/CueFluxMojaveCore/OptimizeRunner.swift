@@ -391,7 +391,7 @@ public struct OptimizeRunner: Sendable {
             }
             throw OptimizeFailure.mkclean(code: -1)
         }
-        if stop.isRequested() || stop.isAborting() { throw MojaveCancelled() }
+        if stop.isAborting() { throw MojaveCancelled() }
         guard result.status == 0 else {
             throw OptimizeFailure.mkclean(code: result.status)
         }
@@ -420,7 +420,7 @@ public struct OptimizeRunner: Sendable {
         if let reason = MatroskaSummaryReader.difference(originalSummary, candidateSummary) {
             throw OptimizeFailure.verify(reason)
         }
-        if stop.isRequested() || stop.isAborting() { throw MojaveCancelled() }
+        if stop.isAborting() { throw MojaveCancelled() }
         do {
             return try FileReplacer.replace(
                 original: file.url,
