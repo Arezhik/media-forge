@@ -65,6 +65,9 @@ final class AppModel: ObservableObject {
     private var scanTask: Task<Void, Never>?
     private var optimizeTask: Task<Void, Never>?
     private var scopedFolder: URL?
+    @Published private(set) var chosenFolderRecord: ChosenFolderRecord?
+    private var chosenFolderURL: URL?
+    private var optimizeAnotherFolderRoot: String?
     private var stickyOptimized: Set<String> = []
     private var optimizedPaths: [String] = []
     private var failureDetails: [String] = []
@@ -112,6 +115,7 @@ final class AppModel: ObservableObject {
         cancelFinishesCurrentFile = defaults.bool(forKey: Self.cancelFinishesCurrentFileKey)
         sortOrder = [ScanRow.comparator(column: Self.storedColumn(defaults), ascending: Self.storedAscending(defaults))]
         recents = RecentFolderStore.load(from: defaults)
+        restoreChosenFolder()
         publish()
         if let input = UITestingLaunch.inputDirectory() {
             adopt(input, bookmark: nil, recordRecent: false)
@@ -174,9 +178,85 @@ final class AppModel: ObservableObject {
 
     var sheetContent: OptimizeSheetContent {
         let files = rows.map(\.file).filter { checks.isChecked($0) }
-        return OptimizeSheetBuilder.content(files: files, originals: originalsMode) { url in
-            VolumeCapacity.snapshot(for: url, hasTrash: SystemVolumeTrash.hasTrash(for: url))
+        let anotherFolder: AnotherFolderSheetInfo? = originalsMode == .chosenFolder ? anotherFolderInfo(files: files) : nil
+        return OptimizeSheetBuilder.content(
+            files: files,
+            originals: originalsMode,
+            drive: { url in
+                VolumeCapacity.snapshot(for: url, hasTrash: SystemVolumeTrash.hasTrash(for: url))
+            },
+            anotherFolder: anotherFolder
+        )
+    }
+
+    var chosenFolderStatus: ChosenFolderStatus {
+        ChosenFolderStatus.status(
+            chosen: chosenFolderURL,
+            scanned: folder,
+            caseSensitive: chosenFolderURL.map(Self.volumeIsCaseSensitive) ?? false,
+            exists: { Self.directoryExists($0.path) },
+            isWritable: { FileManager.default.isWritableFile(atPath: $0.path) },
+            displayName: { FileManager.default.displayName(atPath: $0.path) }
+        )
+    }
+
+    private func anotherFolderInfo(files: [ScannedFile]) -> AnotherFolderSheetInfo {
+        AnotherFolderAssembler.info(
+            chosenFolder: chosenFolderURL,
+            scanned: folder,
+            files: files,
+            caseSensitive: chosenFolderURL.map(Self.volumeIsCaseSensitive) ?? false,
+            exists: { Self.directoryExists($0.path) },
+            isWritable: { FileManager.default.isWritableFile(atPath: $0.path) },
+            displayName: { FileManager.default.displayName(atPath: $0.path) },
+            snapshot: { VolumeCapacity.snapshot(for: $0, hasTrash: false) },
+            volumeID: { url in
+                (try? url.resourceValues(forKeys: [.volumeURLKey]))?.volume?.standardizedFileURL.path
+            }
+        )
+    }
+
+    private static func volumeIsCaseSensitive(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames ?? false
+    }
+
+    func restoreChosenFolder() {
+        guard let record = ChosenFolderRecord.load(from: defaults) else { return }
+        chosenFolderRecord = record
+        var url = URL(fileURLWithPath: record.path)
+        if let data = record.bookmark {
+            var stale = false
+            if let resolved = try? URL(
+                resolvingBookmarkData: data,
+                options: [.withSecurityScope],
+                relativeTo: nil,
+                bookmarkDataIsStale: &stale
+            ) {
+                url = resolved
+                if stale, let fresh = Self.bookmarkData(for: resolved) {
+                    let updated = ChosenFolderRecord(path: resolved.path, bookmark: fresh)
+                    updated.save(to: defaults)
+                    chosenFolderRecord = updated
+                }
+            }
         }
+        swapChosenFolderScope(to: url)
+    }
+
+    /// Called by the Settings chooser after the refusal rule passed.
+    func setChosenFolder(_ url: URL) {
+        let standardized = url.standardizedFileURL
+        let record = ChosenFolderRecord(path: standardized.path, bookmark: Self.bookmarkData(for: standardized))
+        record.save(to: defaults)
+        chosenFolderRecord = record
+        swapChosenFolderScope(to: standardized)
+        publish()
+    }
+
+    private func swapChosenFolderScope(to url: URL?) {
+        chosenFolderURL?.stopAccessingSecurityScopedResource()
+        _ = url?.startAccessingSecurityScopedResource()
+        chosenFolderURL = url
     }
 
     var windowTitle: String {
@@ -666,6 +746,7 @@ final class AppModel: ObservableObject {
         }
         endOptimizeActivity()
         releaseScope()
+        chosenFolderURL?.stopAccessingSecurityScopedResource()
     }
 
     private func beginOptimizeActivity() {
@@ -879,9 +960,22 @@ final class AppModel: ObservableObject {
         publish()
         let runner = makeRunner()
         let originals = optimizeOriginals
+        var anotherFolderTarget: ChosenFolderTarget?
+        optimizeAnotherFolderRoot = nil
+        if originals == .chosenFolder, let scanned = folder, let chosen = chosenFolderURL, chosenFolderStatus.isReady {
+            let target = ChosenFolderTarget(
+                scannedRoot: scanned,
+                chosenFolder: chosen,
+                caseSensitive: Self.volumeIsCaseSensitive(chosen)
+            )
+            anotherFolderTarget = target
+            optimizeAnotherFolderRoot = target
+                .destinationRoot(volumeName: FileManager.default.displayName(atPath: scanned.path)).path
+        }
+        let destinationTarget = anotherFolderTarget
         optimizeTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            let stream = runner.run(files: files, originals: originals)
+            let stream = runner.run(files: files, originals: originals, destination: destinationTarget)
             var iterator = stream.makeAsyncIterator()
             while let event = await iterator.next() {
                 if Task.isCancelled { break }
@@ -1110,7 +1204,8 @@ final class AppModel: ObservableObject {
                     detail: OptimizeOutcomeCopy.successDetail(
                         movedToTrash: trash,
                         usedOriginals: originals,
-                        replaced: optimizeOriginals == .replace
+                        replaced: optimizeOriginals == .replace,
+                        anotherFolderRoot: optimizeOriginals == .chosenFolder ? optimizeAnotherFolderRoot : nil
                     )
                 )
             }

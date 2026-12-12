@@ -515,7 +515,8 @@ public struct OptimizeRunner: Sendable {
                 moveItem: { source, target in
                     try FileManager.default.moveItem(at: source, to: target)
                 },
-                replaceItem: environment.replaceItem
+                replaceItem: environment.replaceItem,
+                owner: destination.ownerPath
             )
         } catch let error as ChosenFolderMoveError {
             switch error {

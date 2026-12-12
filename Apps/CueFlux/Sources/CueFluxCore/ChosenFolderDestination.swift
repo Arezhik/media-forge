@@ -37,7 +37,9 @@ private enum ChosenFolderPaths {
     }
 }
 
-/// Where originals land when the user picks another folder: `chosenFolder/<scanned folder name>/…`.
+/// Where originals land when the user picks another folder: `chosenFolder/<name>/…`.
+/// `<name>` is the scanned folder's last component, or `NAME (2)`, `NAME (3)`, … when
+/// that folder already belongs to a different scanned folder.
 public struct ChosenFolderTarget: Equatable, Sendable {
     public var scannedRoot: URL
     public var chosenFolder: URL
@@ -51,10 +53,16 @@ public struct ChosenFolderTarget: Equatable, Sendable {
 
     /// `chosenFolder` plus the scanned folder's own last path component.
     /// A symlink keeps the link's name. An empty component or "/" uses `volumeName`.
-    public func destinationRoot(volumeName: String) -> URL {
+    /// This is the unnumbered base. A different scanned folder with the same name uses a numbered sibling.
+    public func baseDestinationRoot(volumeName: String) -> URL {
         let component = scannedRoot.lastPathComponent
         let name = (component.isEmpty || component == "/") ? volumeName : component
         return chosenFolder.appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// Resolved destination root for this scanned folder. See `destinationPlan`.
+    public func destinationRoot(volumeName: String) -> URL {
+        destinationPlan(volumeName: volumeName).destinationRoot
     }
 
     /// The file's path under `destinationRoot`, or nil when `file` is not inside `scannedRoot`.

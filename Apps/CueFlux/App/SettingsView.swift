@@ -57,6 +57,7 @@ struct SettingsView: View {
                 mode: model.originalsMode,
                 epoch: selectionEpoch
             )
+            AnotherFolderPickerRow()
         } header: {
             Text("Optimizing")
                 .textCase(nil)
@@ -197,8 +198,116 @@ private struct OriginalsChoice: View {
         case .replace:
             "The optimized file overwrites the original."
         case .chosenFolder:
-            ""
+            AnotherFolderCopy.radioCaption
         }
+    }
+}
+
+/// The row under the Originals radios: the saved folder, Choose…/Change…, and one note.
+private struct AnotherFolderPickerRow: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var showsChooser = false
+    @State private var showsRefusal = false
+    @State private var refusal: AnotherFolderRefusalAlert?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                Image(systemName: "folder")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                Text(displayPath)
+                    .font(.system(size: 12))
+                    .foregroundStyle(model.chosenFolderRecord == nil ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 6)
+                    .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.4), lineWidth: 0.5))
+                    .help(fullPath)
+                    .accessibilityLabel("Originals folder")
+                    .accessibilityValue(fullPath)
+                    .accessibilityIdentifier("cueflux.settings.originals.chosenFolder.path")
+                Button(model.chosenFolderRecord == nil ? AnotherFolderCopy.choose : AnotherFolderCopy.change) {
+                    showsChooser = true
+                }
+                .controlSize(.small)
+                .disabled(model.originalsMode != .chosenFolder)
+                .accessibilityLabel(model.chosenFolderRecord == nil ? "Choose originals folder" : "Change originals folder")
+                .accessibilityIdentifier("cueflux.settings.originals.chosenFolder.button")
+            }
+            if model.originalsMode == .chosenFolder,
+               let note = AnotherFolderCopy.settingsNote(status: model.chosenFolderStatus, scannedName: scannedName) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(WarningOrange.color)
+                        .accessibilityHidden(true)
+                    Text(note)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("cueflux.settings.originals.chosenFolder.note")
+            }
+        }
+        .padding(.leading, 22)
+        .fileImporter(isPresented: $showsChooser, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            handle(result)
+        }
+        .fileDialogMessage(AnotherFolderCopy.chooserMessage)
+        .fileDialogConfirmationLabel(AnotherFolderCopy.chooserPrompt)
+        .fileDialogDefaultDirectory(defaultDirectory)
+        .alert(refusal?.title ?? "", isPresented: $showsRefusal, presenting: refusal) { _ in
+            Button(AnotherFolderCopy.chooseAnotherFolder) { showsChooser = true }
+                .keyboardShortcut(.defaultAction)
+            Button("Cancel", role: .cancel) {}
+        } message: { alert in
+            Text(alert.message)
+        }
+    }
+
+    private var fullPath: String {
+        model.chosenFolderRecord?.path ?? ""
+    }
+
+    private var displayPath: String {
+        guard let path = model.chosenFolderRecord?.path else { return AnotherFolderCopy.noFolderText }
+        return (path as NSString).abbreviatingWithTildeInPath
+    }
+
+    private var scannedName: String {
+        model.folder.map { FileManager.default.displayName(atPath: $0.path) } ?? ""
+    }
+
+    private var defaultDirectory: URL {
+        if let path = model.chosenFolderRecord?.path {
+            var url = URL(fileURLWithPath: path)
+            while url.path != "/" {
+                if FileManager.default.fileExists(atPath: url.path) { return url }
+                url = url.deletingLastPathComponent()
+            }
+        }
+        return URL(fileURLWithPath: "/Volumes")
+    }
+
+    private func handle(_ result: Result<[URL], Error>) {
+        guard case let .success(urls) = result, let url = urls.first else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if let scanned = model.folder,
+           let kind = ChosenFolderRefusal.refusal(scanned: scanned, chosen: url, caseSensitive: false) {
+            refusal = AnotherFolderCopy.refusalAlert(
+                kind,
+                chosenName: FileManager.default.displayName(atPath: url.path),
+                scannedName: scannedName
+            )
+            Task { @MainActor in showsRefusal = true }
+            return
+        }
+        model.setChosenFolder(url)
     }
 }
 

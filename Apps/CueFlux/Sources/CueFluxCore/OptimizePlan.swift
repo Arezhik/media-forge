@@ -55,8 +55,8 @@ public enum OriginalsMode: String, Sendable, CaseIterable {
 
     public static let defaultsKey = "originalsMode"
     public static let legacyTrashKey = "moveOriginalsToTrash"
-    /// Settings keeps offering the first three until the chosen-folder picker exists.
-    public static let userSelectable: [OriginalsMode] = [.folder, .trash, .replace]
+    /// Settings offers Originals folder, a chosen folder, Trash, and Replace.
+    public static let userSelectable: [OriginalsMode] = [.folder, .chosenFolder, .trash, .replace]
 
     /// A stored known mode wins, including Replace. A present unrecognized value becomes the Originals folder even when the legacy Trash flag is on. An absent value follows the old Trash checkbox.
     public static func migrated(newRaw: String?, oldTrashFlag: Bool?) -> OriginalsMode {
@@ -403,6 +403,7 @@ public struct OptimizeSheetContent: Equatable, Sendable {
     /// Replace in place. The confirm button is destructive and is not the default.
     public var isReplace: Bool
     public var showReplaceWarning: Bool
+    public var anotherFolder: AnotherFolderSheetInfo? = nil
 
     public static let lead = "CueFlux moves each file's Cues to the front with mkclean, checks the result, then replaces the file. One file at a time."
     public static let plexFootnote = "Plex shows Originals folders unless you exclude them in Plex. CueFlux skips them when it scans."
