@@ -14,7 +14,8 @@ enum ChosenFolderMove {
         sameVolume: (URL, URL) -> Bool,
         copyItem: (URL, URL) throws -> Void,
         moveItem: (URL, URL) throws -> Void,
-        replaceItem: (URL, URL) throws -> Void
+        replaceItem: (URL, URL) throws -> Void,
+        owner: String? = nil
     ) throws {
         var isDirectory: ObjCBool = false
         let folderExists = FileManager.default.fileExists(atPath: chosenFolder.path, isDirectory: &isDirectory)
@@ -29,6 +30,14 @@ enum ChosenFolderMove {
         } catch {
             deleteQuietly(temp)
             throw ChosenFolderMoveError.failed(displayName: displayName, reason: failureReason(error))
+        }
+
+        if let owner, let rootName = relativeDirectory.first, !rootName.isEmpty {
+            // The marker lives on the destination root. A write failure must not fail the move.
+            ChosenFolderOwnerMarker.write(
+                owner: owner,
+                in: chosenFolder.appendingPathComponent(rootName, isDirectory: true)
+            )
         }
 
         let exists: (String) -> Bool = { path in

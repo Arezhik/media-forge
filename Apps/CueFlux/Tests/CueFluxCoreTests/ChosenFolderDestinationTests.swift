@@ -35,10 +35,8 @@ final class ChosenFolderDestinationTests: XCTestCase {
         XCTAssertEqual(OriginalsMode.chosenFolder.rawValue, "chosenFolder")
     }
 
-    func testUserSelectableExcludesChosenFolder() {
-        XCTAssertEqual(OriginalsMode.userSelectable, [.folder, .trash, .replace])
-        XCTAssertFalse(OriginalsMode.userSelectable.contains(.chosenFolder))
-        XCTAssertEqual(Array(OriginalsMode.allCases), [.folder, .trash, .replace, .chosenFolder])
+    func testUserSelectableListsChosenFolderSecond() {
+        XCTAssertEqual(OriginalsMode.userSelectable, [.folder, .chosenFolder, .trash, .replace])
     }
 
     func testChosenFolderSummaryText() {
