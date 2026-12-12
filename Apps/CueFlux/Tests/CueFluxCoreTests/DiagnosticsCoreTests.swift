@@ -47,6 +47,10 @@ final class DiagnosticsCoreTests: XCTestCase {
         XCTAssertEqual(diagnosis.lastSnapshot?.state, "optimizing 2 of 5")
         XCTAssertEqual(diagnosis.files.map(\.lastPathComponent), ["running.json"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker.runningURL.path))
+        let again = try XCTUnwrap(marker.collectPreviousRun())
+        XCTAssertEqual(again.kind, .unknown)
+        XCTAssertEqual(again.lastSnapshot?.state, "optimizing 2 of 5")
+        marker.clearPreviousRun()
         XCTAssertNil(marker.collectPreviousRun())
     }
 

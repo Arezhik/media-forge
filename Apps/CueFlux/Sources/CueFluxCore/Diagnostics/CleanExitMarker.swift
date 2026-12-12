@@ -81,7 +81,7 @@ public final class CleanExitMarker: @unchecked Sendable {
         let breadcrumb = manager.fileExists(atPath: crashBreadcrumbURL.path)
         let hang = manager.fileExists(atPath: hangMarkerURL.path)
         guard let kind = LaunchDiagnosis.kind(hasRunning: running, hasBreadcrumb: breadcrumb, hasHangMarker: hang) else {
-            return nil
+            return unresolvedPreviousRun()
         }
         let snapshot = running ? Self.readSnapshot(runningURL) : nil
         try? manager.removeItem(at: previousRunFolder)
@@ -94,6 +94,31 @@ public final class CleanExitMarker: @unchecked Sendable {
             }
         }
         return LaunchDiagnosis(kind: kind, files: moved, lastSnapshot: snapshot)
+    }
+
+    /// An earlier launch moved its leftovers into the previous-run folder and the prompt was never resolved.
+    private func unresolvedPreviousRun() -> LaunchDiagnosis? {
+        let manager = FileManager.default
+        let running = previousRunFolder.appendingPathComponent(DiagnosticsFileName.running)
+        let breadcrumb = previousRunFolder.appendingPathComponent(DiagnosticsFileName.crashBreadcrumb)
+        let hang = previousRunFolder.appendingPathComponent(DiagnosticsFileName.hangMarker)
+        let present = [running, breadcrumb, hang].filter { manager.fileExists(atPath: $0.path) }
+        guard let kind = LaunchDiagnosis.kind(
+            hasRunning: present.contains(running),
+            hasBreadcrumb: present.contains(breadcrumb),
+            hasHangMarker: present.contains(hang)
+        ) else {
+            return nil
+        }
+        let snapshot = present.contains(running) ? Self.readSnapshot(running) : nil
+        return LaunchDiagnosis(kind: kind, files: present, lastSnapshot: snapshot)
+    }
+
+    /// The prompt was resolved: drop the previous run's leftovers so it does not come back.
+    public func clearPreviousRun() {
+        lock.lock()
+        defer { lock.unlock() }
+        try? FileManager.default.removeItem(at: previousRunFolder)
     }
 
     public func begin(_ snapshot: RunStateSnapshot) throws {
