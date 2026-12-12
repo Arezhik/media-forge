@@ -1,5 +1,9 @@
 # CueFlux Mojave
 
+## 1.4.1 (8)
+
+The results list reuses its sorted and filtered rows instead of recomputing them for every cell, so a long scan stays responsive while optimizing (#132)
+
 ## 1.4.0 (7)
 
 Diagnostics core: real-home log redaction, run breadcrumbs with a 5 s heartbeat, caught-exception logging, crash and hang breadcrumbs, clean-exit marker, Debug-only Diagnostics menu (#131 #133)

@@ -33,13 +33,13 @@ final class AppModel {
 
     private(set) var folder: URL? { didSet { onChange?() } }
     private(set) var folderAvailable = false { didSet { onChange?() } }
-    private(set) var rows: [ScanRow] = [] { didSet { onChange?() } }
+    private(set) var rows: [ScanRow] = [] { didSet { visibleCache.invalidate(); onChange?() } }
     private(set) var phase: Phase = .idle { didSet { onChange?() } }
     private(set) var banner: String? { didSet { onChange?() } }
     private(set) var currentFolder = "" { didSet { onChange?() } }
     /// Off at each launch. Stays as set across rescans and folder changes until quit.
-    private(set) var optimizableOnly = false { didSet { onChange?() } }
-    var sortOrder: [KeyPathComparator<ScanRow>] { didSet { onChange?() } }
+    private(set) var optimizableOnly = false { didSet { visibleCache.invalidate(); onChange?() } }
+    var sortOrder: [KeyPathComparator<ScanRow>] { didSet { visibleCache.invalidate(); onChange?() } }
     var selectedIDs: Set<ScanRow.ID> = [] { didSet { onChange?() } }
     private(set) var scanChildFolders: Bool { didSet { onChange?() } }
     private(set) var originalsMode: OriginalsMode { didSet { onChange?() } }
@@ -67,7 +67,8 @@ final class AppModel {
     private var chosenFolderRecord: ChosenFolderRecord? {
         didSet { onChange?() }
     }
-    private var stickyOptimized: Set<String> = []
+    private var stickyOptimized: Set<String> = [] { didSet { visibleCache.invalidate() } }
+    private var visibleCache = VisibleRowsCache<ScanRow>()
     private var optimizedPaths: [String] = []
     private var failureDetails: [String] = []
     private var numbering = OptimizeFileNumbering()
@@ -248,9 +249,11 @@ final class AppModel {
     }
 
     var visibleRows: [ScanRow] {
-        let files = rows.map(\.file).filter(matchesFilter)
-        let (column, ascending) = ScanRow.column(in: sortOrder) ?? (.name, true)
-        return ScanList.sorted(files, column: column, ascending: ascending).map { ScanRow(file: $0) }
+        visibleCache.rows {
+            let files = rows.map(\.file).filter(matchesFilter)
+            let (column, ascending) = ScanRow.column(in: sortOrder) ?? (.name, true)
+            return ScanList.sorted(files, column: column, ascending: ascending).map { ScanRow(file: $0) }
+        }
     }
 
     /// Same rows as `ScanList.filtered`, plus files optimized during this visit to the toggle.

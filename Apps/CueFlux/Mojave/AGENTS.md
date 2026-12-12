@@ -31,5 +31,4 @@ Each check is pending Mac test. The fallback is what to do if that check fails.
 
 ## Not supported on Mojave
 
-- Debug log export via SwiftUI
 - UI tests
