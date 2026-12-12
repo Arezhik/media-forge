@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-12 (build 10)
+### Fixed
+- The results list reuses its sorted and filtered rows instead of recomputing them for every cell (#132)
+
 ## [1.5.0] - 2026-12-11 (build 9)
 ### Added
 - Diagnostics core: real-home redaction, run breadcrumbs, exception and fatal-signal breadcrumbs, hang watchdog, clean-exit marker (#131 #133)
