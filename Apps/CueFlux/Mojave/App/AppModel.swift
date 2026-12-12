@@ -676,6 +676,28 @@ final class AppModel {
 
     func attachMainWindow(_ window: NSWindow) {
         attachedWindow = window
+        // Let the window reach the screen first; the prompt shows once per launch.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            self?.presentRelaunchPromptIfNeeded()
+        }
+    }
+
+    /// After an abnormal exit, offers to email or export the log. No-op after a normal quit.
+    private func presentRelaunchPromptIfNeeded() {
+        let summary = settingsSummary
+        RunDiagnostics.shared.presentRelaunchPrompt(window: attachedWindow) { done in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let environment = DebugMachine.environment(settings: summary)
+                DispatchQueue.main.async {
+                    done(DebugLogDocument.document(
+                        appName: "CueFlux",
+                        environment: environment,
+                        logText: DebugLog.shared.recentText(),
+                        homeDirectory: DiagnosticsPaths.realHome()
+                    ))
+                }
+            }
+        }
     }
 
     /// False while optimizing, so the close button shows the quit alert instead of closing.

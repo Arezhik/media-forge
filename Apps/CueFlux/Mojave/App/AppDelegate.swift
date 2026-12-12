@@ -118,12 +118,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func helpMenu() -> NSMenu {
         let menu = NSMenu(title: HelpMenuCatalog.menuTitle)
         menu.addItem(item(HelpMenuCatalog.exportDebugLogTitle, action: #selector(exportDebugLog(_:)), key: "", id: HelpMenuCatalog.exportDebugLogID))
+        menu.addItem(.separator())
         menu.addItem(item(HelpMenuCatalog.licensesTitle, action: #selector(showLicenses(_:)), key: "", id: HelpMenuCatalog.licensesID))
         #if DEBUG
         menu.addItem(.separator())
-        menu.addItem(item("Simulate Exception Crash", action: #selector(simulateExceptionCrash(_:)), key: ""))
-        menu.addItem(item("Simulate Signal Crash", action: #selector(simulateSignalCrash(_:)), key: ""))
-        menu.addItem(item("Simulate Hang", action: #selector(simulateHang(_:)), key: ""))
+        menu.addItem(item("Simulate Exception Crash", action: #selector(simulateExceptionCrash(_:)), key: "", id: "cueflux.menu.help.simulateExceptionCrash"))
+        menu.addItem(item("Simulate Signal Crash", action: #selector(simulateSignalCrash(_:)), key: "", id: "cueflux.menu.help.simulateSignalCrash"))
+        menu.addItem(.separator())
+        menu.addItem(item("Simulate Hang", action: #selector(simulateHang(_:)), key: "", id: "cueflux.menu.help.simulateHang"))
         #endif
         NSApp.helpMenu = menu
         return menu
