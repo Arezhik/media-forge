@@ -1,5 +1,9 @@
 # CueFlux Mojave
 
+## 1.4.0 (7)
+
+Diagnostics core: real-home log redaction, run breadcrumbs with a 5 s heartbeat, caught-exception logging, crash and hang breadcrumbs, clean-exit marker, Debug-only Diagnostics menu (#131 #133)
+
 ## 1.3.0 (6)
 
 Help menu with Export Debug Log… and Third-Party Licenses; the debug log is turned on at launch (#131)
