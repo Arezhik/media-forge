@@ -123,26 +123,31 @@ struct AppCommands: Commands {
             Button("Export Debug Log…") {
                 model.exportDebugLog()
             }
+            .accessibilityIdentifier("cueflux.menu.exportDebugLog")
+            Divider()
             Button("Third-Party Licenses") {
                 model.showLicenses()
             }
-        }
-
-        #if DEBUG
-        CommandMenu("Diagnostics") {
-            Button("Simulate Exception") {
+            .accessibilityIdentifier("cueflux.menu.thirdPartyLicenses")
+            #if DEBUG
+            Divider()
+            Button("Simulate Exception Crash") {
                 DispatchQueue.main.async {
                     NSException(name: .genericException, reason: "Simulated exception (Debug menu)", userInfo: nil).raise()
                 }
             }
-            Button("Simulate Crash (Signal)") {
+            .accessibilityIdentifier("cueflux.menu.help.simulateExceptionCrash")
+            Button("Simulate Signal Crash") {
                 raise(SIGSEGV)
             }
-            Button("Simulate Hang (25 s)") {
+            .accessibilityIdentifier("cueflux.menu.help.simulateSignalCrash")
+            Divider()
+            Button("Simulate Hang") {
                 Thread.sleep(forTimeInterval: 25)
             }
+            .accessibilityIdentifier("cueflux.menu.help.simulateHang")
+            #endif
         }
-        #endif
     }
 
     private var stopDisabled: Bool {
