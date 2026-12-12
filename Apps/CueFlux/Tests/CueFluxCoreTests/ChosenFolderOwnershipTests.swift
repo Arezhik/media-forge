@@ -95,7 +95,7 @@ final class ChosenFolderOwnershipTests: XCTestCase {
 
     func testOwnerCompareHonorsCaseSensitivity() throws {
         let chosen = try directory("Chosen")
-        let scanned = try directory("Library", "Movies")
+        let scanned = scratch!.appendingPathComponent("Library/Movies", isDirectory: true)
         let sensitive = target(scanned, chosen, caseSensitive: true)
         let insensitive = target(scanned, chosen, caseSensitive: false)
         let flipped = flipLastComponentCase(sensitive.ownerPath)
