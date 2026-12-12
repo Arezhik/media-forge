@@ -67,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return flags.canSelectAllOptimizable
         case #selector(deselectAll(_:)):
             return flags.canDeselectAll
+        case #selector(exportCSV(_:)):
+            return flags.canExportCSV
         case #selector(toggleOptimizableOnly(_:)):
             menuItem.state = flags.optimizableOnly ? .on : .off
             return flags.canFilter
@@ -132,6 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func exportDebugLog(_ sender: Any?) { model.exportDebugLog() }
+    @objc private func exportCSV(_ sender: Any?) { model.exportCSV() }
 
     @objc private func showLicenses(_ sender: Any?) { model.showLicenses() }
 
@@ -183,6 +186,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(item("Choose Folder…", action: #selector(chooseFolder(_:)), key: "o"))
         menu.addItem(item("Scan", action: #selector(scan(_:)), key: "r"))
         menu.addItem(item("Stop", action: #selector(stop(_:)), key: "."))
+        menu.addItem(.separator())
+        let exportCSVItem = item("Export CSV…", action: #selector(exportCSV(_:)), key: "e", id: "cueflux.menu.exportCSV")
+        exportCSVItem.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(exportCSVItem)
         return menu
     }
 

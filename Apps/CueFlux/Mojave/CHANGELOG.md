@@ -1,5 +1,9 @@
 # CueFlux Mojave
 
+## 1.6.0 (10)
+
+CueFlux remembers the Cues of files it has already read, so a rescan skips unchanged files, and File > Export CSV… saves the files that need attention (End, Missing, Corrupt, Unreadable) as a CSV (#96)
+
 ## 1.5.1 (9)
 
 Fix: Stop with finish first now lets the file that is running finish, then stops without starting the next file (found in #158)

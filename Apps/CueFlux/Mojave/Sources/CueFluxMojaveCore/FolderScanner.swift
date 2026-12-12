@@ -64,9 +64,11 @@ private final class InspectionBox: @unchecked Sendable {
 /// Lists `.mkv` files and inspects each one. Hidden folders, packages, and `Originals` are skipped.
 public struct FolderScanner: Sendable {
     public var scheduler: any CuesReadScheduling
+    public var cache: ScanCache?
 
-    public init(scheduler: any CuesReadScheduling = BoundedCuesReadScheduler()) {
+    public init(scheduler: any CuesReadScheduling = BoundedCuesReadScheduler(), cache: ScanCache? = nil) {
         self.scheduler = scheduler
+        self.cache = cache
     }
 
     @discardableResult
@@ -77,6 +79,7 @@ public struct FolderScanner: Sendable {
         onFinish: @escaping (Error?) -> Void
     ) -> FolderScanCancel {
         let scheduler = self.scheduler
+        let cache = self.cache
         let cancel = FolderScanCancel()
         let sink = ScanEventSink(onEvent)
         let finish = ScanFinishBox(onFinish)
@@ -118,21 +121,38 @@ public struct FolderScanner: Sendable {
                             group.leave()
                         }
                         if cancel.isCancelled { return }
-                        let box = InspectionBox()
-                        scheduler.inspect(item.url) { inspection in
-                            box.value = inspection
-                            box.done.signal()
+                        let file: ScannedFile
+                        if let cache, let cached = cache.lookup(path: item.url.path, size: item.size, modified: item.modified) {
+                            file = ScannedFile(
+                                url: item.url,
+                                name: item.name,
+                                relativeFolder: item.relativeFolder,
+                                size: item.size,
+                                status: cached
+                            )
+                        } else {
+                            let box = InspectionBox()
+                            scheduler.inspect(item.url) { inspection in
+                                box.value = inspection
+                                box.done.signal()
+                            }
+                            box.done.wait()
+                            if cancel.isCancelled { return }
+                            guard let inspection = box.value else { return }
+                            cache?.store(
+                                path: item.url.path,
+                                size: item.size,
+                                modified: item.modified,
+                                status: inspection.status
+                            )
+                            file = ScannedFile(
+                                url: item.url,
+                                name: item.name,
+                                relativeFolder: item.relativeFolder,
+                                size: item.size,
+                                status: inspection.status
+                            )
                         }
-                        box.done.wait()
-                        if cancel.isCancelled { return }
-                        guard let inspection = box.value else { return }
-                        let file = ScannedFile(
-                            url: item.url,
-                            name: item.name,
-                            relativeFolder: item.relativeFolder,
-                            size: item.size,
-                            status: inspection.status
-                        )
                         emitLock.lock()
                         tally.checked += 1
                         let shown = min(tally.checked + 1, total)
@@ -178,6 +198,7 @@ public struct FolderScanner: Sendable {
         var name: String
         var relativeFolder: String
         var size: Int64
+        var modified: Date?
     }
 
     private static func list(folder: URL, scanChildFolders: Bool, cancel: FolderScanCancel) throws -> [ListedFile] {
@@ -245,12 +266,15 @@ public struct FolderScanner: Sendable {
     }
 
     private static func listed(url: URL, name: String, root: URL, manager: FileManager) -> ListedFile {
-        let size = (try? manager.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let attributes = try? manager.attributesOfItem(atPath: url.path)
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        let modified = attributes?[.modificationDate] as? Date
         return ListedFile(
             url: url,
             name: name,
             relativeFolder: relativeFolder(file: url, root: root),
-            size: size
+            size: size,
+            modified: modified
         )
     }
 
