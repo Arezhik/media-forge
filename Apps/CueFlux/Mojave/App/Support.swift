@@ -412,8 +412,7 @@ final class RelaunchPromptController: NSObject, NSSharingServiceDelegate {
     }
 
     @objc private func showCrashReports(_ sender: Any?) {
-        let home = DiagnosticsPaths.realHome()
-        let folder = home
+        let folder = URL(fileURLWithPath: DiagnosticsPaths.realHome(), isDirectory: true)
             .appendingPathComponent("Library", isDirectory: true)
             .appendingPathComponent("Logs", isDirectory: true)
             .appendingPathComponent("DiagnosticReports", isDirectory: true)
@@ -503,7 +502,7 @@ final class RelaunchPromptController: NSObject, NSSharingServiceDelegate {
         }
     }
 
-    func sharingService(_ sharingService: NSSharingService, didFailToShare items: [Any], error: Error) {
+    func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
         let cancelled = (error as NSError).code == 3072
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
@@ -521,7 +520,8 @@ final class RelaunchPromptController: NSObject, NSSharingServiceDelegate {
         panel.prompt = "Export"
         panel.allowedFileTypes = ["zip"]
         panel.canCreateDirectories = true
-        panel.directoryURL = DiagnosticsPaths.realHome().appendingPathComponent("Desktop", isDirectory: true)
+        panel.directoryURL = URL(fileURLWithPath: DiagnosticsPaths.realHome(), isDirectory: true)
+            .appendingPathComponent("Desktop", isDirectory: true)
         panel.nameFieldStringValue = RelaunchCopy.zipFileName(on: Date())
         panel.setAccessibilityIdentifier("cueflux.relaunchAlert.savePanel")
         let finishPanel: (NSApplication.ModalResponse) -> Void = { [weak self] response in
