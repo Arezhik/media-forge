@@ -123,9 +123,30 @@ struct AppCommands: Commands {
             Button("Export Debug Log…") {
                 model.exportDebugLog()
             }
+            .accessibilityIdentifier("cueflux.menu.exportDebugLog")
+            Divider()
             Button("Third-Party Licenses") {
                 model.showLicenses()
             }
+            .accessibilityIdentifier("cueflux.menu.thirdPartyLicenses")
+            #if DEBUG
+            Divider()
+            Button("Simulate Exception Crash") {
+                DispatchQueue.main.async {
+                    NSException(name: .genericException, reason: "Simulated exception (Debug menu)", userInfo: nil).raise()
+                }
+            }
+            .accessibilityIdentifier("cueflux.menu.help.simulateExceptionCrash")
+            Button("Simulate Signal Crash") {
+                raise(SIGSEGV)
+            }
+            .accessibilityIdentifier("cueflux.menu.help.simulateSignalCrash")
+            Divider()
+            Button("Simulate Hang") {
+                Thread.sleep(forTimeInterval: 25)
+            }
+            .accessibilityIdentifier("cueflux.menu.help.simulateHang")
+            #endif
         }
     }
 
@@ -156,8 +177,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DebugLog.shared.configure(
             appName: "CueFlux",
             directory: DebugLog.libraryLogsDirectory(appName: "CueFlux"),
+            homeDirectory: RealHome.path(),
             mirror: { AppLog.write($0) }
         )
+        DiagnosticsCapture.shared.start()
+        DiagnosticsCapture.shared.currentState = { [weak self] in self?.model.diagnosticsState ?? "idle" }
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -188,6 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         model.willTerminate()
         DebugLog.shared.record(.lifecycle, "Quit")
+        DiagnosticsCapture.shared.end()
     }
 }
 

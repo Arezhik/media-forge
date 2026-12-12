@@ -4,5 +4,7 @@
 <dict>
 	<!-- Phase 1 chooses folders with NSOpenPanel only. No document types, so the
 	     window does not accept drops and the app is not a Finder Open With handler. -->
+	<key>NSPrincipalClass</key>
+	<string>$(PRODUCT_MODULE_NAME).CueFluxApplication</string>
 </dict>
 </plist>

@@ -72,6 +72,13 @@ final class AppModel: ObservableObject {
     private var optimizedPaths: [String] = []
     private var failureDetails: [String] = []
     private var optimizeIndex = 0
+    /// Run breadcrumbs: event counters, last mkclean progress tick, and the file being timed.
+    private var breadcrumbEmitted = 0
+    private var breadcrumbApplied = 0
+    private var breadcrumbRefreshes = 0
+    private var breadcrumbLastTick: Date?
+    private var breadcrumbFile: (path: String, started: Date)?
+    private var heartbeatTimer: Timer?
     private var optimizeTotal = 0
     private var optimizedCount = 0
     private var quitAfterStop = false
@@ -646,6 +653,7 @@ final class AppModel: ObservableObject {
 
     func stopOptimizing() {
         guard isOptimizing, !isStopping else { return }
+        DebugLog.shared.record(.queue, RunBreadcrumbs.stopRequested)
         if cancelFinishesCurrentFile {
             isStopping = true
             optimizeStop.requestStop()
@@ -664,6 +672,26 @@ final class AppModel: ObservableObject {
 
     func attachMainWindow(_ window: NSWindow) {
         attachedWindow = window
+        // Let the window reach the screen first; the prompt shows once per launch.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            self?.presentRelaunchPromptIfNeeded()
+        }
+    }
+
+    /// After an abnormal exit, offers to email or export the log. No-op after a normal quit.
+    private func presentRelaunchPromptIfNeeded() {
+        let summary = settingsSummary
+        DiagnosticsCapture.shared.presentRelaunchPrompt(window: attachedWindow) {
+            let environment = await Task.detached(priority: .userInitiated) {
+                DebugMachine.environment(settings: summary)
+            }.value
+            return DebugLogDocument.document(
+                appName: "CueFlux",
+                environment: environment,
+                logText: DebugLog.shared.recentText(),
+                homeDirectory: RealHome.path()
+            )
+        }
     }
 
     /// False while optimizing, so the close button shows the quit alert instead of closing.
@@ -796,7 +824,7 @@ final class AppModel: ObservableObject {
                 appName: "CueFlux",
                 environment: environment,
                 logText: DebugLog.shared.recentText(),
-                homeDirectory: NSHomeDirectory()
+                homeDirectory: RealHome.path()
             )
             DebugLogExporter.write(text: text, fileName: name)
         }
@@ -874,6 +902,7 @@ final class AppModel: ObservableObject {
     }
 
     private func publish() {
+        if isOptimizing { breadcrumbRefreshes += 1 }
         commands.flags = CommandFlags(
             canChooseFolder: !isBusy,
             canScan: folder != nil && folderAvailable && !isBusy,
@@ -890,6 +919,71 @@ final class AppModel: ObservableObject {
             optimizableOnly: optimizableOnly,
             recents: recents
         )
+    }
+
+    private func noteBreadcrumb(path: String, activity: OptimizeActivity) {
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        switch activity {
+        case .optimizing:
+            guard breadcrumbFile?.path != path else { return }
+            breadcrumbFile = (path: path, started: Date())
+            DebugLog.shared.record(.queue, RunBreadcrumbs.fileStart(name, index: max(optimizeIndex, 1), of: optimizeTotal))
+        case .optimized:
+            endBreadcrumbFile(path: path, name: name, result: "optimized", isError: false)
+        case let .failed(failure):
+            endBreadcrumbFile(path: path, name: name, result: "failed (\(failure.tag))", isError: true)
+        case .waiting, .verifying:
+            break
+        }
+    }
+
+    private func endBreadcrumbFile(path: String, name: String, result: String, isError: Bool) {
+        var seconds = 0.0
+        if let file = breadcrumbFile, file.path == path {
+            seconds = Date().timeIntervalSince(file.started)
+            breadcrumbFile = nil
+        }
+        DebugLog.shared.record(.queue, RunBreadcrumbs.fileEnd(name, result: result, seconds: seconds), isError: isError)
+    }
+
+    /// Every 5 s while optimizing. The emitted/applied gap shows a UI backlog; flat counters show a blocked worker.
+    private func startHeartbeat() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.logHeartbeat() }
+        }
+    }
+
+    private func stopHeartbeat() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = nil
+    }
+
+    private func logHeartbeat() {
+        guard isOptimizing else { return }
+        let sinceTick = breadcrumbLastTick.map { Date().timeIntervalSince($0) }
+        DebugLog.shared.record(
+            .queue,
+            RunBreadcrumbs.heartbeat(
+                emitted: breadcrumbEmitted,
+                applied: breadcrumbApplied,
+                refreshes: breadcrumbRefreshes,
+                secondsSinceTick: sinceTick,
+                mainLag: DiagnosticsCapture.shared.mainQueueLag
+            )
+        )
+    }
+
+    /// One line for the clean-exit marker's run-state snapshot.
+    var diagnosticsState: String {
+        if isOptimizing {
+            let current = min(max(optimizeIndex, 1), max(optimizeTotal, 1))
+            return "optimizing \(current) of \(optimizeTotal)\(isStopping ? ", stopping" : "")"
+        }
+        if case let .scanning(checked, total) = phase {
+            return "scanning \(checked) of \(total)"
+        }
+        return "idle"
     }
 
     private func logLaunch() {
@@ -973,14 +1067,32 @@ final class AppModel: ObservableObject {
                 .destinationRoot(volumeName: FileManager.default.displayName(atPath: scanned.path)).path
         }
         let destinationTarget = anotherFolderTarget
+        breadcrumbEmitted = 0
+        breadcrumbApplied = 0
+        breadcrumbRefreshes = 0
+        breadcrumbLastTick = nil
+        breadcrumbFile = nil
+        startHeartbeat()
+        let firstPath = files.first?.url.path ?? ""
+        let originalsText = originals.summaryText
         optimizeTask = Task { @MainActor [weak self] in
             guard let self else { return }
+            let kind = await runner.gate.decision(for: firstPath).kind
+            DebugLog.shared.record(
+                .queue,
+                RunBreadcrumbs.runStart(fileCount: files.count, originals: originalsText, volumeKind: kind.rawValue)
+            )
             let stream = runner.run(files: files, originals: originals, destination: destinationTarget)
             var iterator = stream.makeAsyncIterator()
             while let event = await iterator.next() {
                 if Task.isCancelled { break }
+                self.breadcrumbEmitted += 1
+                if case .update(_, .optimizing) = event {
+                    self.breadcrumbLastTick = Date()
+                }
                 self.apply(event)
             }
+            self.stopHeartbeat()
             self.completeOptimizeTask()
         }
     }
@@ -1159,6 +1271,7 @@ final class AppModel: ObservableObject {
     }
 
     private func applyNow(_ event: OptimizeEvent) {
+        breadcrumbApplied += 1
         switch event {
         case let .update(path, activity):
             activities[path] = activity
@@ -1174,16 +1287,19 @@ final class AppModel: ObservableObject {
             case .waiting:
                 break
             }
+            noteBreadcrumb(path: path, activity: activity)
         case .log:
             break
         case let .stopped(optimized, total):
             clearTransientActivities()
+            DebugLog.shared.record(.queue, RunBreadcrumbs.stopped(optimized: optimized, total: total))
             optimizeFooter = OptimizeFooter.stopped(optimized: optimized, of: total)
             isOptimizing = false
             endOptimizeActivity()
             isStopping = false
             optimizeFraction = nil
         case let .finished(optimized, failed, total, trash, originals):
+            DebugLog.shared.record(.queue, RunBreadcrumbs.finished(optimized: optimized, failed: failed, total: total))
             movedToTrash = trash
             usedOriginals = originals
             optimizeFooter = nil
