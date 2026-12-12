@@ -1,5 +1,5 @@
 import XCTest
-@testable import MediaCore
+@testable import CueFluxMojaveCore
 
 final class EBMLReaderTests: XCTestCase {
     func testVIntWidthAndSize() {

@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+@testable import CueFluxMojaveCore
 
 final class DebugLogTests: XCTestCase {
     private let appName = "PGS2SRT"

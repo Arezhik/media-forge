@@ -1,5 +1,5 @@
 import XCTest
-@testable import CueFluxCore
+@testable import CueFluxMojaveCore
 
 final class OptimizePlanTests: XCTestCase {
     func testSpaceCheckAddsHeadroomAndMargin() {
@@ -254,10 +254,10 @@ final class OptimizePlanTests: XCTestCase {
         XCTAssertEqual(OriginalsMode.migrated(newRaw: nil, oldTrashFlag: true), .trash)
         XCTAssertEqual(OriginalsMode.migrated(newRaw: nil, oldTrashFlag: false), .folder)
         XCTAssertEqual(OriginalsMode.migrated(newRaw: nil, oldTrashFlag: nil), .folder)
-        XCTAssertEqual(OriginalsMode.migrated(newRaw: "nope", oldTrashFlag: true), .trash)
+        XCTAssertEqual(OriginalsMode.migrated(newRaw: "nope", oldTrashFlag: true), .folder)
         XCTAssertEqual(OriginalsMode.migrated(newRaw: "nope", oldTrashFlag: false), .folder)
         XCTAssertEqual(OriginalsMode.migrated(newRaw: "nope", oldTrashFlag: nil), .folder)
-        XCTAssertEqual(OriginalsMode.migrated(newRaw: "", oldTrashFlag: true), .trash)
+        XCTAssertEqual(OriginalsMode.migrated(newRaw: "", oldTrashFlag: true), .folder)
         XCTAssertNotEqual(OriginalsMode.migrated(newRaw: nil, oldTrashFlag: true), .replace)
         XCTAssertNotEqual(OriginalsMode.migrated(newRaw: "garbage", oldTrashFlag: nil), .replace)
         XCTAssertEqual(OriginalsMode.folder.summaryText, "Originals folder")

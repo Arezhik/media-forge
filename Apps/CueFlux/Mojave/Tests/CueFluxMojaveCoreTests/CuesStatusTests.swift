@@ -1,5 +1,5 @@
 import XCTest
-@testable import CueFluxCore
+@testable import CueFluxMojaveCore
 
 final class CuesStatusTests: XCTestCase {
     func testCENCOMOffsets() {

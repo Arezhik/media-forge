@@ -1,5 +1,5 @@
 import Foundation
-@testable import CueFluxCore
+@testable import CueFluxMojaveCore
 
 /// Small Matroska files for cues-placement tests. Positions in the SeekHead match the bytes that follow it.
 enum MatroskaFixture {
