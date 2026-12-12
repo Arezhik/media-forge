@@ -1177,6 +1177,14 @@ private struct FooterBar: View {
                     label: model.progressLabel,
                     value: model.progressValueText
                 )
+                if FooterPercent.isVisible(
+                    isOptimizing: model.isOptimizing,
+                    showsProgress: model.showsProgress,
+                    optimizeFraction: model.optimizeFraction
+                ), let fraction = model.optimizeFraction {
+                    footerPercent(fraction)
+                        .padding(.leading, -4)
+                }
                 summary
                 Spacer(minLength: 0)
             }
@@ -1193,6 +1201,20 @@ private struct FooterBar: View {
             .truncationMode(.middle)
             .accessibilityIdentifier("cueflux.footer.summary")
     }
+}
+
+/// Percent in a fixed slot as wide as "100%", right-aligned, hidden from accessibility.
+private func footerPercent(_ fraction: Double) -> some View {
+    Text("100%")
+        .hidden()
+        .overlay(alignment: .trailing) {
+            Text(FooterPercent.text(fraction))
+        }
+        .font(.system(size: 12).monospacedDigit())
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityHidden(true)
+        .accessibilityIdentifier("cueflux.footer.percent")
 }
 
 /// Indeterminate while counting, then a linear bar while files are checked.

@@ -223,6 +223,19 @@ public enum OptimizeFooter {
     }
 }
 
+/// The percent shown beside the footer progress bar while optimizing.
+public enum FooterPercent {
+    /// Rounded whole percent with a trailing percent sign, for example "42%".
+    public static func text(_ fraction: Double) -> String {
+        "\(Int((fraction * 100).rounded()))%"
+    }
+
+    /// Shown only while optimizing, when the footer shows progress and the optimize fraction is set.
+    public static func isVisible(isOptimizing: Bool, showsProgress: Bool, optimizeFraction: Double?) -> Bool {
+        isOptimizing && showsProgress && optimizeFraction != nil
+    }
+}
+
 public enum ResultsFooterText {
     public static func summary(
         total: Int,
