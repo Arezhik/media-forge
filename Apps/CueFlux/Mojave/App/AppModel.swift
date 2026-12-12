@@ -71,6 +71,10 @@ final class AppModel {
     private var optimizedPaths: [String] = []
     private var failureDetails: [String] = []
     private var numbering = OptimizeFileNumbering()
+    /// Run breadcrumbs: counters shared with the worker queue, and the file being timed.
+    private let runTally = RunEventTally()
+    private var breadcrumbFile: (path: String, started: Date)?
+    private var heartbeatTimer: Timer?
     private var optimizeTotal = 0
     private var optimizedCount = 0
     private var quitAfterStop = false
@@ -653,6 +657,7 @@ final class AppModel {
 
     func stopOptimizing() {
         guard isOptimizing, !isStopping else { return }
+        DebugLog.shared.record(.queue, BreadcrumbText.stopAsked)
         if cancelFinishesCurrentFile {
             isStopping = true
             optimizeStop.requestStop()
@@ -884,6 +889,7 @@ final class AppModel {
     }
 
     private func publish() {
+        if isOptimizing { runTally.noteRefresh() }
         commands.flags = CommandFlags(
             canChooseFolder: !isBusy,
             canScan: folder != nil && folderAvailable && !isBusy,
@@ -900,6 +906,45 @@ final class AppModel {
             optimizableOnly: optimizableOnly,
             recents: recents
         )
+    }
+
+    private func noteBreadcrumb(path: String, activity: OptimizeActivity) {
+        let name = URL(fileURLWithPath: path).lastPathComponent
+        switch activity {
+        case .optimizing:
+            if breadcrumbFile?.path == path { return }
+            breadcrumbFile = (path: path, started: Date())
+            DebugLog.shared.record(.queue, BreadcrumbText.fileBegan(name, number: numbering.displayIndex(total: optimizeTotal), total: optimizeTotal))
+        case .optimized:
+            closeBreadcrumbFile(path: path, name: name, outcome: "optimized", isError: false)
+        case let .failed(failure):
+            closeBreadcrumbFile(path: path, name: name, outcome: "failed (\(failure.tag))", isError: true)
+        case .waiting, .verifying:
+            break
+        }
+    }
+
+    private func closeBreadcrumbFile(path: String, name: String, outcome: String, isError: Bool) {
+        var seconds = 0.0
+        if let file = breadcrumbFile, file.path == path {
+            seconds = Date().timeIntervalSince(file.started)
+            breadcrumbFile = nil
+        }
+        DebugLog.shared.record(.queue, BreadcrumbText.fileEnded(name, outcome: outcome, seconds: seconds), isError: isError)
+    }
+
+    /// Every 5 s while optimizing. A growing emitted/applied gap is a UI backlog; flat counters mean a blocked worker.
+    private func startHeartbeat() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            guard let self = self, self.isOptimizing else { return }
+            DebugLog.shared.record(.queue, self.runTally.heartbeat(mainLag: RunDiagnostics.shared.mainLag))
+        }
+    }
+
+    private func stopHeartbeat() {
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = nil
     }
 
     /// One line for the clean-exit marker.
@@ -1048,7 +1093,24 @@ final class AppModel {
         publish()
         let runner = makeRunner()
         let originals = optimizeOriginals
+        let tally = runTally
+        tally.reset()
+        breadcrumbFile = nil
+        startHeartbeat()
+        let firstPath = files.first?.url.path ?? ""
+        let fileCount = files.count
+        let originalsText = originals.summaryText
+        let gate = runner.gate
+        DispatchQueue.global(qos: .utility).async {
+            let kind = gate.decision(for: firstPath).kind
+            DebugLog.shared.record(.queue, BreadcrumbText.runBegan(files: fileCount, originals: originalsText, volume: kind.rawValue))
+        }
         runner.run(files: files, originals: originals, destination: destination) { [weak self] event in
+            if case .update(_, .optimizing) = event {
+                tally.noteEmitted(isProgress: true)
+            } else {
+                tally.noteEmitted(isProgress: false)
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.apply(event)
@@ -1215,6 +1277,7 @@ final class AppModel {
     }
 
     private func apply(_ event: OptimizeEvent) {
+        runTally.noteApplied()
         switch event {
         case let .update(path, activity):
             activities[path] = activity
@@ -1230,15 +1293,20 @@ final class AppModel {
             case .waiting:
                 break
             }
+            noteBreadcrumb(path: path, activity: activity)
         case .log:
             break
         case let .stopped(optimized, total):
             clearTransientActivities()
+            stopHeartbeat()
+            DebugLog.shared.record(.queue, BreadcrumbText.runStopped(optimized: optimized, total: total))
             optimizeFooter = OptimizeFooter.stopped(optimized: optimized, of: total)
             isOptimizing = false
             isStopping = false
             optimizeFraction = nil
         case let .finished(optimized, failed, total, trash, originals):
+            stopHeartbeat()
+            DebugLog.shared.record(.queue, BreadcrumbText.runFinished(optimized: optimized, failed: failed, total: total))
             movedToTrash = trash
             usedOriginals = originals
             optimizeFooter = nil
