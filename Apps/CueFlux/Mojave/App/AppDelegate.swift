@@ -1,4 +1,17 @@
 import AppKit
+import CueFluxMojaveCore
+import os
+
+/// Mirrors each debug log line to Console.app through os_log.
+enum AppLog {
+    private static let subsystem = "com.arezhik.CueFlux.Mojave"
+
+    static func write(_ line: DebugLogLine) {
+        let log = OSLog(subsystem: subsystem, category: line.category.rawValue)
+        let type: OSLogType = line.isError ? .error : .info
+        os_log("%{public}@", log: log, type: type, line.message)
+    }
+}
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var model: AppModel!
@@ -7,6 +20,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
+        DebugLog.shared.configure(
+            appName: "CueFlux",
+            directory: DebugLog.libraryLogsDirectory(appName: "CueFlux"),
+            mirror: { AppLog.write($0) }
+        )
         model = AppModel()
         installMenus()
     }
@@ -89,8 +107,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         add(editMenu(), to: main)
         add(viewMenu(), to: main)
         add(windowMenu(), to: main)
+        add(helpMenu(), to: main)
         NSApp.mainMenu = main
     }
+
+    private func helpMenu() -> NSMenu {
+        let menu = NSMenu(title: HelpMenuCatalog.menuTitle)
+        menu.addItem(item(HelpMenuCatalog.exportDebugLogTitle, action: #selector(exportDebugLog(_:)), key: "", id: HelpMenuCatalog.exportDebugLogID))
+        menu.addItem(item(HelpMenuCatalog.licensesTitle, action: #selector(showLicenses(_:)), key: "", id: HelpMenuCatalog.licensesID))
+        NSApp.helpMenu = menu
+        return menu
+    }
+
+    @objc private func exportDebugLog(_ sender: Any?) { model.exportDebugLog() }
+
+    @objc private func showLicenses(_ sender: Any?) { model.showLicenses() }
 
     private func add(_ menu: NSMenu, to main: NSMenu) {
         let item = NSMenuItem()

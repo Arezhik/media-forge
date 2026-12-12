@@ -1,5 +1,9 @@
 # CueFlux Mojave
 
+## 1.3.0 (6)
+
+Help menu with Export Debug Log… and Third-Party Licenses; the debug log is turned on at launch (#131)
+
 ## 1.2.0 (3)
 
 Another folder: originals move to a chosen folder keeping the folder layout; the sheet shows the destination and blocks with a red note when it is not ready; the finish banner names the destination (#124 #125 #126 #127)
