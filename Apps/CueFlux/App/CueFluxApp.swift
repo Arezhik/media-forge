@@ -86,6 +86,14 @@ struct AppCommands: Commands {
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .disabled(!flags.canOptimize)
+
+            Divider()
+            Button("Export CSV…") {
+                model.exportCSV()
+            }
+            .keyboardShortcut("e", modifiers: [.command, .shift])
+            .disabled(!flags.canExportCSV)
+            .accessibilityIdentifier("cueflux.menu.exportCSV")
         }
 
         CommandGroup(after: .pasteboard) {
