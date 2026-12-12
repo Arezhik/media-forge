@@ -1,5 +1,5 @@
 import XCTest
-@testable import CueFluxCore
+@testable import CueFluxMojaveCore
 
 final class MatroskaSummaryTests: XCTestCase {
     func testMatchingFixturesAgreeAndFrontClassifies() throws {

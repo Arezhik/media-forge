@@ -18,6 +18,11 @@ if [ -d App ]; then
     files+=("$file")
   done < <(find App -type f -name '*.swift' -print0)
 fi
+if [ -d Tests ]; then
+  while IFS= read -r -d '' file; do
+    files+=("$file")
+  done < <(find Tests -type f -name '*.swift' -print0)
+fi
 
 if [ "${#files[@]}" -eq 0 ]; then
   echo "check-mojave-apis: OK"

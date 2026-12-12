@@ -1,4 +1,5 @@
 import XCTest
+@testable import CueFluxMojaveCore
 
 final class VolumeReadGateTests: XCTestCase {
     func testKindMapsToSlots() {
