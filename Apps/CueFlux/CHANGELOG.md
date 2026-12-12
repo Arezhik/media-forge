@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-11 (build 8)
+### Added
+- Footer percent label while optimizing (#139)
+
 ## [1.3.0] - 2026-12-11 (build 7)
 ### Added
 - Another folder originals option: choose a folder in Settings, same-name scanned folders keep separate subfolders, and the Optimize sheet and banner show where originals go (#138)
