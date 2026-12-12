@@ -127,6 +127,22 @@ struct AppCommands: Commands {
                 model.showLicenses()
             }
         }
+
+        #if DEBUG
+        CommandMenu("Diagnostics") {
+            Button("Simulate Exception") {
+                DispatchQueue.main.async {
+                    NSException(name: .genericException, reason: "Simulated exception (Debug menu)", userInfo: nil).raise()
+                }
+            }
+            Button("Simulate Crash (Signal)") {
+                raise(SIGSEGV)
+            }
+            Button("Simulate Hang (25 s)") {
+                Thread.sleep(forTimeInterval: 25)
+            }
+        }
+        #endif
     }
 
     private var stopDisabled: Bool {
@@ -156,8 +172,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DebugLog.shared.configure(
             appName: "CueFlux",
             directory: DebugLog.libraryLogsDirectory(appName: "CueFlux"),
+            homeDirectory: RealHome.path(),
             mirror: { AppLog.write($0) }
         )
+        DiagnosticsCapture.shared.start()
+        DiagnosticsCapture.shared.currentState = { [weak self] in self?.model.diagnosticsState ?? "idle" }
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
@@ -188,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         model.willTerminate()
         DebugLog.shared.record(.lifecycle, "Quit")
+        DiagnosticsCapture.shared.end()
     }
 }
 

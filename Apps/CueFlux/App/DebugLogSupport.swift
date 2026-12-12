@@ -154,3 +154,124 @@ enum DebugLogExporter {
         return trimmed
     }
 }
+
+/// Logs exceptions AppKit catches and reports without quitting. Set as NSPrincipalClass in Info.plist.
+final class CueFluxApplication: NSApplication {
+    override func reportException(_ exception: NSException) {
+        DebugLog.shared.record(
+            .error,
+            CrashBreadcrumb.reportedExceptionLine(name: exception.name.rawValue, reason: exception.reason),
+            isError: true
+        )
+        super.reportException(exception)
+    }
+}
+
+/// Uncaught exceptions: write name, reason and stack to the log and the crash breadcrumb.
+enum ExceptionCapture {
+    nonisolated(unsafe) static var breadcrumbURL: URL?
+
+    static func install(breadcrumbURL: URL) {
+        self.breadcrumbURL = breadcrumbURL
+        NSSetUncaughtExceptionHandler { exception in
+            let text = CrashBreadcrumb.exceptionText(
+                name: exception.name.rawValue,
+                reason: exception.reason,
+                symbols: exception.callStackSymbols,
+                date: Date()
+            )
+            DebugLog.shared.record(.error, text, isError: true)
+            if let url = ExceptionCapture.breadcrumbURL {
+                CrashBreadcrumb.append(text, to: url)
+            }
+        }
+    }
+}
+
+/// Clean-exit marker, crash breadcrumbs and hang watchdog for this run. Started first at launch.
+@MainActor
+final class DiagnosticsCapture {
+    static let shared = DiagnosticsCapture()
+
+    let marker = CleanExitMarker(directory: DebugLog.libraryLogsDirectory(appName: "CueFlux"))
+    /// Set at launch when the previous run did not quit cleanly. The relaunch prompt reads this (later).
+    private(set) var previousRun: LaunchDiagnosis?
+    /// The model's state text for snapshots.
+    var currentState: () -> String = { "launching" }
+    private var watchdog: HangWatchdog?
+    private var snapshotTimer: Timer?
+    private var observers: [NSObjectProtocol] = []
+    private let launchID = UUID().uuidString
+    private let startedAt = Date()
+
+    var mainQueueLag: TimeInterval { watchdog?.mainQueueLag ?? 0 }
+
+    func start() {
+        previousRun = marker.collectPreviousRun()
+        if let previousRun {
+            DebugLog.shared.record(
+                .lifecycle,
+                "Previous run ended abnormally (\(previousRun.kind.rawValue)); last state: \(previousRun.lastSnapshot?.state ?? "unknown")",
+                isWarning: true
+            )
+        }
+        try? marker.begin(snapshot(state: "launching"))
+        FatalSignalHandler.install(breadcrumbPath: marker.crashBreadcrumbURL.path)
+        ExceptionCapture.install(breadcrumbURL: marker.crashBreadcrumbURL)
+        let hangURL = marker.hangMarkerURL
+        let runningURL = marker.runningURL
+        let watchdog = HangWatchdog(onAction: { action in
+            DiagnosticsCapture.handle(action, hangURL: hangURL, runningURL: runningURL)
+        })
+        watchdog.start()
+        self.watchdog = watchdog
+        snapshotTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+            Task { @MainActor in DiagnosticsCapture.shared.writeSnapshot() }
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        observers.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            watchdog.pause()
+        })
+        observers.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            watchdog.resume()
+        })
+    }
+
+    /// Clean quit: stop timers and remove the marker.
+    func end() {
+        snapshotTimer?.invalidate()
+        snapshotTimer = nil
+        watchdog?.stop()
+        marker.end()
+    }
+
+    func writeSnapshot() {
+        marker.update(snapshot(state: currentState()))
+    }
+
+    private func snapshot(state: String) -> RunStateSnapshot {
+        RunStateSnapshot(
+            launchID: launchID,
+            version: AppVersion.marketing,
+            build: AppVersion.build,
+            pid: ProcessInfo.processInfo.processIdentifier,
+            startedAt: startedAt,
+            updatedAt: Date(),
+            state: state
+        )
+    }
+
+    /// Runs on the watchdog's utility queue, so it reads the last snapshot from disk.
+    nonisolated static func handle(_ action: HangAction, hangURL: URL, runningURL: URL) {
+        let state = CleanExitMarker.readSnapshot(runningURL)?.state ?? "unknown"
+        switch action {
+        case let .logSnapshot(seconds):
+            DebugLog.shared.record(.lifecycle, "Main queue unresponsive \(seconds) s; state: \(state)", isWarning: true)
+        case let .writeMarker(seconds):
+            DebugLog.shared.record(.error, "Main queue unresponsive \(seconds) s; wrote hang marker", isError: true)
+            CrashBreadcrumb.append("Main queue unresponsive \(seconds) s at \(ISO8601DateFormatter().string(from: Date())); state: \(state)\n", to: hangURL)
+        case let .recovered(seconds):
+            DebugLog.shared.record(.lifecycle, "Main queue responsive again after \(seconds) s")
+        }
+    }
+}

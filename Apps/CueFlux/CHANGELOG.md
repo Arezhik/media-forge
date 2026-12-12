@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-11 (build 9)
+### Added
+- Diagnostics core: real-home redaction, run breadcrumbs, exception and fatal-signal breadcrumbs, hang watchdog, clean-exit marker (#131 #133)
+
 ## [1.4.0] - 2026-12-11 (build 8)
 ### Added
 - Footer percent label while optimizing (#139)
