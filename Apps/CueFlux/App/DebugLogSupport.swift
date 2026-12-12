@@ -89,6 +89,29 @@ enum DebugMachine {
     }
 }
 
+@MainActor
+enum FlaggedCSVExporter {
+    static func export(files: [ScannedFile], folderName: String) {
+        let panel = NSSavePanel()
+        panel.prompt = "Export"
+        panel.message = "Exports the files that need attention: End, Missing, Corrupt and Unreadable."
+        panel.nameFieldStringValue = FlaggedCSV.defaultFileName(folderName: folderName, date: Date())
+        panel.canCreateDirectories = true
+        panel.allowedContentTypes = [.commaSeparatedText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try FlaggedCSV.data(for: files).write(to: url, options: .atomic)
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "Couldn't Export CSV"
+            alert.informativeText = error.localizedDescription
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+        }
+    }
+}
+
 /// Writes the debug log to the Desktop, then confirms. A save panel is the fallback.
 @MainActor
 enum DebugLogExporter {

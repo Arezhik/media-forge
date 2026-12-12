@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-12 (build 11)
+### Added
+- CueFlux remembers the Cues of files it has already read, so a rescan skips unchanged files, and File > Export CSV… saves the files that need attention (End, Missing, Corrupt, Unreadable) as a CSV (#96)
+
 ## [1.5.1] - 2026-12-12 (build 10)
 ### Fixed
 - The results list reuses its sorted and filtered rows instead of recomputing them for every cell (#132)
