@@ -805,7 +805,7 @@ final class AppModel {
                     appName: "CueFlux",
                     environment: environment,
                     logText: DebugLog.shared.recentText(),
-                    homeDirectory: NSHomeDirectory()
+                    homeDirectory: DiagnosticsPaths.realHome()
                 )
                 DebugLogExporter.write(text: text, fileName: name)
             }
@@ -900,6 +900,17 @@ final class AppModel {
             optimizableOnly: optimizableOnly,
             recents: recents
         )
+    }
+
+    /// One line for the clean-exit marker.
+    var diagnosticsActivity: String {
+        if isOptimizing {
+            return "optimizing \(numbering.displayIndex(total: optimizeTotal)) of \(optimizeTotal)\(isStopping ? ", stopping" : "")"
+        }
+        if case let .scanning(checked, total) = phase {
+            return "scanning \(checked) of \(total)"
+        }
+        return "idle"
     }
 
     private func logLaunch() {

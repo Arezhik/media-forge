@@ -23,9 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DebugLog.shared.configure(
             appName: "CueFlux",
             directory: DebugLog.libraryLogsDirectory(appName: "CueFlux"),
+            homeDirectory: DiagnosticsPaths.realHome(),
             mirror: { AppLog.write($0) }
         )
+        RunDiagnostics.shared.start()
         model = AppModel()
+        RunDiagnostics.shared.activity = { [weak self] in self?.model?.diagnosticsActivity ?? "idle" }
         installMenus()
     }
 
@@ -45,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model.willTerminate()
+        RunDiagnostics.shared.stop()
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -115,6 +119,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu(title: HelpMenuCatalog.menuTitle)
         menu.addItem(item(HelpMenuCatalog.exportDebugLogTitle, action: #selector(exportDebugLog(_:)), key: "", id: HelpMenuCatalog.exportDebugLogID))
         menu.addItem(item(HelpMenuCatalog.licensesTitle, action: #selector(showLicenses(_:)), key: "", id: HelpMenuCatalog.licensesID))
+        #if DEBUG
+        menu.addItem(.separator())
+        menu.addItem(item("Simulate Exception Crash", action: #selector(simulateExceptionCrash(_:)), key: ""))
+        menu.addItem(item("Simulate Signal Crash", action: #selector(simulateSignalCrash(_:)), key: ""))
+        menu.addItem(item("Simulate Hang", action: #selector(simulateHang(_:)), key: ""))
+        #endif
         NSApp.helpMenu = menu
         return menu
     }
@@ -122,6 +132,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func exportDebugLog(_ sender: Any?) { model.exportDebugLog() }
 
     @objc private func showLicenses(_ sender: Any?) { model.showLicenses() }
+
+    #if DEBUG
+    /// Raised outside an event handler, so it reaches the uncaught-exception handler.
+    @objc private func simulateExceptionCrash(_ sender: Any?) {
+        DispatchQueue.main.async {
+            NSException(name: .genericException, reason: "Simulated exception (Debug)", userInfo: nil).raise()
+        }
+    }
+
+    @objc private func simulateSignalCrash(_ sender: Any?) {
+        raise(SIGSEGV)
+    }
+
+    /// Blocks the main queue for 25 s: the log notes it at 5 s and the hang marker is written at 20 s.
+    @objc private func simulateHang(_ sender: Any?) {
+        Thread.sleep(forTimeInterval: 25)
+    }
+    #endif
 
     private func add(_ menu: NSMenu, to main: NSMenu) {
         let item = NSMenuItem()

@@ -1,6 +1,6 @@
 import AppKit
 
-let application = NSApplication.shared
+let application = CueFluxApplication.shared
 let appDelegate = AppDelegate()
 application.delegate = appDelegate
 application.setActivationPolicy(.regular)

@@ -189,3 +189,113 @@ enum FilePanels {
         }
     }
 }
+
+/// Logs exceptions AppKit catches without quitting. main.swift starts the app with this class.
+final class CueFluxApplication: NSApplication {
+    override func reportException(_ exception: NSException) {
+        DebugLog.shared.record(
+            .error,
+            BreadcrumbText.caughtException(name: exception.name.rawValue, reason: exception.reason),
+            isError: true
+        )
+        super.reportException(exception)
+    }
+}
+
+/// Clean-exit marker, crash breadcrumbs and the hang monitor for this run.
+final class RunDiagnostics {
+    static let shared = RunDiagnostics()
+    static var crashFile: URL?
+
+    let paths = DiagnosticsPaths(folder: DebugLog.libraryLogsDirectory(appName: "CueFlux"))
+    /// Set at launch when the last run did not quit cleanly. The relaunch prompt uses it later.
+    private(set) var previousRun: PreviousRunReport?
+    /// The model's activity text for the marker.
+    var activity: () -> String = { "launching" }
+    private var monitor: UnresponsiveMonitor?
+    private var refreshTimer: Timer?
+    private var tokens: [NSObjectProtocol] = []
+    private let launch = UUID().uuidString
+    private let launched = Date()
+
+    var mainLag: Double { return monitor?.waiting ?? 0 }
+
+    func start() {
+        previousRun = ExitMarker.takeReport(paths)
+        if let report = previousRun {
+            DebugLog.shared.record(
+                .lifecycle,
+                "Previous run ended abnormally (\(report.exit.rawValue)); last activity: \(report.snapshot?.activity ?? "unknown")",
+                isWarning: true
+            )
+        }
+        ExitMarker.write(snapshot("launching"), to: paths)
+        SignalTrap.arm(writingTo: paths.crash.path)
+        RunDiagnostics.crashFile = paths.crash
+        NSSetUncaughtExceptionHandler { exception in
+            let text = BreadcrumbText.exception(
+                name: exception.name.rawValue,
+                reason: exception.reason,
+                stack: exception.callStackSymbols,
+                at: Date()
+            )
+            DebugLog.shared.record(.error, text, isError: true)
+            if let url = RunDiagnostics.crashFile {
+                BreadcrumbText.append(text, to: url)
+            }
+        }
+        let paths = self.paths
+        let monitor = UnresponsiveMonitor(report: { event in RunDiagnostics.handle(event, paths: paths) })
+        monitor.begin()
+        self.monitor = monitor
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            self?.refresh()
+        }
+        let center = NSWorkspace.shared.notificationCenter
+        tokens.append(center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
+            monitor.willSleep()
+        })
+        tokens.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            monitor.didWake()
+        })
+    }
+
+    /// Clean quit: stop timers and remove the marker.
+    func stop() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+        monitor?.end()
+        ExitMarker.clear(paths)
+    }
+
+    func refresh() {
+        ExitMarker.refresh(snapshot(activity()), at: paths)
+    }
+
+    private func snapshot(_ activity: String) -> RunSnapshot {
+        return RunSnapshot(
+            launch: launch,
+            appVersion: AppVersion.marketing,
+            appBuild: AppVersion.build,
+            processID: ProcessInfo.processInfo.processIdentifier,
+            launched: launched,
+            written: Date(),
+            activity: activity
+        )
+    }
+
+    /// Called on the monitor's utility queue, so it reads the last activity from the marker file.
+    static func handle(_ event: MonitorEvent, paths: DiagnosticsPaths) {
+        let activity = ExitMarker.read(paths.marker)?.activity ?? "unknown"
+        switch event {
+        case let .stalled(seconds):
+            DebugLog.shared.record(.lifecycle, "Main queue unresponsive \(seconds) s; activity: \(activity)", isWarning: true)
+        case let .markerDue(seconds):
+            DebugLog.shared.record(.error, "Main queue unresponsive \(seconds) s; wrote hang marker", isError: true)
+            let stamp = ISO8601DateFormatter().string(from: Date())
+            BreadcrumbText.append("Main queue unresponsive \(seconds) s at \(stamp); activity: \(activity)\n", to: paths.hang)
+        case let .answeredAfter(seconds):
+            DebugLog.shared.record(.lifecycle, "Main queue responsive again after \(seconds) s")
+        }
+    }
+}
