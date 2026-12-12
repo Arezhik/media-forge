@@ -16,6 +16,7 @@ struct CommandFlags: Equatable {
     var canCopyPath = false
     var canSelectAllOptimizable = false
     var canDeselectAll = false
+    var canExportCSV = false
     var checkedCount = 0
     var optimizableOnly = false
     var recents: [RecentFolder] = []
@@ -104,7 +105,7 @@ final class AppModel {
         case results
     }
 
-    init(defaults: UserDefaults = UserDefaults.standard, scanner: FolderScanner = FolderScanner()) {
+    init(defaults: UserDefaults = UserDefaults.standard, scanner: FolderScanner = FolderScanner(cache: ScanCache(fileURL: ScanCache.defaultFileURL()))) {
         self.defaults = defaults
         optimizeStopFlag = optimizeStop
         self.scanner = scanner
@@ -590,6 +591,7 @@ final class AppModel {
         let child = scanChildFolders
         let scanner = self.scanner
         DebugLog.shared.record(.lifecycle, "Scan started")
+        scanner.cache?.resetCounters()
         final class ScanTally {
             var checked = 0
             var total = 0
@@ -638,6 +640,10 @@ final class AppModel {
                         .lifecycle,
                         "Scan finished: \(self.rows.count) files, \(self.optimizableCount) optimizable"
                     )
+                }
+                if let cache = scanner.cache {
+                    DebugLog.shared.record(.lifecycle, "Scan cache: \(cache.hits) hits, \(cache.misses) re-read")
+                    DispatchQueue.global(qos: .utility).async { cache.save() }
                 }
                 self.scanCancel = nil
                 self.publish()
@@ -824,6 +830,21 @@ final class AppModel {
         Reveal.selectFile(path: row.file.url.path)
     }
 
+    var canExportCSV: Bool { rows.contains { $0.file.status.isFlagged } }
+
+    /// Every flagged row (End, Missing, Corrupt, Unreadable), ignoring the filter and checkboxes, in the current table sort.
+    var flaggedFilesInTableOrder: [ScannedFile] {
+        let files = rows.map(\.file).filter { $0.status.isFlagged }
+        let (column, ascending) = ScanRow.column(in: sortOrder) ?? (.name, true)
+        return ScanList.sorted(files, column: column, ascending: ascending)
+    }
+
+    func exportCSV() {
+        guard canExportCSV else { return }
+        FlaggedCSVExporter.export(files: flaggedFilesInTableOrder, folderName: folder?.lastPathComponent ?? "")
+        DebugLog.shared.record(.lifecycle, "Exported CSV")
+    }
+
     func exportDebugLog() {
         let summary = settingsSummary
         DispatchQueue.global(qos: .userInitiated).async {
@@ -927,6 +948,7 @@ final class AppModel {
             canCopyPath: !selectedIDs.isEmpty,
             canSelectAllOptimizable: canSelectAllOptimizable,
             canDeselectAll: canDeselectAll,
+            canExportCSV: canExportCSV,
             checkedCount: checkedCount,
             optimizableOnly: optimizableOnly,
             recents: recents
