@@ -18,6 +18,7 @@ struct CommandFlags: Equatable {
     var canCopyPath = false
     var canSelectAllOptimizable = false
     var canDeselectAll = false
+    var canExportCSV = false
     var checkedCount = 0
     var optimizableOnly = false
     var recents: [RecentFolder] = []
@@ -109,7 +110,7 @@ final class AppModel: ObservableObject {
         case results
     }
 
-    init(defaults: UserDefaults = UITestingLaunch.defaults, scanner: FolderScanner = FolderScanner()) {
+    init(defaults: UserDefaults = UITestingLaunch.defaults, scanner: FolderScanner = FolderScanner(cache: ScanCache(fileURL: ScanCache.defaultFileURL()))) {
         self.defaults = defaults
         self.scanner = scanner
         let storedChild = defaults.object(forKey: Keys.scanChildFolders) as? Bool
@@ -597,6 +598,7 @@ final class AppModel: ObservableObject {
         let child = scanChildFolders
         let scanner = self.scanner
         DebugLog.shared.record(.lifecycle, "Scan started")
+        scanner.cache?.resetCounters()
         scanTask = Task { @MainActor [weak self] in
             guard let self else { return }
             var checked = 0
@@ -635,6 +637,12 @@ final class AppModel: ObservableObject {
                 self.phase = .stopped(checked: checked, total: max(total, checked))
                 self.banner = self.banner(for: error, checked: checked, total: total)
                 DebugLog.shared.record(.error, "Scan stopped", isError: true)
+            }
+            if let cache = scanner.cache {
+                DebugLog.shared.record(.lifecycle, "Scan cache: \(cache.hits) hits, \(cache.misses) re-read")
+                DispatchQueue.global(qos: .utility).async {
+                    cache.save()
+                }
             }
             self.scanTask = nil
             self.publish()
@@ -815,6 +823,23 @@ final class AppModel: ObservableObject {
         Reveal.selectFile(path: row.file.url.path)
     }
 
+    var canExportCSV: Bool {
+        rows.contains { $0.file.status.isFlagged }
+    }
+
+    /// Every flagged row (End, Missing, Corrupt, Unreadable), ignoring the filter and checkboxes, in the current table sort.
+    var flaggedFilesInTableOrder: [ScannedFile] {
+        let files = rows.map(\.file).filter { $0.status.isFlagged }
+        let (column, ascending) = ScanRow.column(in: sortOrder) ?? (.name, true)
+        return ScanList.sorted(files, column: column, ascending: ascending)
+    }
+
+    func exportCSV() {
+        guard canExportCSV else { return }
+        FlaggedCSVExporter.export(files: flaggedFilesInTableOrder, folderName: folder?.lastPathComponent ?? "")
+        DebugLog.shared.record(.lifecycle, "Exported CSV")
+    }
+
     func exportDebugLog() {
         let summary = settingsSummary
         Task {
@@ -918,6 +943,7 @@ final class AppModel: ObservableObject {
             canCopyPath: !selectedIDs.isEmpty,
             canSelectAllOptimizable: canSelectAllOptimizable,
             canDeselectAll: canDeselectAll,
+            canExportCSV: canExportCSV,
             checkedCount: checkedCount,
             optimizableOnly: optimizableOnly,
             recents: recents

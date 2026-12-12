@@ -13,13 +13,16 @@ public enum FolderScanEvent: Equatable, Sendable {
 /// Lists `.mkv` files and inspects each one. Hidden folders, packages, and `Originals` are skipped.
 public struct FolderScanner: Sendable {
     public var scheduler: any CuesReadScheduling
+    public var cache: ScanCache?
 
-    public init(scheduler: any CuesReadScheduling = BoundedCuesReadScheduler()) {
+    public init(scheduler: any CuesReadScheduling = BoundedCuesReadScheduler(), cache: ScanCache? = nil) {
         self.scheduler = scheduler
+        self.cache = cache
     }
 
     public func scan(folder: URL, scanChildFolders: Bool) -> AsyncThrowingStream<FolderScanEvent, Error> {
         let scheduler = self.scheduler
+        let cache = self.cache
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -42,14 +45,26 @@ public struct FolderScanner: Sendable {
                             nextIndex += 1
                             group.addTask {
                                 try Task.checkCancellation()
-                                let inspection = await scheduler.inspect(item.url)
+                                let status: CuesStatus
+                                if let cache, let cached = cache.lookup(path: item.url.path, size: item.size, modified: item.modified) {
+                                    status = cached
+                                } else {
+                                    let inspection = await scheduler.inspect(item.url)
+                                    cache?.store(
+                                        path: item.url.path,
+                                        size: item.size,
+                                        modified: item.modified,
+                                        status: inspection.status
+                                    )
+                                    status = inspection.status
+                                }
                                 try Task.checkCancellation()
                                 return ScannedFile(
                                     url: item.url,
                                     name: item.name,
                                     relativeFolder: item.relativeFolder,
                                     size: item.size,
-                                    status: inspection.status
+                                    status: status
                                 )
                             }
                         }
@@ -101,6 +116,7 @@ public struct FolderScanner: Sendable {
         var name: String
         var relativeFolder: String
         var size: Int64
+        var modified: Date?
     }
 
     private static func list(folder: URL, scanChildFolders: Bool) async throws -> [ListedFile] {
@@ -164,12 +180,15 @@ public struct FolderScanner: Sendable {
     }
 
     private static func listed(url: URL, name: String, root: URL, manager: FileManager) -> ListedFile {
-        let size = (try? manager.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let attributes = try? manager.attributesOfItem(atPath: url.path)
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        let modified = attributes?[.modificationDate] as? Date
         return ListedFile(
             url: url,
             name: name,
             relativeFolder: relativeFolder(file: url, root: root),
-            size: size
+            size: size,
+            modified: modified
         )
     }
 
