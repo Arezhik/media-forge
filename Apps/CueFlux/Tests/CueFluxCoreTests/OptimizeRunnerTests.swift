@@ -497,6 +497,43 @@ final class OptimizeRunnerTests: XCTestCase {
         })
     }
 
+    /// The chosen folder is on another volume with too little space: fails with disk full before mkclean runs.
+    /// Needs a second volume. Uses /dev/shm when it exists and is a different volume; otherwise it skips.
+    func testChosenFolderOnAnotherVolumeWithoutSpaceFailsDiskFullBeforeMkclean() async throws {
+        let shm = URL(fileURLWithPath: "/dev/shm", isDirectory: true)
+        var isDirectory = ObjCBool(false)
+        try XCTSkipUnless(
+            FileManager.default.fileExists(atPath: shm.path, isDirectory: &isDirectory) && isDirectory.boolValue,
+            "No second volume is available here: /dev/shm does not exist, so cross-volume disk-full cannot be exercised."
+        )
+        let root = try makeRoot()
+        let movies = root.appendingPathComponent("Movies", isDirectory: true)
+        try FileManager.default.createDirectory(at: movies, withIntermediateDirectories: true)
+        let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Show.mkv", in: movies)
+        let other = shm.appendingPathComponent("cueflux-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: other) }
+        try XCTSkipIf(
+            ChosenFolderMove.sameVolume(original, other),
+            "/dev/shm is on the same volume as the temporary folder, so cross-volume disk-full cannot be exercised."
+        )
+        let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
+        let destination = ChosenFolderTarget(scannedRoot: movies, chosenFolder: other, caseSensitive: true)
+        let events = await run(
+            [scanned(original, size: 5_000_000)],
+            originals: .chosenFolder,
+            script: script,
+            root: root,
+            freeBytes: 100,
+            destination: destination
+        )
+        XCTAssertEqual(script.callCount, 0)
+        XCTAssertTrue(events.contains { event in
+            if case let .update(_, .failed(failure)) = event { return failure.tag == OptimizeFailureTag.diskFull }
+            return false
+        })
+    }
+
     func testChosenFolderMissingFailsBeforeMkclean() async throws {
         let root = try makeRoot()
         let movies = root.appendingPathComponent("Movies", isDirectory: true)
