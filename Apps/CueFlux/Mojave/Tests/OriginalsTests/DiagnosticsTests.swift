@@ -30,6 +30,7 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(report.exit, .unexplained)
         XCTAssertEqual(report.snapshot?.activity, "optimizing 1 of 2")
         XCTAssertEqual(report.attachments.map { $0.lastPathComponent }, ["running.json"])
+        ExitMarker.clearLastRun(p)
         XCTAssertNil(ExitMarker.takeReport(p))
     }
 

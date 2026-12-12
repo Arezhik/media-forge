@@ -49,7 +49,7 @@ public enum ExitMarker {
     public static func takeReport(_ paths: DiagnosticsPaths) -> PreviousRunReport? {
         let files = FileManager.default
         let found = [paths.marker, paths.crash, paths.hang].map { files.fileExists(atPath: $0.path) }
-        guard let exit = classify(marker: found[0], crash: found[1], hang: found[2]) else { return nil }
+        guard let exit = classify(marker: found[0], crash: found[1], hang: found[2]) else { return unresolvedReport(paths) }
         let snapshot = found[0] ? read(paths.marker) : nil
         try? files.removeItem(at: paths.lastRun)
         try? files.createDirectory(at: paths.lastRun, withIntermediateDirectories: true, attributes: nil)
@@ -64,6 +64,23 @@ public enum ExitMarker {
             }
         }
         return PreviousRunReport(exit: exit, attachments: attachments, snapshot: snapshot)
+    }
+
+    /// A prompt that was cancelled or never answered must come back at the next launch.
+    /// Reads `lastRun` only. Does not move or delete anything.
+    public static func unresolvedReport(_ paths: DiagnosticsPaths) -> PreviousRunReport? {
+        let files = FileManager.default
+        guard files.fileExists(atPath: paths.lastRun.path) else { return nil }
+        let stored = [paths.marker, paths.crash, paths.hang].map { paths.lastRun.appendingPathComponent($0.lastPathComponent) }
+        let found = stored.map { files.fileExists(atPath: $0.path) }
+        guard let exit = classify(marker: found[0], crash: found[1], hang: found[2]) else { return nil }
+        let attachments = stored.enumerated().compactMap { index, url in found[index] ? url : nil }
+        let snapshot = found[0] ? read(stored[0]) : nil
+        return PreviousRunReport(exit: exit, attachments: attachments, snapshot: snapshot)
+    }
+
+    public static func clearLastRun(_ paths: DiagnosticsPaths) {
+        try? FileManager.default.removeItem(at: paths.lastRun)
     }
 
     @discardableResult
