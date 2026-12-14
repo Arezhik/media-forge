@@ -1,5 +1,9 @@
 # CueFlux Mojave
 
+## 1.6.1 (11)
+
+Fix: the "quit unexpectedly last time" prompt no longer reappears on every launch after a normal quit, and a hang alert is no longer raised when only the monitor timer was delayed (#163)
+
 ## 1.6.0 (10)
 
 CueFlux remembers the Cues of files it has already read, so a rescan skips unchanged files, and File > Export CSV… saves the files that need attention (End, Missing, Corrupt, Unreadable) as a CSV (#96)

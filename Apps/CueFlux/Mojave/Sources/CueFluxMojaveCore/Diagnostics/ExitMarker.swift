@@ -45,9 +45,23 @@ public enum ExitMarker {
         }
     }
 
+    /// True only when the file exists and its size is 0. An unreadable size counts as non-empty.
+    static func isEmptyFile(_ url: URL) -> Bool {
+        let files = FileManager.default
+        guard files.fileExists(atPath: url.path) else { return false }
+        guard let attributes = try? files.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber else {
+            return false
+        }
+        return size.int64Value == 0
+    }
+
     /// Call once at launch before `write`. Moves leftovers to `lastRun` and reports them.
     public static func takeReport(_ paths: DiagnosticsPaths) -> PreviousRunReport? {
         let files = FileManager.default
+        if isEmptyFile(paths.crash) {
+            try? files.removeItem(at: paths.crash)
+        }
         let found = [paths.marker, paths.crash, paths.hang].map { files.fileExists(atPath: $0.path) }
         guard let exit = classify(marker: found[0], crash: found[1], hang: found[2]) else { return unresolvedReport(paths) }
         let snapshot = found[0] ? read(paths.marker) : nil
@@ -100,8 +114,14 @@ public enum ExitMarker {
         write(snapshot, to: paths)
     }
 
+    /// A normal quit clears the running marker, the hang marker and an empty crash file.
     public static func clear(_ paths: DiagnosticsPaths) {
-        try? FileManager.default.removeItem(at: paths.marker)
+        let files = FileManager.default
+        try? files.removeItem(at: paths.marker)
+        try? files.removeItem(at: paths.hang)
+        if isEmptyFile(paths.crash) {
+            try? files.removeItem(at: paths.crash)
+        }
     }
 
     public static func read(_ url: URL) -> RunSnapshot? {
