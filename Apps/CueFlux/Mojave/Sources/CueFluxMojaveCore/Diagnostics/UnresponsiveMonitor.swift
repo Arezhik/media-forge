@@ -14,12 +14,15 @@ public enum MonitorEvent: Equatable {
 public final class UnresponsiveMonitor {
     public static let stallSeconds: TimeInterval = 5
     public static let markerSeconds: TimeInterval = 20
+    /// A timer tick this much later than one second after the previous tick means the timer was deferred, not that the main queue is stuck.
+    public static let lateTickSeconds: TimeInterval = 3
 
     private let lock = NSLock()
     private let clock: () -> Date
     private let post: (@escaping () -> Void) -> Void
     private let report: (MonitorEvent) -> Void
     private var lastAnswer: Date
+    private var lastSample: Date
     private var sleeping = false
     private var reportedStall = false
     private var reportedMarker = false
@@ -34,6 +37,7 @@ public final class UnresponsiveMonitor {
         self.post = post
         self.report = report
         lastAnswer = clock()
+        lastSample = lastAnswer
     }
 
     public var waiting: TimeInterval {
@@ -72,7 +76,9 @@ public final class UnresponsiveMonitor {
         sleeping = false
         reportedStall = false
         reportedMarker = false
-        lastAnswer = clock()
+        let now = clock()
+        lastAnswer = now
+        lastSample = now
         lock.unlock()
     }
 
@@ -80,8 +86,13 @@ public final class UnresponsiveMonitor {
     public func sample() {
         lock.lock()
         var events: [MonitorEvent] = []
-        if !sleeping {
-            let waited = clock().timeIntervalSince(lastAnswer)
+        let now = clock()
+        let gap = now.timeIntervalSince(lastSample)
+        lastSample = now
+        if gap > Self.lateTickSeconds {
+            lastAnswer = now
+        } else if !sleeping {
+            let waited = now.timeIntervalSince(lastAnswer)
             if waited >= Self.stallSeconds && !reportedStall {
                 reportedStall = true
                 events.append(.stalled(Int(waited)))

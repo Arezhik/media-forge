@@ -98,4 +98,82 @@ final class DiagnosticsTests: XCTestCase {
     func testRealHomeIsAbsolute() {
         XCTAssertTrue(DiagnosticsPaths.realHome().hasPrefix("/"))
     }
+
+    func testEmptyCrashFileIsNotACrash() throws {
+        let p = try paths()
+        try Data().write(to: p.crash)
+        XCTAssertNil(ExitMarker.takeReport(p))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: p.crash.path))
+    }
+
+    func testCrashFileWithContentStillCrashed() throws {
+        let p = try paths()
+        try Data("Fatal signal 11\n".utf8).write(to: p.crash)
+        let report = try XCTUnwrap(ExitMarker.takeReport(p))
+        XCTAssertEqual(report.exit, .crashed)
+        let destination = p.lastRun.appendingPathComponent(p.crash.lastPathComponent)
+        XCTAssertEqual(report.attachments, [destination])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: p.crash.path))
+    }
+
+    func testEmptyCrashFileWithHangMarkerIsHung() throws {
+        let p = try paths()
+        try Data().write(to: p.crash)
+        try Data("hang".utf8).write(to: p.hang)
+        let report = try XCTUnwrap(ExitMarker.takeReport(p))
+        XCTAssertEqual(report.exit, .hung)
+    }
+
+    func testNormalQuitClearsEmptyCrashFileAndHangMarker() throws {
+        let p = try paths()
+        XCTAssertTrue(ExitMarker.write(snapshot("idle"), to: p))
+        try Data().write(to: p.crash)
+        try Data("hang".utf8).write(to: p.hang)
+        ExitMarker.clear(p)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: p.marker.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: p.hang.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: p.crash.path))
+        XCTAssertNil(ExitMarker.takeReport(p))
+    }
+
+    func testNormalQuitKeepsCrashFileWithContent() throws {
+        let p = try paths()
+        try Data("Fatal signal 6\n".utf8).write(to: p.crash)
+        ExitMarker.clear(p)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: p.crash.path))
+        XCTAssertEqual(try Data(contentsOf: p.crash), Data("Fatal signal 6\n".utf8))
+    }
+
+    func testLateTimerTicksAreNotStalls() {
+        var now = Date(timeIntervalSince1970: 0)
+        var events: [MonitorEvent] = []
+        let monitor = UnresponsiveMonitor(clock: { now }, post: { $0() }, report: { events.append($0) })
+        now = now.addingTimeInterval(10)
+        monitor.sample()
+        now = now.addingTimeInterval(21)
+        monitor.sample()
+        XCTAssertFalse(events.contains { event in
+            if case .stalled = event { return true }
+            if case .markerDue = event { return true }
+            return false
+        })
+        _ = monitor
+    }
+
+    func testRealStallStillReportsAfterALateTick() {
+        var now = Date(timeIntervalSince1970: 0)
+        var events: [MonitorEvent] = []
+        var held: [() -> Void] = []
+        let monitor = UnresponsiveMonitor(clock: { now }, post: { held.append($0) }, report: { events.append($0) })
+        now = now.addingTimeInterval(10)
+        monitor.sample()
+        for _ in 0..<20 {
+            now = now.addingTimeInterval(1)
+            monitor.sample()
+        }
+        XCTAssertEqual(events, [.stalled(5), .markerDue(20)])
+        _ = monitor
+        _ = held
+    }
 }
