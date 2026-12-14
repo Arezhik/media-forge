@@ -13,14 +13,18 @@ public enum HangAction: Equatable, Sendable {
 public struct HangWatchdogState: Sendable {
     public static let logAfter: TimeInterval = 5
     public static let markerAfter: TimeInterval = 20
+    /// A tick this much later than the one-second interval means the timer was deferred, not that the main queue is stuck.
+    public static let lateTickAfter: TimeInterval = 3
 
     public private(set) var lastPong: Date
     public private(set) var isPaused = false
     private var logged = false
     private var marked = false
+    private var lastCheck: Date
 
     public init(now: Date) {
         lastPong = now
+        lastCheck = now
     }
 
     public func lag(at now: Date) -> TimeInterval {
@@ -29,6 +33,12 @@ public struct HangWatchdogState: Sendable {
 
     public mutating func check(at now: Date) -> [HangAction] {
         if isPaused { return [] }
+        let gap = now.timeIntervalSince(lastCheck)
+        lastCheck = now
+        if gap > Self.lateTickAfter {
+            lastPong = now
+            return []
+        }
         let seconds = lag(at: now)
         var actions: [HangAction] = []
         if seconds >= Self.logAfter, !logged {
@@ -61,6 +71,7 @@ public struct HangWatchdogState: Sendable {
         logged = false
         marked = false
         lastPong = now
+        lastCheck = now
     }
 }
 

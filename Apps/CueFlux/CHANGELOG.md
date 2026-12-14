@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-13 (build 12)
+### Fixed
+- Fix: the "quit unexpectedly last time" prompt no longer reappears on every launch after a normal quit, and a hang alert is no longer raised when only the watchdog timer was delayed (#163)
+
 ## [1.6.0] - 2026-12-12 (build 11)
 ### Added
 - CueFlux remembers the Cues of files it has already read, so a rescan skips unchanged files, and File > Export CSV… saves the files that need attention (End, Missing, Corrupt, Unreadable) as a CSV (#96)

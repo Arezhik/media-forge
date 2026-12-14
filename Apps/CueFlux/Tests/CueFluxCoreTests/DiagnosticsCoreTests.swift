@@ -100,6 +100,9 @@ final class DiagnosticsCoreTests: XCTestCase {
         state.pause()
         XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 100)), [])
         state.resume(at: Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 101)), [])
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 102)), [])
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 103)), [])
         XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 104)), [])
         XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 105)), [.logSnapshot(seconds: 5)])
     }
@@ -116,5 +119,71 @@ final class DiagnosticsCoreTests: XCTestCase {
 
     func testRealHomeIsAnAbsolutePath() {
         XCTAssertTrue(RealHome.path().hasPrefix("/"))
+    }
+
+    func testEmptyBreadcrumbIsNotACrash() throws {
+        let marker = CleanExitMarker(directory: try tempDir())
+        try Data().write(to: marker.crashBreadcrumbURL)
+        XCTAssertNil(marker.collectPreviousRun())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.crashBreadcrumbURL.path))
+    }
+
+    func testBreadcrumbWithContentStillCrashed() throws {
+        let marker = CleanExitMarker(directory: try tempDir())
+        CrashBreadcrumb.append("Fatal signal 11\n", to: marker.crashBreadcrumbURL)
+        let diagnosis = try XCTUnwrap(marker.collectPreviousRun())
+        XCTAssertEqual(diagnosis.kind, .crash)
+        XCTAssertEqual(diagnosis.files.map(\.lastPathComponent), ["crash-breadcrumb.txt"])
+        XCTAssertTrue(diagnosis.files[0].path.contains("previous-run"))
+    }
+
+    func testEmptyBreadcrumbWithHangMarkerIsAHang() throws {
+        let marker = CleanExitMarker(directory: try tempDir())
+        try Data().write(to: marker.crashBreadcrumbURL)
+        try Data("Main queue unresponsive 20 s\n".utf8).write(to: marker.hangMarkerURL)
+        let diagnosis = try XCTUnwrap(marker.collectPreviousRun())
+        XCTAssertEqual(diagnosis.kind, .hang)
+        XCTAssertEqual(diagnosis.files.map(\.lastPathComponent), ["hang-marker.txt"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.crashBreadcrumbURL.path))
+    }
+
+    func testCleanQuitClearsEmptyBreadcrumbAndHangMarker() throws {
+        let marker = CleanExitMarker(directory: try tempDir())
+        try marker.begin(snapshot("idle"))
+        try Data().write(to: marker.crashBreadcrumbURL)
+        try Data("hung\n".utf8).write(to: marker.hangMarkerURL)
+        marker.end()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.runningURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.crashBreadcrumbURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.hangMarkerURL.path))
+        XCTAssertNil(CleanExitMarker(directory: marker.directory).collectPreviousRun())
+    }
+
+    func testCleanQuitKeepsBreadcrumbWithContent() throws {
+        let marker = CleanExitMarker(directory: try tempDir())
+        CrashBreadcrumb.append("Fatal signal 6\n", to: marker.crashBreadcrumbURL)
+        marker.end()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: marker.crashBreadcrumbURL.path))
+    }
+
+    func testWatchdogIgnoresLateTicks() {
+        var state = HangWatchdogState(now: Date(timeIntervalSince1970: 0))
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 10)), [])
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 31)), [])
+        XCTAssertEqual(state.pong(at: Date(timeIntervalSince1970: 31)), [])
+    }
+
+    func testWatchdogStillReportsARealStallAfterALateTick() {
+        var state = HangWatchdogState(now: Date(timeIntervalSince1970: 0))
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 10)), [])
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 11)), [])
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 12)), [])
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 13)), [])
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 14)), [])
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 15)), [.logSnapshot(seconds: 5)])
+        for second in 16...29 {
+            _ = state.check(at: Date(timeIntervalSince1970: TimeInterval(second)))
+        }
+        XCTAssertEqual(state.check(at: Date(timeIntervalSince1970: 30)), [.writeMarker(seconds: 20)])
     }
 }
