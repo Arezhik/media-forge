@@ -71,12 +71,25 @@ public final class CleanExitMarker: @unchecked Sendable {
     public var hangMarkerURL: URL { directory.appendingPathComponent(DiagnosticsFileName.hangMarker) }
     public var previousRunFolder: URL { directory.appendingPathComponent(DiagnosticsFileName.previousRunFolder, isDirectory: true) }
 
+    /// True only when the file exists and its size is 0. An unreadable size counts as not empty.
+    private static func isEmptyFile(_ url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path) else { return false }
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attributes[.size] as? NSNumber else {
+            return false
+        }
+        return size.intValue == 0
+    }
+
     /// Call once at launch, before `begin`. Moves leftovers into the previous-run folder
     /// (replacing what was there) and says what happened. Nil after a clean quit.
     public func collectPreviousRun() -> LaunchDiagnosis? {
         lock.lock()
         defer { lock.unlock() }
         let manager = FileManager.default
+        if Self.isEmptyFile(crashBreadcrumbURL) {
+            try? manager.removeItem(at: crashBreadcrumbURL)
+        }
         let running = manager.fileExists(atPath: runningURL.path)
         let breadcrumb = manager.fileExists(atPath: crashBreadcrumbURL.path)
         let hang = manager.fileExists(atPath: hangMarkerURL.path)
@@ -136,11 +149,15 @@ public final class CleanExitMarker: @unchecked Sendable {
         try? data.write(to: runningURL, options: .atomic)
     }
 
-    /// Clean quit: remove the marker so the next launch shows nothing.
+    /// A clean quit removes the running marker, the hang marker and an empty crash breadcrumb.
     public func end() {
         lock.lock()
         defer { lock.unlock() }
         try? FileManager.default.removeItem(at: runningURL)
+        try? FileManager.default.removeItem(at: hangMarkerURL)
+        if Self.isEmptyFile(crashBreadcrumbURL) {
+            try? FileManager.default.removeItem(at: crashBreadcrumbURL)
+        }
     }
 
     public static func encode(_ snapshot: RunStateSnapshot) throws -> Data {
