@@ -91,6 +91,14 @@ final class AppModel: ObservableObject {
     private var currentFilePath: String?
     private var fileCounter = OptimizeFileCounter()
     private var refreshGate = ProgressRefreshGate()
+    private var scanRefresh = ScanRefreshCoalescer()
+    private var scanFlushTask: Task<Void, Never>?
+    private var scanBufferLive = false
+    private var bufferedRows: [ScanRow] = []
+    private var bufferedChecks = ScanSelection()
+    private var bufferedPhase: Phase = .idle
+    private var bufferedFolder = ""
+    private var scanGeneration = 0
     private var pendingProgressEvent: OptimizeEvent?
     private var refreshFlushTask: Task<Void, Never>?
     private var optimizeActivity: NSObjectProtocol?
@@ -144,15 +152,9 @@ final class AppModel: ObservableObject {
 
     var isBusy: Bool { isScanning || isOptimizing }
 
-    var checkedCount: Int {
-        rows.reduce(0) { $0 + (checks.isChecked($1.file) ? 1 : 0) }
-    }
+    var checkedCount: Int { checks.checkedCount }
 
-    var checkedBytes: Int64 {
-        rows.reduce(0) { sum, row in
-            checks.isChecked(row.file) ? sum + row.file.size : sum
-        }
-    }
+    var checkedBytes: Int64 { checks.checkedBytes }
 
     var canOptimize: Bool {
         checkedCount > 0 && !isBusy && folderAvailable
@@ -160,7 +162,7 @@ final class AppModel: ObservableObject {
 
     var canSelectAllOptimizable: Bool {
         guard !isBusy else { return false }
-        return rows.contains { $0.file.isOptimizable && !checks.isChecked($0.file) }
+        return checks.hasUncheckedOptimizable
     }
 
     var canDeselectAll: Bool {
@@ -283,9 +285,9 @@ final class AppModel: ObservableObject {
 
     var optimizableToggleEnabled: Bool { filterEnabled }
 
-    var optimizableCount: Int { ScanList.optimizableCount(rows.map(\.file)) }
+    var optimizableCount: Int { checks.optimizableCount }
 
-    var unreadableCount: Int { ScanList.unreadableCount(rows.map(\.file)) }
+    var unreadableCount: Int { checks.unreadableCount }
 
     var headerCheckState: HeaderCheckState? {
         checks.headerState(rows.map(\.file))
@@ -323,7 +325,7 @@ final class AppModel: ObservableObject {
     /// Same rows as `ScanList.filtered`, plus files optimized during this visit to the toggle.
     private func matchesFilter(_ file: ScannedFile) -> Bool {
         guard optimizableOnly else { return true }
-        return file.isOptimizable || stickyOptimized.contains(file.url.path)
+        return file.isOptimizable || stickyOptimized.contains(file.id)
     }
 
     var showsTable: Bool {
@@ -448,8 +450,9 @@ final class AppModel: ObservableObject {
 
     func setChecked(path: String, _ checked: Bool) {
         guard !isBusy else { return }
-        guard let file = rows.first(where: { $0.file.url.path == path })?.file, file.isOptimizable else { return }
-        checks.setChecked(path: path, checked)
+        let key = nativePathKey(path)
+        guard let file = rows.first(where: { $0.id == key })?.file, file.isOptimizable else { return }
+        checks.setChecked(file, checked)
         publish()
     }
 
@@ -581,20 +584,26 @@ final class AppModel: ObservableObject {
 
     func scan() {
         guard let folder, folderAvailable, !isBusy else { return }
-        let known = Set(rows.map(\.file.url.path))
+        let known = Set(rows.map(\.id))
         let previous = checks.checkedPaths
         banner = nil
         outcome = nil
         optimizeFooter = nil
-        rows = []
-        checks = ScanSelection()
         activities = [:]
         stickyOptimized = []
         optimizedPaths = []
         failureDetails = []
         selectedIDs = []
-        currentFolder = folder.lastPathComponent
-        phase = .counting
+        scanGeneration += 1
+        let generation = scanGeneration
+        scanFlushTask?.cancel()
+        scanFlushTask = nil
+        scanRefresh = ScanRefreshCoalescer()
+        scanBufferLive = true
+        bufferedRows = []
+        bufferedChecks = ScanSelection()
+        bufferedPhase = .counting
+        bufferedFolder = folder.lastPathComponent
         publish()
         let child = scanChildFolders
         let scanner = self.scanner
@@ -606,39 +615,47 @@ final class AppModel: ObservableObject {
             var total = 0
             do {
                 for try await event in scanner.scan(folder: folder, scanChildFolders: child) {
+                    guard self.scanGeneration == generation else { return }
                     switch event {
                     case .counting:
-                        self.phase = .counting
+                        self.bufferedPhase = .counting
                     case let .progress(now, of):
                         checked = now
                         total = of
                         if of == 0 {
-                            self.phase = .results
+                            self.bufferedPhase = .results
                         } else {
-                            self.phase = .scanning(checked: now, total: of)
+                            self.bufferedPhase = .scanning(checked: now, total: of)
                         }
                     case let .file(file):
-                        self.rows.append(ScanRow(file: file))
-                        self.checks.applyArriving(file, knownPaths: known, previouslyChecked: previous)
-                        self.currentFolder = file.relativeFolder
+                        self.bufferedRows.append(ScanRow(file: file))
+                        self.bufferedChecks.applyArriving(file, knownPaths: known, previouslyChecked: previous)
+                        self.bufferedFolder = file.relativeFolder
                     }
-                    self.publish()
+                    self.coalesceScanRefresh()
                 }
-                if self.phase != .results {
-                    self.phase = .results
+                guard self.scanGeneration == generation else { return }
+                if self.bufferedPhase != .results {
+                    self.bufferedPhase = .results
                 }
                 DebugLog.shared.record(
                     .lifecycle,
-                    "Scan finished: \(self.rows.count) files, \(self.optimizableCount) optimizable"
+                    "Scan finished: \(self.bufferedRows.count) files, \(self.bufferedChecks.optimizableCount) optimizable"
                 )
+                self.publishScanTerminal()
             } catch is CancellationError {
-                self.phase = .stopped(checked: checked, total: max(total, checked))
+                guard self.scanGeneration == generation else { return }
+                self.bufferedPhase = .stopped(checked: checked, total: max(total, checked))
                 DebugLog.shared.record(.lifecycle, "Scan stopped")
+                self.publishScanTerminal()
             } catch {
-                self.phase = .stopped(checked: checked, total: max(total, checked))
+                guard self.scanGeneration == generation else { return }
+                self.bufferedPhase = .stopped(checked: checked, total: max(total, checked))
                 self.banner = self.banner(for: error, checked: checked, total: total)
                 DebugLog.shared.record(.error, "Scan stopped", isError: true)
+                self.publishScanTerminal()
             }
+            guard self.scanGeneration == generation else { return }
             if let cache = scanner.cache {
                 DebugLog.shared.record(.lifecycle, "Scan cache: \(cache.hits) hits, \(cache.misses) re-read")
                 DispatchQueue.global(qos: .utility).async {
@@ -646,7 +663,6 @@ final class AppModel: ObservableObject {
                 }
             }
             self.scanTask = nil
-            self.publish()
         }
     }
 
@@ -827,7 +843,7 @@ final class AppModel: ObservableObject {
     }
 
     var canExportCSV: Bool {
-        rows.contains { $0.file.status.isFlagged }
+        checks.flaggedCount > 0
     }
 
     /// Every flagged row (End, Missing, Corrupt, Unreadable), ignoring the filter and checkboxes, in the current table sort.
@@ -880,6 +896,11 @@ final class AppModel: ObservableObject {
     private func adopt(_ url: URL, bookmark: Data?, recordRecent: Bool) {
         scanTask?.cancel()
         scanTask = nil
+        scanGeneration += 1
+        scanBufferLive = false
+        scanFlushTask?.cancel()
+        scanFlushTask = nil
+        scanRefresh = ScanRefreshCoalescer()
         releaseScope()
         let standardized = url.standardizedFileURL
         folder = standardized
@@ -933,6 +954,15 @@ final class AppModel: ObservableObject {
     }
 
     private func publish() {
+        if scanBufferLive {
+            scanFlushTask?.cancel()
+            scanFlushTask = nil
+            scanRefresh.noteImmediatePublish(at: Date())
+            rows = bufferedRows
+            checks = bufferedChecks
+            phase = bufferedPhase
+            currentFolder = bufferedFolder
+        }
         if isOptimizing { breadcrumbRefreshes += 1 }
         commands.flags = CommandFlags(
             canChooseFolder: !isBusy,
@@ -1081,7 +1111,7 @@ final class AppModel: ObservableObject {
         optimizeFraction = 0
         optimizeFooter = OptimizeFooter.optimizing(1, of: files.count, name: files.first?.name ?? "")
         for file in files {
-            activities[file.url.path] = .waiting
+            activities[file.id] = .waiting
         }
         publish()
         let runner = makeRunner()
@@ -1285,7 +1315,7 @@ final class AppModel: ObservableObject {
 
     private func apply(_ event: OptimizeEvent) {
         if case let .update(path, .optimizing(_)) = event {
-            let isNewFile = fileCounter.currentPath != path
+            let isNewFile = fileCounter.currentPath != nativePathKey(path)
             switch refreshGate.offer(at: Date(), force: isNewFile) {
             case .apply:
                 pendingProgressEvent = nil
@@ -1307,20 +1337,21 @@ final class AppModel: ObservableObject {
         breadcrumbApplied += 1
         switch event {
         case let .update(path, activity):
-            activities[path] = activity
+            let key = nativePathKey(path)
+            activities[key] = activity
             switch activity {
             case let .optimizing(progress):
-                noteOptimizing(path: path, progress: progress)
+                noteOptimizing(path: key, progress: progress)
             case .verifying:
                 refreshOptimizeFooter()
             case .optimized:
-                markOptimized(path)
+                markOptimized(key)
             case let .failed(failure):
                 failureDetails.append(failure.detail)
             case .waiting:
                 break
             }
-            noteBreadcrumb(path: path, activity: activity)
+            noteBreadcrumb(path: key, activity: activity)
         case .log:
             break
         case let .stopped(optimized, total):
@@ -1405,15 +1436,16 @@ final class AppModel: ObservableObject {
     }
 
     private func markOptimized(_ path: String) {
+        let key = nativePathKey(path)
         optimizedCount += 1
-        checks.noteOptimized(path: path)
+        checks.noteOptimized(path: key)
         if optimizableOnly {
-            stickyOptimized.insert(path)
+            stickyOptimized.insert(key)
         }
-        if !optimizedPaths.contains(path) {
-            optimizedPaths.append(path)
+        if !optimizedPaths.contains(key) {
+            optimizedPaths.append(key)
         }
-        if let index = rows.firstIndex(where: { $0.file.url.path == path }) {
+        if let index = rows.firstIndex(where: { $0.id == key }) {
             var file = rows[index].file
             file.status = .front
             rows[index] = ScanRow(file: file)
@@ -1446,6 +1478,45 @@ final class AppModel: ObservableObject {
             let current = max(optimizeIndex, 1)
             optimizeFooter = OptimizeFooter.optimizing(current, of: optimizeTotal, name: name)
         }
+    }
+
+    /// Per-file arrivals and scan progress share one refresh per tenth of a second.
+    private func coalesceScanRefresh() {
+        switch scanRefresh.receive(.incremental, at: Date()) {
+        case .publish:
+            publish()
+        case .skip:
+            break
+        case let .schedule(after):
+            scheduleScanFlush(after: after)
+        }
+    }
+
+    private func scheduleScanFlush(after delay: TimeInterval) {
+        scanFlushTask?.cancel()
+        scanFlushTask = Task { @MainActor [weak self] in
+            let nanoseconds = UInt64(max(delay, 0) * 1_000_000_000)
+            try? await Task.sleep(nanoseconds: nanoseconds)
+            guard let self, !Task.isCancelled else { return }
+            self.flushScheduledScanRefresh()
+        }
+    }
+
+    private func flushScheduledScanRefresh() {
+        scanFlushTask = nil
+        guard scanBufferLive else { return }
+        if case .publish = scanRefresh.flushed(at: Date()) {
+            publish()
+        }
+    }
+
+    /// Scan finished, stopped, or failed. Drops a pending grouped refresh and shows the final rows.
+    private func publishScanTerminal() {
+        _ = scanRefresh.receive(.terminal, at: Date())
+        scanFlushTask?.cancel()
+        scanFlushTask = nil
+        publish()
+        scanBufferLive = false
     }
 }
 
