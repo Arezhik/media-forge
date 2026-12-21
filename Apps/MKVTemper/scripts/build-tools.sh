@@ -61,15 +61,21 @@ cleanup() {
 trap cleanup EXIT
 
 # Vendored mkvalidator sets CMAKE_OSX_DEPLOYMENT_TARGET to 10.11 after
-# project(). That overrides -D and makes arm64 illegal (arm64 minimum is
-# 11.0). The launcher rewrites the Apple version min on compile and link so
-# the requested deployment target is what vtool records.
+# project(). That overrides -D and the MACOSX_DEPLOYMENT_TARGET environment
+# variable, and CMake puts -mmacosx-version-min=10.11 on both the compile
+# and link lines. CMAKE_<LANG>_COMPILER_LAUNCHER wraps compilation only.
+# The Mach-O min version (LC_VERSION_MIN_MACOSX / LC_BUILD_VERSION) is
+# written by the link, which CMake drives with the C/C++ compiler, so the
+# same launcher must also be CMAKE_<LANG>_LINKER_LAUNCHER (CMake 3.21+,
+# Makefile and Ninja). It strips the vendored version min and appends the
+# slice minos: 10.14 for x86_64, 11.0 for arm64.
 write_launcher() {
   local path="$1"
   local minos="$2"
   cat >"$path" <<EOF
 #!/bin/bash
 minos="$minos"
+export MACOSX_DEPLOYMENT_TARGET="\$minos"
 args=()
 skip_next=0
 for arg in "\$@"; do
@@ -86,7 +92,7 @@ for arg in "\$@"; do
     *)
       case "\$arg" in
         *apple-macos*)
-          arg="\$(printf '%s' "\$arg" | sed -E "s/apple-macos[0-9][0-9.]*/apple-macos\${minos}/")"
+          arg="\$(printf '%s' "\$arg" | sed -E "s/apple-macosx?[0-9][0-9.]*/apple-macos\${minos}/")"
           ;;
       esac
       args+=("\$arg")
@@ -141,6 +147,8 @@ build_slice() {
     -DCMAKE_OSX_ARCHITECTURES="$arch" \
     -DCMAKE_C_COMPILER_LAUNCHER="$launcher" \
     -DCMAKE_CXX_COMPILER_LAUNCHER="$launcher" \
+    -DCMAKE_C_LINKER_LAUNCHER="$launcher" \
+    -DCMAKE_CXX_LINKER_LAUNCHER="$launcher" \
     "$@"
   echo "build-tools: build $target arch=$arch"
   cmake --build "$builddir" --config Release --target "$target" --parallel
