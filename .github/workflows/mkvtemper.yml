@@ -195,9 +195,13 @@ jobs:
           plutil -extract CFBundleShortVersionString raw "$INFO" | grep -qx 1.0.0
           plutil -extract CFBundleVersion raw "$INFO" | grep -qx 1
           HELPERS="$APP/Contents/Helpers"
+          # Third arg "ignore-status" accepts a non-zero exit when the output
+          # still contains the pinned version. mkclean 0.9.0 has no --version
+          # flag: it prints usage that includes "mkclean v0.9.0" and exits 255.
           run_version() {
             local tool="$1"
             local needle="$2"
+            local ignore_status="${3:-}"
             local out status
             test -x "$tool"
             status=0
@@ -208,13 +212,14 @@ jobs:
             set -e
             echo "----- $tool --version (exit $status) -----"
             printf '%s\n' "$out"
-            if [ "$status" -ne 0 ] || ! printf '%s\n' "$out" | grep -q "$needle"; then
+            if { [ "$ignore_status" != "ignore-status" ] && [ "$status" -ne 0 ]; } \
+              || ! printf '%s\n' "$out" | grep -F -q -- "$needle"; then
               echo "helper --version failed: $tool" >&2
               exit 1
             fi
           }
           run_version "$HELPERS/mkvalidator" mkvalidator
-          run_version "$HELPERS/mkclean" mkclean
+          run_version "$HELPERS/mkclean" "mkclean v0.9.0" ignore-status
           run_version "$HELPERS/MKVToolNix.app/Contents/MacOS/mkvmerge" mkvmerge
           ditto -c -k --keepParent "$APP" "$GITHUB_WORKSPACE/Apps/MKVTemper/MKVTemper-1.0.0-arm64.zip"
           test -s "$GITHUB_WORKSPACE/Apps/MKVTemper/MKVTemper-1.0.0-arm64.zip"
