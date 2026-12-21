@@ -63,6 +63,7 @@ final class AppModel: ObservableObject {
     private let scanner: FolderScanner
     private let optimizeStop = OptimizeStop()
     private let mkcleanControl = MkcleanControl()
+    private let optimizeCleanup = OptimizeRunCleanup()
     private var scanTask: Task<Void, Never>?
     private var optimizeTask: Task<Void, Never>?
     private var scopedFolder: URL?
@@ -799,11 +800,13 @@ final class AppModel: ObservableObject {
         optimizeActivity = nil
     }
 
-    /// Quit during a run: remove only the hidden in-progress temp file of the current file. Never the original.
+    /// Quit during a run: remove the in-progress temp and any ASCII input alias. Never the original.
     private func removeActiveOptimizeTemp() {
+        optimizeCleanup.removeTrackedFiles()
         guard let path = currentFilePath else { return }
-        let temp = OptimizeTemp.url(beside: URL(fileURLWithPath: path))
-        try? FileManager.default.removeItem(at: temp)
+        let file = URL(fileURLWithPath: path)
+        try? FileManager.default.removeItem(at: OptimizeTemp.url(beside: file))
+        CueFluxWorkFiles.removeStale(in: file.deletingLastPathComponent())
     }
 
     func copySelectedPaths() {
@@ -1147,7 +1150,8 @@ final class AppModel: ObservableObject {
                 trash: { try SystemVolumeTrash.trash($0) },
                 volumeName: { VolumeCapacity.name(of: $0) }
             ),
-            stop: optimizeStop
+            stop: optimizeStop,
+            cleanup: optimizeCleanup
         )
     }
 
@@ -1465,6 +1469,7 @@ private struct UnavailableMkclean: MkcleanRunning {
         _ = input
         _ = output
         _ = onProgress
-        return MkcleanRunResult(status: 1, arguments: MkcleanInvocation.arguments(inputPath: input.path, outputPath: output.path))
+        let launch = MkcleanInvocation.launch(input: input, output: output)
+        return MkcleanRunResult(status: 1, arguments: launch.arguments)
     }
 }

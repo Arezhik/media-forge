@@ -34,6 +34,25 @@ final class FolderScannerTests: XCTestCase {
         XCTAssertEqual(movie.relativeFolder, root.lastPathComponent)
     }
 
+    func testScanRemovesStaleCueFluxWorkFilesOnly() async throws {
+        let id = "A1B2C3D4-E5F6-7890-ABCD-EF1234567890"
+        try touch(".cueflux-\(id).in.mkv")
+        try touch(".cueflux-\(id).cueflux-tmp.mkv")
+        try touch("Season/.cueflux-\(id).in.mkv")
+        try touch(".hidden.mkv")
+        try touch(".cueflux-not-a-uuid.in.mkv")
+        try touch(".Show.mkv.cueflux-tmp.mkv")
+        try touch("Movie.mkv")
+        _ = try await scan(childFolders: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(".cueflux-\(id).in.mkv").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(".cueflux-\(id).cueflux-tmp.mkv").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("Season/.cueflux-\(id).in.mkv").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(".hidden.mkv").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(".cueflux-not-a-uuid.in.mkv").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(".Show.mkv.cueflux-tmp.mkv").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("Movie.mkv").path))
+    }
+
     func testNonRecursiveScanStaysAtTheTop() async throws {
         try touch("Top.mkv")
         try touch("Season/Episode.mkv")

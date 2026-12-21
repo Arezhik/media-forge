@@ -380,6 +380,335 @@ final class OptimizeRunnerTests: XCTestCase {
         })
     }
 
+    func testNonASCIIFileNamesUseAnASCIIAliasAndKeepTheOriginalName() async throws {
+        let names = [
+            "Caf\u{00E9} \u{2013} \u{65E5}\u{672C}\u{8A9E} clip.mkv",
+            "Buble\u{0301}.mkv",
+            "Take\u{2013}Two.mkv"
+        ]
+        for name in names {
+            let root = try makeRoot()
+            let originalBytes = MatroskaFixture.file(cuesAtFront: false)
+            let optimizedBytes = MatroskaFixture.file(cuesAtFront: true)
+            let original = try write(originalBytes, name: name, in: root)
+            XCTAssertTrue(CueFluxWorkFiles.needsInputAlias(original.lastPathComponent))
+            let script = ScriptMkclean(payload: optimizedBytes)
+            let events = await run([scanned(original)], originals: .folder, script: script, root: root)
+            XCTAssertEqual(try Data(contentsOf: original), optimizedBytes)
+            XCTAssertEqual(original.lastPathComponent, name)
+            XCTAssertTrue(events.contains { event in
+                if case let .finished(optimized, failed, _, _, _) = event { return optimized == 1 && failed == 0 }
+                return false
+            })
+            let launch = try XCTUnwrap(script.arguments.first)
+            let directory = try XCTUnwrap(script.workingDirectories.first)
+            let input = try XCTUnwrap(script.inputs.first)
+            assertRelativeASCII(launch)
+            XCTAssertEqual(directory.standardizedFileURL.path, root.standardizedFileURL.path)
+            XCTAssertTrue(CueFluxWorkFiles.isInputAliasName(launch[0]))
+            XCTAssertTrue(CueFluxWorkFiles.isTempAliasName(launch[1]))
+            XCTAssertEqual(input.lastPathComponent, launch[0])
+            XCTAssertNotEqual(launch[0], original.lastPathComponent)
+            XCTAssertEqual(script.inputWasPresent, [true])
+            XCTAssertEqual(try XCTUnwrap(script.outputs.first).lastPathComponent, launch[1])
+            try assertNoStaleWorkFiles(in: root)
+            let kept = root.appendingPathComponent("Originals").appendingPathComponent(name)
+            XCTAssertEqual(try Data(contentsOf: kept), originalBytes)
+        }
+    }
+
+    func testNonASCIIParentWithASCIIFileNameDoesNotAlias() async throws {
+        let root = try makeRoot()
+        let parent = root.appendingPathComponent("映画", isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        let originalBytes = MatroskaFixture.file(cuesAtFront: false)
+        let optimizedBytes = MatroskaFixture.file(cuesAtFront: true)
+        let original = try write(originalBytes, name: "Show.mkv", in: parent)
+        XCTAssertFalse(CueFluxWorkFiles.needsInputAlias(original.lastPathComponent))
+        let script = ScriptMkclean(payload: optimizedBytes)
+        let events = await run([scanned(original)], originals: .folder, script: script, root: root)
+        XCTAssertEqual(try Data(contentsOf: original), optimizedBytes)
+        XCTAssertTrue(events.contains { event in
+            if case let .finished(optimized, failed, _, _, _) = event { return optimized == 1 && failed == 0 }
+            return false
+        })
+        let launch = try XCTUnwrap(script.arguments.first)
+        XCTAssertEqual(launch, ["Show.mkv", ".Show.mkv.cueflux-tmp.mkv"])
+        assertRelativeASCII(launch)
+        let directory = try XCTUnwrap(script.workingDirectories.first)
+        XCTAssertEqual(directory.standardizedFileURL.path, parent.standardizedFileURL.path)
+        XCTAssertEqual(try XCTUnwrap(script.inputs.first).lastPathComponent, "Show.mkv")
+        try assertNoStaleWorkFiles(in: parent)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: OptimizeTemp.url(beside: original).path))
+    }
+
+    func testHardLinkFailureFallsBackToCopy() async throws {
+        let root = try makeRoot()
+        let name = "Caf\u{00E9}.mkv"
+        let originalBytes = MatroskaFixture.file(cuesAtFront: false)
+        let optimizedBytes = MatroskaFixture.file(cuesAtFront: true)
+        let original = try write(originalBytes, name: name, in: root)
+        let script = ScriptMkclean(payload: optimizedBytes)
+        let copies = HitCounter()
+        let events = await run(
+            [scanned(original)],
+            originals: .folder,
+            script: script,
+            root: root,
+            linkItem: { _, _ in
+                throw CocoaError(.fileWriteUnknown)
+            },
+            copyItem: { source, destination in
+                copies.mark()
+                try FileManager.default.copyItem(at: source, to: destination)
+            }
+        )
+        XCTAssertEqual(copies.count, 1)
+        XCTAssertEqual(script.callCount, 1)
+        XCTAssertEqual(try Data(contentsOf: original), optimizedBytes)
+        let launch = try XCTUnwrap(script.arguments.first)
+        XCTAssertTrue(CueFluxWorkFiles.isInputAliasName(launch[0]))
+        XCTAssertTrue(CueFluxWorkFiles.isTempAliasName(launch[1]))
+        assertRelativeASCII(launch)
+        XCTAssertEqual(
+            try XCTUnwrap(script.workingDirectories.first).standardizedFileURL.path,
+            root.standardizedFileURL.path
+        )
+        XCTAssertEqual(script.inputWasPresent, [true])
+        XCTAssertTrue(events.contains { event in
+            if case let .finished(optimized, failed, _, _, _) = event { return optimized == 1 && failed == 0 }
+            return false
+        })
+        try assertNoStaleWorkFiles(in: root)
+        XCTAssertEqual(original.lastPathComponent, name)
+    }
+
+    func testCopyFallbackStopsWhenFreeSpaceCannotHoldTheExtraCopy() async throws {
+        let root = try makeRoot()
+        let original = try write(MatroskaFixture.file(cuesAtFront: false), name: "Caf\u{00E9}.mkv", in: root)
+        let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true))
+        let copies = HitCounter()
+        let size: Int64 = 5_000_000
+        let events = await run(
+            [scanned(original, size: size)],
+            originals: .folder,
+            script: script,
+            root: root,
+            freeBytes: OptimizeSpace.bytesNeeded(largestFile: size),
+            linkItem: { _, _ in
+                throw CocoaError(.fileWriteUnknown)
+            },
+            copyItem: { _, _ in
+                copies.mark()
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+        )
+        XCTAssertEqual(script.callCount, 0)
+        XCTAssertEqual(copies.count, 0)
+        XCTAssertTrue(events.contains { event in
+            if case let .update(_, .failed(failure)) = event { return failure.tag == OptimizeFailureTag.diskFull }
+            return false
+        })
+        try assertNoStaleWorkFiles(in: root)
+        XCTAssertEqual(try Data(contentsOf: original), MatroskaFixture.file(cuesAtFront: false))
+    }
+
+    func testAliasAndTempAreRemovedWhenMkcleanFails() async throws {
+        let root = try makeRoot()
+        let bytes = MatroskaFixture.file(cuesAtFront: false)
+        let original = try write(bytes, name: "Caf\u{00E9}.mkv", in: root)
+        let script = ScriptMkclean(payload: bytes, status: 7)
+        _ = await run([scanned(original)], originals: .folder, script: script, root: root)
+        XCTAssertEqual(script.callCount, 1)
+        let launch = try XCTUnwrap(script.arguments.first)
+        XCTAssertTrue(CueFluxWorkFiles.isInputAliasName(try XCTUnwrap(launch.first)))
+        XCTAssertEqual(try Data(contentsOf: original), bytes)
+        try assertNoStaleWorkFiles(in: root)
+    }
+
+    func testAliasAndTempAreRemovedWhenCancelled() async throws {
+        let root = try makeRoot()
+        let bytes = MatroskaFixture.file(cuesAtFront: false)
+        let original = try write(bytes, name: "Caf\u{00E9} \u{2013} clip.mkv", in: root)
+        let script = ScriptMkclean(payload: MatroskaFixture.file(cuesAtFront: true), pause: true)
+        let runner = makeRunner(script: script)
+        let files = [scanned(original)]
+        let task = Task {
+            await collect(runner.run(files: files, originals: .folder))
+        }
+        await waitUntil { script.callCount >= 1 }
+        XCTAssertEqual(script.inputWasPresent, [true])
+        XCTAssertTrue(CueFluxWorkFiles.isInputAliasName(try XCTUnwrap(script.inputs.first).lastPathComponent))
+        script.cancel()
+        let events = await task.value
+        XCTAssertTrue(events.contains { event in
+            if case .stopped = event { return true }
+            return false
+        })
+        XCTAssertEqual(try Data(contentsOf: original), bytes)
+        try assertNoStaleWorkFiles(in: root)
+    }
+
+    func testAliasAndTempAreRemovedWhenMkcleanStalls() async throws {
+        let root = try makeRoot()
+        let executable = root.appendingPathComponent("mkclean-stub")
+        try Data("#!/bin/sh\nsleep 30\n".utf8).write(to: executable)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        let bytes = MatroskaFixture.file(cuesAtFront: false)
+        let original = try write(bytes, name: "Caf\u{00E9}.mkv", in: root)
+        let runner = OptimizeRunner(
+            mkclean: ProcessMkcleanRunner(
+                executable: executable.path,
+                timeouts: MkcleanTimeouts(stall: 0.6, drain: 0.5)
+            ),
+            environment: environment(freeBytes: Int64.max, hasTrash: false)
+        )
+        let started = Date()
+        let events = await collect(runner.run(files: [scanned(original)], originals: .folder))
+        XCTAssertLessThan(Date().timeIntervalSince(started), 8)
+        XCTAssertTrue(events.contains { event in
+            if case let .update(_, .failed(failure)) = event { return failure.tag == "Timed out" }
+            return false
+        })
+        XCTAssertEqual(try Data(contentsOf: original), bytes)
+        try assertNoStaleWorkFiles(in: root)
+    }
+
+    func testASCIINameAndFolderUsesRelativeArgumentsWithoutAnAlias() async throws {
+        let root = try makeRoot()
+        let originalBytes = MatroskaFixture.file(cuesAtFront: false)
+        let optimizedBytes = MatroskaFixture.file(cuesAtFront: true)
+        let original = try write(originalBytes, name: "Show.mkv", in: root)
+        let script = ScriptMkclean(payload: optimizedBytes)
+        let events = await run([scanned(original)], originals: .replace, script: script, root: root)
+        XCTAssertEqual(try Data(contentsOf: original), optimizedBytes)
+        let launch = try XCTUnwrap(script.arguments.first)
+        XCTAssertEqual(launch, ["Show.mkv", ".Show.mkv.cueflux-tmp.mkv"])
+        assertRelativeASCII(launch)
+        XCTAssertEqual(
+            try XCTUnwrap(script.workingDirectories.first).standardizedFileURL.path,
+            root.standardizedFileURL.path
+        )
+        XCTAssertEqual(try XCTUnwrap(script.inputs.first).lastPathComponent, "Show.mkv")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: OptimizeTemp.url(beside: original).path))
+        try assertNoStaleWorkFiles(in: root)
+        XCTAssertTrue(events.contains { event in
+            if case let .finished(optimized, failed, _, _, _) = event { return optimized == 1 && failed == 0 }
+            return false
+        })
+    }
+
+    func testChosenFolderKeepsANonASCIINameFromTheTempURL() async throws {
+        let root = try makeRoot()
+        let movies = root.appendingPathComponent("Movies", isDirectory: true)
+        try FileManager.default.createDirectory(at: movies, withIntermediateDirectories: true)
+        let parked = root.appendingPathComponent("Parked", isDirectory: true)
+        try FileManager.default.createDirectory(at: parked, withIntermediateDirectories: true)
+        let name = "Caf\u{00E9}.mkv"
+        let originalBytes = MatroskaFixture.file(cuesAtFront: false)
+        let optimizedBytes = MatroskaFixture.file(cuesAtFront: true)
+        let original = try write(originalBytes, name: name, in: movies)
+        let script = ScriptMkclean(payload: optimizedBytes)
+        let destination = ChosenFolderTarget(scannedRoot: movies, chosenFolder: parked, caseSensitive: true)
+        _ = await run(
+            [scanned(original)],
+            originals: .chosenFolder,
+            script: script,
+            root: root,
+            destination: destination
+        )
+        XCTAssertEqual(try Data(contentsOf: original), optimizedBytes)
+        XCTAssertEqual(original.lastPathComponent, name)
+        let parkedFile = parked.appendingPathComponent("Movies/\(name)")
+        XCTAssertEqual(try Data(contentsOf: parkedFile), originalBytes)
+        let launch = try XCTUnwrap(script.arguments.first)
+        XCTAssertTrue(CueFluxWorkFiles.isTempAliasName(launch[1]))
+        XCTAssertEqual(try XCTUnwrap(script.outputs.first).lastPathComponent, launch[1])
+        try assertNoStaleWorkFiles(in: movies)
+    }
+
+    func testStaleAliasSweepRemovesOnlyMatchingWorkFiles() throws {
+        let root = try makeRoot()
+        let id = "A1B2C3D4-E5F6-7890-ABCD-EF1234567890"
+        let alias = root.appendingPathComponent(".cueflux-\(id).in.mkv")
+        let temp = root.appendingPathComponent(".cueflux-\(id).cueflux-tmp.mkv")
+        let lower = root.appendingPathComponent(".cueflux-\(id.lowercased()).in.mkv")
+        let dotfile = root.appendingPathComponent(".hidden.mkv")
+        let user = root.appendingPathComponent("Show.mkv")
+        let almost = root.appendingPathComponent(".cueflux-not-a-uuid.in.mkv")
+        let asciiTemp = root.appendingPathComponent(".Show.mkv.cueflux-tmp.mkv")
+        let directoryName = ".cueflux-\(id).cueflux-tmp.mkv.extra"
+        let asDirectory = root.appendingPathComponent(".cueflux-BBBBBBBB-E5F6-7890-ABCD-EF1234567890.in.mkv", isDirectory: true)
+        for url in [alias, temp, lower, dotfile, user, almost, asciiTemp] {
+            try Data("x".utf8).write(to: url)
+        }
+        try Data("nope".utf8).write(to: root.appendingPathComponent(directoryName))
+        try FileManager.default.createDirectory(at: asDirectory, withIntermediateDirectories: true)
+        try Data("keep".utf8).write(to: asDirectory.appendingPathComponent("inside.txt"))
+        let removed = Set(CueFluxWorkFiles.removeStale(in: root))
+        XCTAssertEqual(
+            removed,
+            Set([
+                ".cueflux-\(id).in.mkv",
+                ".cueflux-\(id).cueflux-tmp.mkv",
+                ".cueflux-\(id.lowercased()).in.mkv"
+            ])
+        )
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dotfile.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: user.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: almost.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: asciiTemp.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(directoryName).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: asDirectory.path))
+        XCTAssertFalse(CueFluxWorkFiles.isStaleWorkFileName(".hidden.mkv"))
+        XCTAssertFalse(CueFluxWorkFiles.isStaleWorkFileName("Show.mkv"))
+        XCTAssertFalse(CueFluxWorkFiles.isStaleWorkFileName(".cueflux-not-a-uuid.in.mkv"))
+        XCTAssertFalse(CueFluxWorkFiles.isStaleWorkFileName(".Show.mkv.cueflux-tmp.mkv"))
+        XCTAssertFalse(CueFluxWorkFiles.needsInputAlias("Show.mkv"))
+        XCTAssertTrue(CueFluxWorkFiles.needsInputAlias("Caf\u{00E9}.mkv"))
+        XCTAssertTrue(CueFluxWorkFiles.needsInputAlias("Buble\u{0301}.mkv"))
+    }
+
+    func testQuitCleanupRemovesTrackedAliasAndTempWithoutTouchingTheOriginal() throws {
+        let root = try makeRoot()
+        let original = try write(Data("original".utf8), name: "Caf\u{00E9}.mkv", in: root)
+        let alias = root.appendingPathComponent(CueFluxWorkFiles.inputAliasName())
+        let temp = root.appendingPathComponent(CueFluxWorkFiles.tempAliasName())
+        try FileManager.default.linkItem(at: original, to: alias)
+        try Data("temp".utf8).write(to: temp)
+        let cleanup = OptimizeRunCleanup()
+        cleanup.track(alias: alias, temp: temp)
+        cleanup.removeTrackedFiles()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: alias.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: temp.path))
+        XCTAssertEqual(try Data(contentsOf: original), Data("original".utf8))
+        cleanup.removeTrackedFiles()
+        XCTAssertEqual(try Data(contentsOf: original), Data("original".utf8))
+    }
+
+    private func assertRelativeASCII(
+        _ arguments: [String],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertEqual(arguments.count, 2, file: file, line: line)
+        for argument in arguments {
+            XCTAssertFalse(argument.contains("/"), argument, file: file, line: line)
+            XCTAssertTrue(argument.unicodeScalars.allSatisfy(\.isASCII), argument, file: file, line: line)
+        }
+    }
+
+    private func assertNoStaleWorkFiles(
+        in folder: URL,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        for name in names {
+            XCTAssertFalse(CueFluxWorkFiles.isStaleWorkFileName(name), name, file: file, line: line)
+        }
+    }
+
     private func run(
         _ files: [ScannedFile],
         originals: OriginalsMode,
@@ -389,6 +718,8 @@ final class OptimizeRunnerTests: XCTestCase {
         hasTrash: Bool = false,
         replaceItem: (@Sendable (URL, URL) throws -> Void)? = nil,
         trashItem: (@Sendable (URL) throws -> URL)? = nil,
+        linkItem: (@Sendable (URL, URL) throws -> Void)? = nil,
+        copyItem: (@Sendable (URL, URL) throws -> Void)? = nil,
         destination: ChosenFolderTarget? = nil
     ) async -> [OptimizeEvent] {
         let runner = makeRunner(
@@ -396,7 +727,9 @@ final class OptimizeRunnerTests: XCTestCase {
             freeBytes: freeBytes,
             hasTrash: hasTrash,
             replaceItem: replaceItem,
-            trashItem: trashItem
+            trashItem: trashItem,
+            linkItem: linkItem,
+            copyItem: copyItem
         )
         return await collect(runner.run(files: files, originals: originals, destination: destination))
     }
@@ -407,7 +740,9 @@ final class OptimizeRunnerTests: XCTestCase {
         hasTrash: Bool = false,
         stop: OptimizeStop = OptimizeStop(),
         replaceItem: (@Sendable (URL, URL) throws -> Void)? = nil,
-        trashItem: (@Sendable (URL) throws -> URL)? = nil
+        trashItem: (@Sendable (URL) throws -> URL)? = nil,
+        linkItem: (@Sendable (URL, URL) throws -> Void)? = nil,
+        copyItem: (@Sendable (URL, URL) throws -> Void)? = nil
     ) -> OptimizeRunner {
         OptimizeRunner(
             mkclean: script,
@@ -415,7 +750,9 @@ final class OptimizeRunnerTests: XCTestCase {
                 freeBytes: freeBytes,
                 hasTrash: hasTrash,
                 replaceItem: replaceItem,
-                trashItem: trashItem
+                trashItem: trashItem,
+                linkItem: linkItem,
+                copyItem: copyItem
             ),
             stop: stop
         )
@@ -425,7 +762,9 @@ final class OptimizeRunnerTests: XCTestCase {
         freeBytes: Int64?,
         hasTrash: Bool,
         replaceItem: (@Sendable (URL, URL) throws -> Void)? = nil,
-        trashItem: (@Sendable (URL) throws -> URL)? = nil
+        trashItem: (@Sendable (URL) throws -> URL)? = nil,
+        linkItem: (@Sendable (URL, URL) throws -> Void)? = nil,
+        copyItem: (@Sendable (URL, URL) throws -> Void)? = nil
     ) -> OptimizeEnvironment {
         let trash = trashItem ?? { _ in throw VolumeTrashError.noTrash }
         var environment = OptimizeEnvironment(
@@ -437,6 +776,12 @@ final class OptimizeRunnerTests: XCTestCase {
         )
         if let replaceItem {
             environment.replaceItem = replaceItem
+        }
+        if let linkItem {
+            environment.linkItem = linkItem
+        }
+        if let copyItem {
+            environment.copyItem = copyItem
         }
         return environment
     }
@@ -668,6 +1013,9 @@ private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {
     private let lock = NSLock()
     private var storedArguments: [[String]] = []
     private var storedOutputs: [URL] = []
+    private var storedDirectories: [URL] = []
+    private var storedInputs: [URL] = []
+    private var storedInputPresent: [Bool] = []
     private var calls = 0
     private var inFlight = 0
     private var maxFlight = 0
@@ -692,6 +1040,24 @@ private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return storedOutputs
+    }
+
+    var workingDirectories: [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedDirectories
+    }
+
+    var inputs: [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedInputs
+    }
+
+    var inputWasPresent: [Bool] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedInputPresent
     }
 
     var callCount: Int {
@@ -731,7 +1097,7 @@ private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {
     }
 
     /// NSLock is unavailable in an async function under Swift 6. These helpers stay synchronous.
-    private func beginRun(arguments: [String], output: URL) -> Bool {
+    private func beginRun(arguments: [String], output: URL, directory: URL, input: URL, inputPresent: Bool) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         calls += 1
@@ -739,6 +1105,9 @@ private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {
         maxFlight = max(maxFlight, inFlight)
         storedArguments.append(arguments)
         storedOutputs.append(output)
+        storedDirectories.append(directory)
+        storedInputs.append(input)
+        storedInputPresent.append(inputPresent)
         return pause
     }
 
@@ -768,8 +1137,16 @@ private final class ScriptMkclean: MkcleanRunning, @unchecked Sendable {
         output: URL,
         onProgress: @escaping @Sendable (OptimizeProgress) -> Void
     ) async throws -> MkcleanRunResult {
-        let arguments = MkcleanInvocation.arguments(inputPath: input.path, outputPath: output.path)
-        let shouldPause = beginRun(arguments: arguments, output: output)
+        let launch = MkcleanInvocation.launch(input: input, output: output)
+        let arguments = launch.arguments
+        let present = FileManager.default.fileExists(atPath: input.path)
+        let shouldPause = beginRun(
+            arguments: arguments,
+            output: output,
+            directory: launch.workingDirectory,
+            input: input,
+            inputPresent: present
+        )
         onProgress(OptimizeProgress(pass: 1, passCount: 1, percent: 41, fraction: 0.41))
         if shouldPause {
             try await withTaskCancellationHandler {
