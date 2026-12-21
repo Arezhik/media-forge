@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "MKVTemper",
+    name: "MKVTemperKit",
     platforms: [
         .macOS(.v10_14)
     ],
