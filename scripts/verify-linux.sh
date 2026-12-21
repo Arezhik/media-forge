@@ -5,7 +5,7 @@
 #   scripts/verify-linux.sh                 MediaForge, the root umbrella, then all apps
 #   scripts/verify-linux.sh all             same as no arguments
 #   scripts/verify-linux.sh package         MediaForge and the root umbrella only
-#   scripts/verify-linux.sh <app>           one app: mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, or recast
+#   scripts/verify-linux.sh <app>           one app: mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, or mkvtemper
 #
 # Apps/<App>/scripts/verify-linux.sh is a wrapper that selects that app and
 # forwards every argument here.
@@ -18,8 +18,12 @@
 # is available (missing xcodegen is not a failure), runs the app's non-Swift
 # checks from the app directory, then swift test and swift build. Non-Swift
 # checks are Apps/MKVForge/scripts/check-project.sh for MKV Forge, and
-# scripts/bump-version.sh <app> --check for every app. When swift is not on
-# PATH, the app run prints the swift commands and continues (it does not fail).
+# scripts/bump-version.sh <app> --check for every app except mkvtemper.
+# mkvtemper runs Apps/MKVTemper/scripts/check-10.14-apis.sh, then swift test
+# and swift build for Apps/MKVTemper with no strict-concurrency flags and no
+# bump-version.sh check (the app scaffold lands in a later issue). When swift
+# is not on PATH, the app run prints the swift commands and continues (it does
+# not fail).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -40,9 +44,9 @@ if [ "$#" -gt 1 ]; then
 fi
 
 case "$TARGET" in
-  all|package|mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog|recast) ;;
+  all|package|mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog|recast|mkvtemper) ;;
   *)
-    echo "verify-linux: unknown target '$TARGET' (use all, package, mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, or recast)" >&2
+    echo "verify-linux: unknown target '$TARGET' (use all, package, mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, or mkvtemper)" >&2
     exit 1
     ;;
 esac
@@ -101,6 +105,27 @@ verify-linux: swift is not on PATH.
 GitHub Actions will run:
   swift build --package-path Apps/CueFlux/Mojave
   swift test --package-path Apps/CueFlux/Mojave
+EOF
+  fi
+}
+
+verify_mkvtemper() {
+  echo "verify-linux: running MKVTemper 10.14 API check"
+  bash "$REPO/Apps/MKVTemper/scripts/check-10.14-apis.sh"
+  if command -v swift >/dev/null 2>&1; then
+    echo "verify-linux: running swift test --package-path Apps/MKVTemper"
+    (
+      cd "$REPO"
+      swift test --package-path Apps/MKVTemper
+      echo "verify-linux: running swift build --package-path Apps/MKVTemper"
+      swift build --package-path Apps/MKVTemper
+    )
+  else
+    cat <<'EOF'
+verify-linux: swift is not on PATH.
+GitHub Actions will run:
+  swift test --package-path Apps/MKVTemper
+  swift build --package-path Apps/MKVTemper
 EOF
   fi
 }
@@ -211,11 +236,15 @@ case "$TARGET" in
     verify_cueflux_mojave
     verify_app mediaforgecatalog
     verify_app recast
+    verify_mkvtemper
     echo "verify-linux: all targets passed"
     ;;
   cueflux)
     verify_app cueflux
     verify_cueflux_mojave
+    ;;
+  mkvtemper)
+    verify_mkvtemper
     ;;
   mkvforge|mp4subrip|pgs2srt|mediaforgecatalog|recast)
     verify_app "$TARGET"

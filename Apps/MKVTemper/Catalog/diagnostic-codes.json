@@ -1,0 +1,700 @@
+{
+  "schemaVersion": 1,
+  "mkvalidatorCommit": "289c47e",
+  "upstreamBaseline": "d697611",
+  "codes": [
+    {
+      "code": "ERR001",
+      "title": "Usage: [options] <matroska_src>",
+      "meaning": "Usage: [options] <matroska_src>. Automatic repair is unsafe. Inspect the file, the source media, or how mkvalidator was started.",
+      "severity": "error",
+      "route": "manual"
+    },
+    {
+      "code": "ERR003",
+      "title": "EBML head not found! Are you sure it's a matroska/webm file?",
+      "meaning": "EBML head not found! Are you sure it's a matroska/webm file?. Automatic repair is unsafe. Inspect the file, the source media, or how mkvalidator was started.",
+      "severity": "error",
+      "route": "manual"
+    },
+    {
+      "code": "ERR004",
+      "title": "Could not read the EBML head",
+      "meaning": "Could not read the EBML head. Automatic repair is unsafe. Inspect the file, the source media, or how mkvalidator was started.",
+      "severity": "error",
+      "route": "manual"
+    },
+    {
+      "code": "ERR005",
+      "title": "The EBML read version is not supported: N d",
+      "meaning": "The EBML read version is not supported: N d. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR006",
+      "title": "The EBML max ID length is not supported: N d",
+      "meaning": "The EBML max ID length is not supported: N d. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR007",
+      "title": "The EBML max size length is not supported: N d",
+      "meaning": "The EBML max size length is not supported: N d. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR008",
+      "title": "The EBML doctype is not supported: N s",
+      "meaning": "The EBML doctype is not supported: N s. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR009",
+      "title": "The DocType version N d is higher than the read Doctype version N d",
+      "meaning": "The DocType version N d is higher than the read Doctype version N d. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR00A",
+      "title": "Unknown Matroska profile N d/ N d",
+      "meaning": "Unknown Matroska profile N d/ N d. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR00C",
+      "title": "The EBML header is damaged (invalid CheckSum)",
+      "meaning": "The EBML header is damaged (invalid CheckSum). Automatic repair is unsafe. Inspect the file, the source media, or how mkvalidator was started.",
+      "severity": "error",
+      "route": "manual"
+    },
+    {
+      "code": "ERR020",
+      "title": "No Segment found",
+      "meaning": "No Segment found. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR040",
+      "title": "The segment is missing a SegmentInfo",
+      "meaning": "The segment is missing a SegmentInfo. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR041",
+      "title": "The segment has Clusters but no TrackInfo section",
+      "meaning": "The segment has Clusters but no TrackInfo section. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR042",
+      "title": "The segment's size N doesn't match the position where it ends N",
+      "meaning": "The segment's size N doesn't match the position where it ends N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR060",
+      "title": "The SeekPoint at N has an unknown position (ID N s)",
+      "meaning": "The SeekPoint at N has an unknown position (ID N s). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR061",
+      "title": "The SeekPoint at N has no ID defined (position N )",
+      "meaning": "The SeekPoint at N has no ID defined (position N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR062",
+      "title": "The SeekPoint at N references an unknown SegmentInfo at N",
+      "meaning": "The SeekPoint at N references an unknown SegmentInfo at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR063",
+      "title": "The SeekPoint at N references a SegmentInfo at wrong position N (real N )",
+      "meaning": "The SeekPoint at N references a SegmentInfo at wrong position N (real N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR064",
+      "title": "The SeekPoint at N references an unknown TrackInfo at N",
+      "meaning": "The SeekPoint at N references an unknown TrackInfo at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR065",
+      "title": "The SeekPoint at N references a TrackInfo at wrong position N (real N )",
+      "meaning": "The SeekPoint at N references a TrackInfo at wrong position N (real N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR066",
+      "title": "The SeekPoint at N references an unknown Cues at N",
+      "meaning": "The SeekPoint at N references an unknown Cues at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR067",
+      "title": "The SeekPoint at N references a Cues at wrong position N (real N )",
+      "meaning": "The SeekPoint at N references a Cues at wrong position N (real N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR068",
+      "title": "The SeekPoint at N references an unknown Tags at N",
+      "meaning": "The SeekPoint at N references an unknown Tags at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR069",
+      "title": "The SeekPoint at N references a Tags at wrong position N (real N )",
+      "meaning": "The SeekPoint at N references a Tags at wrong position N (real N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR06A",
+      "title": "The SeekPoint at N references an unknown Chapters at N",
+      "meaning": "The SeekPoint at N references an unknown Chapters at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR06B",
+      "title": "The SeekPoint at N references a Chapters at wrong position N (real N )",
+      "meaning": "The SeekPoint at N references a Chapters at wrong position N (real N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR06C",
+      "title": "The SeekPoint at N references an unknown Attachments at N",
+      "meaning": "The SeekPoint at N references an unknown Attachments at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR06D",
+      "title": "The SeekPoint at N references Attachments at wrong position N (real N )",
+      "meaning": "The SeekPoint at N references Attachments at wrong position N (real N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR06E",
+      "title": "The SeekPoint at N references its own SeekHead",
+      "meaning": "The SeekPoint at N references its own SeekHead. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR06F",
+      "title": "The SeekPoint at N references an unknown secondary SeekHead at N",
+      "meaning": "The SeekPoint at N references an unknown secondary SeekHead at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR070",
+      "title": "The SeekPoint at N references an unknown extra SeekHead at N",
+      "meaning": "The SeekPoint at N references an unknown extra SeekHead at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR071",
+      "title": "The SeekPoint at N references a Cluster not found at N",
+      "meaning": "The SeekPoint at N references a Cluster not found at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR0A0",
+      "title": "The PrevSize N was set on the first Cluster at N",
+      "meaning": "The PrevSize N was set on the first Cluster at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR0A1",
+      "title": "The Cluster PrevSize N at N should be N",
+      "meaning": "The Cluster PrevSize N at N should be N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR0A2",
+      "title": "The Cluster position N at N should be N",
+      "meaning": "The Cluster position N at N should be N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR0B0",
+      "title": "Block at N track # N d is laced but the track is not",
+      "meaning": "Block at N track # N d is laced but the track is not. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0B1",
+      "title": "Block at N track # N d is not a keyframe",
+      "meaning": "Block at N track # N d is not a keyframe. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR0B2",
+      "title": "Block at N is using an unknown track # N d",
+      "meaning": "Block at N is using an unknown track # N d. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0C1",
+      "title": "The Cluster at N has no timestamp",
+      "meaning": "The Cluster at N has no timestamp. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0C3",
+      "title": "Unknown track # N d in Cluster at N in Block at N",
+      "meaning": "Unknown track # N d in Cluster at N in Block at N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0E0",
+      "title": "Video track at N is missing a Video element",
+      "meaning": "Video track at N is missing a Video element. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0E1",
+      "title": "Video track # N d at N has no pixel width",
+      "meaning": "Video track # N d at N has no pixel width. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0E2",
+      "title": "Video track # N d at N has no pixel height",
+      "meaning": "Video track # N d at N has no pixel height. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0E3",
+      "title": "The output pixels for Video track # N d seem wrong N x N px from N x N",
+      "meaning": "The output pixels for Video track # N d seem wrong N x N px from N x N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0E4",
+      "title": "Video track # N d is using unconstrained aspect ratio and has top crop at N",
+      "meaning": "Video track # N d is using unconstrained aspect ratio and has top crop at N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0E5",
+      "title": "Video track # N d is cropping too many vertical pixels N vs N + N",
+      "meaning": "Video track # N d is cropping too many vertical pixels N vs N + N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0E6",
+      "title": "Video track # N d is cropping too many horizontal pixels N vs N + N",
+      "meaning": "Video track # N d is cropping too many horizontal pixels N vs N + N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR0E7",
+      "title": "Video track # N d at N has a null display height",
+      "meaning": "Video track # N d at N has a null display height. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR100",
+      "title": "Failed to read the SeekHead at N size N",
+      "meaning": "Failed to read the SeekHead at N size N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR111",
+      "title": "Failed to read the SegmentInfo at N size N",
+      "meaning": "Failed to read the SegmentInfo at N size N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR121",
+      "title": "Failed to read the TrackInfo at N size N",
+      "meaning": "Failed to read the TrackInfo at N size N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR131",
+      "title": "Failed to read the Cues at N size N",
+      "meaning": "Failed to read the Cues at N size N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR141",
+      "title": "Failed to read the Chapters at N size N",
+      "meaning": "Failed to read the Chapters at N size N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR150",
+      "title": "Extra Tags found at N (size N )",
+      "meaning": "Extra Tags found at N (size N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR151",
+      "title": "Failed to read the Tags at N size N",
+      "meaning": "Failed to read the Tags at N size N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR160",
+      "title": "ExtrAttachments found at N (size N )",
+      "meaning": "ExtrAttachments found at N (size N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR161",
+      "title": "Failed to read the Attachments at N size N",
+      "meaning": "Failed to read the Attachments at N size N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR172",
+      "title": "The live stream has Chapters at N",
+      "meaning": "The live stream has Chapters at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR173",
+      "title": "The live stream has Attachments at N",
+      "meaning": "The live stream has Attachments at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR180",
+      "title": "Failed to read the Cluster at N size N",
+      "meaning": "Failed to read the Cluster at N size N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR200",
+      "title": "Missing element ' N s' in N s at N",
+      "meaning": "Missing element ' N s' in N s at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR201",
+      "title": "Invalid ' N s' for profile ' N s' in N s at N",
+      "meaning": "Invalid ' N s' for profile ' N s' in N s at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR202",
+      "title": "Unique element ' N s' in N s at N found more than once at N",
+      "meaning": "Unique element ' N s' in N s at N found more than once at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR203",
+      "title": "Invalid checksum for element ' N s' at N",
+      "meaning": "Invalid checksum for element ' N s' at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR300",
+      "title": "Track # N d has no CodecID defined",
+      "meaning": "Track # N d has no CodecID defined. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR301",
+      "title": "Track # N d has no type defined",
+      "meaning": "Track # N d has no type defined. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR302",
+      "title": "Track # N d type N d not supported for profile ' N s'",
+      "meaning": "Track # N d type N d not supported for profile ' N s'. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR303",
+      "title": "Track # N d codec N s not supported for profile ' N s'",
+      "meaning": "Track # N d codec N s not supported for profile ' N s'. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR304",
+      "title": "Track # N d codec N s not supported for profile ' N s'",
+      "meaning": "Track # N d codec N s not supported for profile ' N s'. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR305",
+      "title": "Track # N d has attachment links but not attachments in the file",
+      "meaning": "Track # N d has attachment links but not attachments in the file. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR306",
+      "title": "Track # N d attachment link UID 0x N not found in attachments",
+      "meaning": "Track # N d attachment link UID 0x N not found in attachments. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR309",
+      "title": "Audio Track # N d has no audio settings",
+      "meaning": "Audio Track # N d has no audio settings. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR30A",
+      "title": "Audio Track # N d has a null output sampling frequency",
+      "meaning": "Audio Track # N d has a null output sampling frequency. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "error",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "ERR310",
+      "title": "A Cues (index) is defined but no SegmentInfo was found",
+      "meaning": "A Cues (index) is defined but no SegmentInfo was found. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "ERR312",
+      "title": "CueEntry Track # N d and timestamp N ms not found",
+      "meaning": "CueEntry Track # N d and timestamp N ms not found. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "error",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN00C",
+      "title": "Unknown element in N s N s at N (size N total N )",
+      "meaning": "Unknown element in N s N s at N (size N total N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN080",
+      "title": "Unknown element N s at N size N",
+      "meaning": "Unknown element N s at N size N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN0B8",
+      "title": "Track # N d is defined but has no frame",
+      "meaning": "Track # N d is defined but has no frame. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "warning",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "WRN0C0",
+      "title": "First Block for video track # N d in Cluster at N is not a keyframe",
+      "meaning": "First Block for video track # N d in Cluster at N is not a keyframe. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "warning",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "WRN0C2",
+      "title": "The timestamp of the Cluster at N is not incrementing (may be intentional)",
+      "meaning": "The timestamp of the Cluster at N is not incrementing (may be intentional). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN0D0",
+      "title": "There are N bytes of void data",
+      "meaning": "There are N bytes of void data. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN0E3",
+      "title": "The output pixels for Video track # N d seem wrong N x N px from N x N",
+      "meaning": "The output pixels for Video track # N d seem wrong N x N px from N x N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "warning",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "WRN0E7",
+      "title": "DisplayUnit seems to be pixels not aspect-ratio for Video track # N d N px width from N",
+      "meaning": "DisplayUnit seems to be pixels not aspect-ratio for Video track # N d N px width from N. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "warning",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "WRN101",
+      "title": "Extra SeekHead found at N (size N )",
+      "meaning": "Extra SeekHead found at N (size N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN103",
+      "title": "Unnecessary secondary SeekHead was found at N",
+      "meaning": "Unnecessary secondary SeekHead was found at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN110",
+      "title": "Extra SegmentInfo found at N (size N )",
+      "meaning": "Extra SegmentInfo found at N (size N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN112",
+      "title": "The live Segment has a duration set at N",
+      "meaning": "The live Segment has a duration set at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN120",
+      "title": "Extra TrackInfo found at N (size N )",
+      "meaning": "Extra TrackInfo found at N (size N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN130",
+      "title": "Extra Cues found at N (size N )",
+      "meaning": "Extra Cues found at N (size N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN140",
+      "title": "Extra Chapters found at N (size N )",
+      "meaning": "Extra Chapters found at N (size N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN170",
+      "title": "The live stream has a SeekHead at N",
+      "meaning": "The live stream has a SeekHead at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN171",
+      "title": "The live stream has Cues at N",
+      "meaning": "The live stream has Cues at N. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN307",
+      "title": "Track # N d codec ' N s' should be uppercase",
+      "meaning": "Track # N d codec ' N s' should be uppercase. Playback and seeking are unaffected. No repair is required.",
+      "severity": "warning",
+      "route": "ignore"
+    },
+    {
+      "code": "WRN308",
+      "title": "Track # N d codec ' N s' doesn't appear to be valid",
+      "meaning": "Track # N d codec ' N s' doesn't appear to be valid. The track or element structure needs a remux. Run mkvmerge, then a finishing mkclean pass so cues sit at the front.",
+      "severity": "warning",
+      "route": "mkvmerge_then_mkclean"
+    },
+    {
+      "code": "WRN311",
+      "title": "The Cues entry for timestamp N ms is listed after entry N ms",
+      "meaning": "The Cues entry for timestamp N ms is listed after entry N ms. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN800",
+      "title": "The segment has Clusters but no Cues section (bad for seeking)",
+      "meaning": "The segment has Clusters but no Cues section (bad for seeking). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN801",
+      "title": "The segment has no SeekHead section",
+      "meaning": "The segment has no SeekHead section. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN860",
+      "title": "The SeekPoint at N references an element that is not a known level 1 ID N s at N )",
+      "meaning": "The SeekPoint at N references an element that is not a known level 1 ID N s at N ). Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    },
+    {
+      "code": "WRN861",
+      "title": "The SegmentInfo is not referenced in the main SeekHead",
+      "meaning": "The SegmentInfo is not referenced in the main SeekHead. Seeking or container layout is affected. mkclean can rewrite SeekHead, Cues, void, and cluster metadata and place cues at the front.",
+      "severity": "warning",
+      "route": "mkclean"
+    }
+  ]
+}
