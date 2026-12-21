@@ -7,7 +7,9 @@
 # Universal mkvalidator comes from Apps/MKVTemper/Vendor/mkvalidator (stock
 # unbuffered snapshot). Universal mkclean 0.9.0 comes from the read-only tree
 # Apps/CueFlux/Vendor/mkclean-0.9.0. Official macOS arm64 mkvmerge 104.0 is
-# taken from the MKVToolNix DMG.
+# taken from the MKVToolNix DMG and staged as the original .app. A flat
+# copy aborts on launch: Qt and dyld resolve libs and plugins relative to
+# Contents/MacOS.
 #
 # 10.14 x86_64 mkvmerge is deferred to Phase 4 (#170/#171).
 set -euo pipefail
@@ -202,46 +204,32 @@ require_mentions() {
   echo "build-tools: $(basename "$bin") reports $needle"
 }
 
-copy_load_deps() {
-  local src_bin="$1"
-  local dest_bin="$2"
-  local exe_src="$3"
-  local exe_dest="$4"
-  local line dep rel src dest
-  while IFS= read -r line; do
-    dep="$(printf '%s\n' "$line" | awk '{print $1}')"
-    case "$dep" in
-      @executable_path/*)
-        rel="${dep#@executable_path/}"
-        src="$exe_src/$rel"
-        dest="$exe_dest/$rel"
-        ;;
-      @loader_path/*)
-        rel="${dep#@loader_path/}"
-        src="$(dirname "$src_bin")/$rel"
-        dest="$(dirname "$dest_bin")/$rel"
-        ;;
-      *)
-        continue
-        ;;
+# mkvmerge --version is captured in a command substitution. Under set -e a
+# SIGABRT (exit 134) leaves the script before that output is shown.
+diagnose_mkvmerge() {
+  local bin="$1"
+  local status="$2"
+  local out="$3"
+  local real_bin link lib
+  echo "build-tools: mkvmerge --version failed (exit ${status})" >&2
+  printf '%s\n' "$out" >&2
+  real_bin="$bin"
+  if [ -L "$bin" ]; then
+    link="$(readlink "$bin")"
+    case "$link" in
+      /*) real_bin="$link" ;;
+      *) real_bin="$(cd "$(dirname "$bin")" && pwd)/$link" ;;
     esac
-    if [ ! -e "$src" ]; then
-      echo "build-tools: missing non-system dependency $dep (expected $src)" >&2
-      exit 1
-    fi
-    if [ "$src" -ef "$src_bin" ]; then
-      continue
-    fi
-    if [ -e "$dest" ]; then
-      continue
-    fi
-    mkdir -p "$(dirname "$dest")"
-    cp -R "$src" "$dest"
-    if [ -f "$dest" ]; then
-      chmod +x "$dest" || true
-      copy_load_deps "$src" "$dest" "$exe_src" "$exe_dest"
-    fi
-  done < <(otool -L "$src_bin" | tail -n +2)
+  fi
+  echo "build-tools: codesign -vv $real_bin" >&2
+  codesign -vv "$real_bin" >&2 || true
+  echo "build-tools: otool -L $real_bin" >&2
+  otool -L "$real_bin" >&2 || true
+  lib="$(dirname "$real_bin")/libs/libQt6Core.6.dylib"
+  if [ -e "$lib" ]; then
+    echo "build-tools: otool -L $lib" >&2
+    otool -L "$lib" >&2 || true
+  fi
 }
 
 echo "build-tools: mkvalidator x86_64 (macOS 10.14) and arm64 (macOS 11.0)"
@@ -265,6 +253,9 @@ chmod +x "$OUT_DIR/mkclean"
 
 # 10.14 x86_64 mkvmerge is deferred to Phase 4 (#170/#171).
 # This bundle ships the official macOS arm64 binary only.
+# Keep Contents/MacOS (libs, platforms, styles, and the rest) inside the
+# .app. OUT_DIR/mkvmerge is a relative symlink so lipo and --version still
+# use that path, and dyld's @executable_path stays inside the bundle.
 echo "build-tools: downloading official arm64 mkvmerge 104.0"
 DMG="$WORK/MKVToolNix-104.0-1-arm64.dmg"
 curl -fL --retry 3 --retry-delay 2 -o "$DMG" "$DMG_URL"
@@ -277,12 +268,33 @@ if [ -z "$MKVMERGE_SRC" ]; then
   echo "build-tools: mkvmerge not found in the DMG" >&2
   exit 1
 fi
-cp "$MKVMERGE_SRC" "$OUT_DIR/mkvmerge"
-chmod +x "$OUT_DIR/mkvmerge"
+APP_SRC="$(cd "$(dirname "$MKVMERGE_SRC")/../.." && pwd)"
+case "$APP_SRC" in
+  *.app) ;;
+  *)
+    echo "build-tools: mkvmerge is not inside an .app ($APP_SRC)" >&2
+    exit 1
+    ;;
+esac
+APP_NAME="$(basename "$APP_SRC")"
+MACOS_REL="$APP_NAME/Contents/MacOS"
+echo "build-tools: staging $APP_NAME"
+rm -rf "$OUT_DIR/$APP_NAME"
+cp -R "$APP_SRC" "$OUT_DIR/$APP_NAME"
+# Drop the download quarantine bit. It is not part of the code signature.
+xattr -dr com.apple.quarantine "$OUT_DIR/$APP_NAME" || true
+rm -f "$OUT_DIR/mkvmerge"
+ln -s "$MACOS_REL/mkvmerge" "$OUT_DIR/mkvmerge"
+# Same-directory aliases so a launcher that does not resolve the symlink
+# still sees libs and Qt plugins next to argv[0].
+for support in libs platforms styles imageformats iconengines audio multimedia tls locale data qt.conf; do
+  if [ -e "$OUT_DIR/$MACOS_REL/$support" ]; then
+    rm -rf "$OUT_DIR/$support"
+    ln -s "$MACOS_REL/$support" "$OUT_DIR/$support"
+  fi
+done
 echo "build-tools: otool -L mkvmerge"
 otool -L "$OUT_DIR/mkvmerge"
-EXE_SRC="$(cd "$(dirname "$MKVMERGE_SRC")" && pwd)"
-copy_load_deps "$MKVMERGE_SRC" "$OUT_DIR/mkvmerge" "$EXE_SRC" "$OUT_DIR"
 
 cp "$ROOT/ThirdPartyNotices.txt" "$OUT_DIR/ThirdPartyNotices.txt"
 
@@ -294,8 +306,16 @@ require_minos_10_14 "$OUT_DIR/mkvalidator"
 require_minos_10_14 "$OUT_DIR/mkclean"
 require_mentions "$OUT_DIR/mkvalidator" mkvalidator
 require_mentions "$OUT_DIR/mkclean" mkclean
+mkvmerge_status=0
+mkvmerge_out=""
+set +e
 mkvmerge_out="$("$OUT_DIR/mkvmerge" --version 2>&1)"
+mkvmerge_status=$?
+set -e
 printf '%s\n' "$mkvmerge_out"
-printf '%s\n' "$mkvmerge_out" | grep -q mkvmerge
+if [ "$mkvmerge_status" -ne 0 ] || ! printf '%s\n' "$mkvmerge_out" | grep -q mkvmerge; then
+  diagnose_mkvmerge "$OUT_DIR/mkvmerge" "$mkvmerge_status" "$mkvmerge_out"
+  exit 1
+fi
 
 echo "build-tools: OK ($OUT_DIR)"
