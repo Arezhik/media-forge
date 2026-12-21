@@ -629,41 +629,56 @@ final class OptimizeRunnerTests: XCTestCase {
 
     func testStaleAliasSweepRemovesOnlyMatchingWorkFiles() throws {
         let root = try makeRoot()
+        let caseSensitive = try volumeIsCaseSensitive(root)
         let id = "A1B2C3D4-E5F6-7890-ABCD-EF1234567890"
+        // Different digits, not only letter case, so this is a second file on case-insensitive APFS.
+        let lowerID = "b1b2c3d4-e5f6-7890-abcd-ef1234567890"
         let alias = root.appendingPathComponent(".cueflux-\(id).in.mkv")
         let temp = root.appendingPathComponent(".cueflux-\(id).cueflux-tmp.mkv")
-        let lower = root.appendingPathComponent(".cueflux-\(id.lowercased()).in.mkv")
+        let lower = root.appendingPathComponent(".cueflux-\(lowerID).in.mkv")
         let dotfile = root.appendingPathComponent(".hidden.mkv")
         let user = root.appendingPathComponent("Show.mkv")
         let almost = root.appendingPathComponent(".cueflux-not-a-uuid.in.mkv")
         let asciiTemp = root.appendingPathComponent(".Show.mkv.cueflux-tmp.mkv")
+        // Same UUID plus an extra token. Survives, and does not collide with the alias on APFS.
+        let nearMissName = ".cueflux-\(id)-copy.in.mkv"
+        let nearMiss = root.appendingPathComponent(nearMissName)
         let directoryName = ".cueflux-\(id).cueflux-tmp.mkv.extra"
         let asDirectory = root.appendingPathComponent(".cueflux-BBBBBBBB-E5F6-7890-ABCD-EF1234567890.in.mkv", isDirectory: true)
-        for url in [alias, temp, lower, dotfile, user, almost, asciiTemp] {
+        for url in [alias, temp, lower, dotfile, user, almost, asciiTemp, nearMiss] {
             try Data("x".utf8).write(to: url)
         }
         try Data("nope".utf8).write(to: root.appendingPathComponent(directoryName))
         try FileManager.default.createDirectory(at: asDirectory, withIntermediateDirectories: true)
         try Data("keep".utf8).write(to: asDirectory.appendingPathComponent("inside.txt"))
+        var expectedRemoved: Set<String> = [
+            ".cueflux-\(id).in.mkv",
+            ".cueflux-\(id).cueflux-tmp.mkv",
+            ".cueflux-\(lowerID).in.mkv"
+        ]
+        // Same UUID, other hex case. Only a case-sensitive volume can store this beside the uppercase alias.
+        let caseTwin = ".cueflux-\(id.lowercased()).in.mkv"
+        if caseSensitive {
+            try Data("x".utf8).write(to: root.appendingPathComponent(caseTwin))
+            expectedRemoved.insert(caseTwin)
+        }
         let removed = Set(CueFluxWorkFiles.removeStale(in: root))
-        XCTAssertEqual(
-            removed,
-            Set([
-                ".cueflux-\(id).in.mkv",
-                ".cueflux-\(id).cueflux-tmp.mkv",
-                ".cueflux-\(id.lowercased()).in.mkv"
-            ])
-        )
+        XCTAssertEqual(removed, expectedRemoved)
         XCTAssertTrue(FileManager.default.fileExists(atPath: dotfile.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: user.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: almost.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: asciiTemp.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: nearMiss.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(directoryName).path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: asDirectory.path))
+        XCTAssertTrue(CueFluxWorkFiles.isStaleWorkFileName(".cueflux-\(id).in.mkv"))
+        XCTAssertTrue(CueFluxWorkFiles.isStaleWorkFileName(caseTwin))
+        XCTAssertTrue(CueFluxWorkFiles.isStaleWorkFileName(".cueflux-\(id.lowercased()).cueflux-tmp.mkv"))
         XCTAssertFalse(CueFluxWorkFiles.isStaleWorkFileName(".hidden.mkv"))
         XCTAssertFalse(CueFluxWorkFiles.isStaleWorkFileName("Show.mkv"))
         XCTAssertFalse(CueFluxWorkFiles.isStaleWorkFileName(".cueflux-not-a-uuid.in.mkv"))
         XCTAssertFalse(CueFluxWorkFiles.isStaleWorkFileName(".Show.mkv.cueflux-tmp.mkv"))
+        XCTAssertFalse(CueFluxWorkFiles.isStaleWorkFileName(nearMissName))
         XCTAssertFalse(CueFluxWorkFiles.needsInputAlias("Show.mkv"))
         XCTAssertTrue(CueFluxWorkFiles.needsInputAlias("Caf\u{00E9}.mkv"))
         XCTAssertTrue(CueFluxWorkFiles.needsInputAlias("Buble\u{0301}.mkv"))
@@ -790,6 +805,19 @@ final class OptimizeRunnerTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("cueflux-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return root
+    }
+
+    /// APFS is case-insensitive by default, so two names that differ only by letter case are one file.
+    private func volumeIsCaseSensitive(_ directory: URL) throws -> Bool {
+        let token = "CaseProbe\(UUID().uuidString)"
+        let lower = directory.appendingPathComponent(token.lowercased())
+        let upper = directory.appendingPathComponent(token.uppercased())
+        try Data("probe".utf8).write(to: lower)
+        defer { try? FileManager.default.removeItem(at: lower) }
+        guard !FileManager.default.fileExists(atPath: upper.path) else { return false }
+        try Data("other".utf8).write(to: upper)
+        defer { try? FileManager.default.removeItem(at: upper) }
+        return try Data(contentsOf: lower) == Data("probe".utf8)
     }
 
     func testPassClockLogsCompletedPassesAndTheFileTotal() {
