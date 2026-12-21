@@ -1,6 +1,10 @@
-# MKVTemper Phase 0 CI. Linux runs the core package gate. macOS builds the
-# universal mkvalidator and mkclean tools plus official arm64 mkvmerge.
+# MKVTemper CI. Linux runs the core package gate. macOS checks the 10.14
+# core, builds mkvalidator, mkclean, and arm64 mkvmerge, then builds the
+# unsigned arm64 app and a UI-test bundle (build-for-testing only).
 # Swift 6.2.4 is pinned here (container image swift:6.2.4).
+# Apps/MKVTemper/** already includes Apps/MKVTemper/App/**.
+# The shared release workflow stays universal (arm64 + x86_64). This app is
+# arm64-only and stages helpers, so its zip is uploaded here, not there.
 name: MKVTemper CI
 
 on:
@@ -10,12 +14,14 @@ on:
       - 'Apps/MKVTemper/**'
       - 'Apps/CueFlux/Vendor/mkclean-0.9.0/**'
       - 'scripts/verify-linux.sh'
+      - 'scripts/bump-version.sh'
       - '.github/workflows/mkvtemper.yml'
   pull_request:
     paths:
       - 'Apps/MKVTemper/**'
       - 'Apps/CueFlux/Vendor/mkclean-0.9.0/**'
       - 'scripts/verify-linux.sh'
+      - 'scripts/bump-version.sh'
       - '.github/workflows/mkvtemper.yml'
   workflow_dispatch:
 
@@ -40,7 +46,7 @@ jobs:
   macos-tools-and-core:
     name: macos-tools-and-core
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -66,3 +72,152 @@ jobs:
           name: mkvtemper-tools-macos
           path: /tmp/mkvtemper-tools-macos.zip
           if-no-files-found: error
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen 2.48.0
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 2 \
+            -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          BIN="$(find "$RUNNER_TEMP/xcodegen-dist" -type f -name xcodegen | head -1)"
+          test -n "$BIN"
+          chmod +x "$BIN"
+          mkdir -p "$RUNNER_TEMP/bin"
+          cp "$BIN" "$RUNNER_TEMP/bin/xcodegen"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/xcodegen" --version | tee "$RUNNER_TEMP/xcodegen-version.txt"
+          grep -q '2.48.0' "$RUNNER_TEMP/xcodegen-version.txt"
+
+      - name: Regenerate Xcode project
+        run: |
+          set -euo pipefail
+          SPEC="$GITHUB_WORKSPACE/Apps/MKVTemper/App/project.yml"
+          (
+            cd "$(dirname "$SPEC")"
+            xcodegen generate --spec "$SPEC"
+          )
+          git diff --exit-code -- Apps/MKVTemper/App/MKVTemper.xcodeproj
+
+      - name: Build Debug app
+        run: |
+          set -euo pipefail
+          export MKVTEMPER_TOOLS_DIR="/tmp/mkvtemper-tools"
+          export MKVTEMPER_REQUIRE_HELPERS=1
+          rm -rf "$GITHUB_WORKSPACE/Apps/MKVTemper/build-debug"
+          xcodebuild \
+            -project "$GITHUB_WORKSPACE/Apps/MKVTemper/App/MKVTemper.xcodeproj" \
+            -scheme MKVTemper \
+            -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/MKVTemper/build-debug" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            MKVTEMPER_TOOLS_DIR="$MKVTEMPER_TOOLS_DIR" \
+            MKVTEMPER_REQUIRE_HELPERS=1 \
+            build
+          BIN="$GITHUB_WORKSPACE/Apps/MKVTemper/build-debug/Build/Products/Debug/MKVTemper.app/Contents/MacOS/MKVTemper"
+          if [ ! -f "$BIN" ]; then
+            BIN="$(find "$GITHUB_WORKSPACE/Apps/MKVTemper/build-debug" -type f -path '*/Debug/MKVTemper.app/Contents/MacOS/MKVTemper' | head -1)"
+          fi
+          test -f "$BIN"
+          lipo -info "$BIN"
+          ARCHS="$(lipo -archs "$BIN")"
+          echo "Debug architectures: $ARCHS"
+          echo "$ARCHS" | grep -qw arm64
+          if echo "$ARCHS" | grep -qw x86_64; then
+            echo "Debug My Mac build included Intel. ONLY_ACTIVE_ARCH should keep it to arm64."
+            exit 1
+          fi
+
+      - name: Build UI tests for testing
+        run: |
+          set -euo pipefail
+          rm -rf "$GITHUB_WORKSPACE/Apps/MKVTemper/build-uitests"
+          xcodebuild \
+            -project "$GITHUB_WORKSPACE/Apps/MKVTemper/App/MKVTemper.xcodeproj" \
+            -scheme MKVTemper-UITests \
+            -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/MKVTemper/build-uitests" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build-for-testing
+
+      - name: Build Release arm64 app
+        run: |
+          set -euo pipefail
+          export MKVTEMPER_TOOLS_DIR="/tmp/mkvtemper-tools"
+          export MKVTEMPER_REQUIRE_HELPERS=1
+          rm -rf "$GITHUB_WORKSPACE/Apps/MKVTemper/build"
+          xcodebuild \
+            -project "$GITHUB_WORKSPACE/Apps/MKVTemper/App/MKVTemper.xcodeproj" \
+            -scheme MKVTemper \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath "$GITHUB_WORKSPACE/Apps/MKVTemper/build" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            MKVTEMPER_TOOLS_DIR="$MKVTEMPER_TOOLS_DIR" \
+            MKVTEMPER_REQUIRE_HELPERS=1 \
+            build
+
+      - name: Verify helpers, architecture, and zip
+        run: |
+          set -euo pipefail
+          APP="$GITHUB_WORKSPACE/Apps/MKVTemper/build/Build/Products/Release/MKVTemper.app"
+          if [ ! -d "$APP" ]; then
+            APP="$(find "$GITHUB_WORKSPACE/Apps/MKVTemper/build" -type d -name 'MKVTemper.app' | head -1)"
+          fi
+          test -d "$APP"
+          BIN="$APP/Contents/MacOS/MKVTemper"
+          test -f "$BIN"
+          lipo -info "$BIN"
+          ARCHS="$(lipo -archs "$BIN")"
+          echo "Architectures: $ARCHS"
+          test "$ARCHS" = "arm64"
+          INFO="$APP/Contents/Info.plist"
+          test -f "$INFO"
+          plutil -extract CFBundleIdentifier raw "$INFO" | grep -qx com.arezhik.MKVTemper
+          plutil -extract CFBundleShortVersionString raw "$INFO" | grep -qx 1.0.0
+          plutil -extract CFBundleVersion raw "$INFO" | grep -qx 1
+          HELPERS="$APP/Contents/Helpers"
+          run_version() {
+            local tool="$1"
+            local needle="$2"
+            local out status
+            test -x "$tool"
+            status=0
+            out=""
+            set +e
+            out="$("$tool" --version 2>&1)"
+            status=$?
+            set -e
+            echo "----- $tool --version (exit $status) -----"
+            printf '%s\n' "$out"
+            if [ "$status" -ne 0 ] || ! printf '%s\n' "$out" | grep -q "$needle"; then
+              echo "helper --version failed: $tool" >&2
+              exit 1
+            fi
+          }
+          run_version "$HELPERS/mkvalidator" mkvalidator
+          run_version "$HELPERS/mkclean" mkclean
+          run_version "$HELPERS/MKVToolNix.app/Contents/MacOS/mkvmerge" mkvmerge
+          ditto -c -k --keepParent "$APP" "$GITHUB_WORKSPACE/Apps/MKVTemper/MKVTemper-1.0.0-arm64.zip"
+          test -s "$GITHUB_WORKSPACE/Apps/MKVTemper/MKVTemper-1.0.0-arm64.zip"
+
+      - name: Upload app
+        uses: actions/upload-artifact@v7
+        with:
+          name: MKVTemper-1.0.0-arm64
+          path: Apps/MKVTemper/MKVTemper-1.0.0-arm64.zip
+          if-no-files-found: error
+          archive: false

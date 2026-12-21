@@ -18,12 +18,12 @@
 # is available (missing xcodegen is not a failure), runs the app's non-Swift
 # checks from the app directory, then swift test and swift build. Non-Swift
 # checks are Apps/MKVForge/scripts/check-project.sh for MKV Forge, and
-# scripts/bump-version.sh <app> --check for every app except mkvtemper.
-# mkvtemper runs Apps/MKVTemper/scripts/check-10.14-apis.sh, then swift test
-# and swift build for Apps/MKVTemper with no strict-concurrency flags and no
-# bump-version.sh check (the app scaffold lands in a later issue). When swift
-# is not on PATH, the app run prints the swift commands and continues (it does
-# not fail).
+# scripts/bump-version.sh <app> --check for every app, including mkvtemper.
+# mkvtemper runs Apps/MKVTemper/scripts/check-10.14-apis.sh, regenerates
+# Apps/MKVTemper/App with XcodeGen, runs scripts/bump-version.sh mkvtemper
+# --check, then swift test and swift build for Apps/MKVTemper with the same
+# strict-concurrency flags as the other apps. When swift is not on PATH, the
+# app run prints the swift commands and continues (it does not fail).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -59,6 +59,7 @@ app_root_for() {
     cueflux) printf '%s\n' "$REPO/Apps/CueFlux" ;;
     mediaforgecatalog) printf '%s\n' "$REPO/Apps/MediaForgeCatalog" ;;
     recast) printf '%s\n' "$REPO/Apps/Recast" ;;
+    mkvtemper) printf '%s\n' "$REPO/Apps/MKVTemper" ;;
     *)
       echo "verify-linux: unknown app $1" >&2
       exit 1
@@ -112,20 +113,52 @@ EOF
 verify_mkvtemper() {
   echo "verify-linux: running MKVTemper 10.14 API check"
   bash "$REPO/Apps/MKVTemper/scripts/check-10.14-apis.sh"
+
+  local app_root spec bin
+  app_root="$(app_root_for mkvtemper)"
+  spec="$app_root/App/project.yml"
+  if [ -f "$spec" ]; then
+    local default_xcodegen="/workspace/macos-dev-test/projects/mkv-forge/icon/tools/XcodeGen-2.48.0/.build/x86_64-unknown-linux-gnu/release/xcodegen"
+    bin=""
+    if [ -n "${XCODEGEN:-}" ] && [ -x "${XCODEGEN}" ]; then
+      bin="$XCODEGEN"
+    elif command -v xcodegen >/dev/null 2>&1; then
+      bin="$(command -v xcodegen)"
+    elif [ -x "$default_xcodegen" ]; then
+      bin="$default_xcodegen"
+    fi
+    if [ -n "$bin" ]; then
+      echo "verify-linux: generating Xcode project from $spec"
+      (
+        cd "$(dirname "$spec")"
+        "$bin" generate --spec "$spec"
+      )
+    else
+      echo "verify-linux: xcodegen not found; skipping XcodeGen." >&2
+      echo "verify-linux: set XCODEGEN to an executable binary, or install xcodegen on PATH." >&2
+      echo "verify-linux: GitHub Actions Linux containers do not have xcodegen; continuing." >&2
+    fi
+  else
+    echo "verify-linux: no project.yml found; skipping XcodeGen"
+  fi
+
+  echo "verify-linux: running scripts/bump-version.sh mkvtemper --check"
+  "$REPO/scripts/bump-version.sh" mkvtemper --check
+
   if command -v swift >/dev/null 2>&1; then
     echo "verify-linux: running swift test --package-path Apps/MKVTemper"
     (
       cd "$REPO"
-      swift test --package-path Apps/MKVTemper
+      swift test --package-path Apps/MKVTemper -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
       echo "verify-linux: running swift build --package-path Apps/MKVTemper"
-      swift build --package-path Apps/MKVTemper
+      swift build --package-path Apps/MKVTemper -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
     )
   else
     cat <<'EOF'
 verify-linux: swift is not on PATH.
 GitHub Actions will run:
-  swift test --package-path Apps/MKVTemper
-  swift build --package-path Apps/MKVTemper
+  swift test --package-path Apps/MKVTemper -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+  swift build --package-path Apps/MKVTemper -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 EOF
   fi
 }
