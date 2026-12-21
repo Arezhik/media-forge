@@ -87,6 +87,8 @@ final class AppModel {
     private var optimizeDestinationRoot: String?
     /// True only while `noteOptimizing` publishes a progress tick, so those refreshes coalesce.
     private var ordinaryProgressTick = false
+    /// True while a scan file or progress event is applied. The finish callback stays immediate.
+    private var scanProgressTick = false
     private var activityToken: NSObjectProtocol?
     private var terminating = false
     private var awaitingTerminateReply = false
@@ -140,15 +142,9 @@ final class AppModel {
 
     var isBusy: Bool { isScanning || isOptimizing }
 
-    var checkedCount: Int {
-        rows.reduce(0) { $0 + (checks.isChecked($1.file) ? 1 : 0) }
-    }
+    var checkedCount: Int { checks.checkedCount }
 
-    var checkedBytes: Int64 {
-        rows.reduce(0) { sum, row in
-            checks.isChecked(row.file) ? sum + row.file.size : sum
-        }
-    }
+    var checkedBytes: Int64 { checks.checkedBytes }
 
     var canOptimize: Bool {
         checkedCount > 0 && !isBusy && folderAvailable
@@ -156,7 +152,7 @@ final class AppModel {
 
     var canSelectAllOptimizable: Bool {
         guard !isBusy else { return false }
-        return rows.contains { $0.file.isOptimizable && !checks.isChecked($0.file) }
+        return checks.optimizableCount > checks.checkedCount
     }
 
     var canDeselectAll: Bool {
@@ -220,9 +216,9 @@ final class AppModel {
 
     var optimizableToggleEnabled: Bool { filterEnabled }
 
-    var optimizableCount: Int { ScanList.optimizableCount(rows.map(\.file)) }
+    var optimizableCount: Int { checks.optimizableCount }
 
-    var unreadableCount: Int { ScanList.unreadableCount(rows.map(\.file)) }
+    var unreadableCount: Int { checks.unreadableCount }
 
     var headerCheckState: HeaderCheckState? {
         checks.headerState(rows.map(\.file))
@@ -260,7 +256,7 @@ final class AppModel {
     /// Same rows as `ScanList.filtered`, plus files optimized during this visit to the toggle.
     private func matchesFilter(_ file: ScannedFile) -> Bool {
         guard optimizableOnly else { return true }
-        return file.isOptimizable || stickyOptimized.contains(file.url.path)
+        return file.isOptimizable || stickyOptimized.contains(file.pathKey)
     }
 
     var showsTable: Bool {
@@ -427,8 +423,9 @@ final class AppModel {
 
     func setChecked(path: String, _ checked: Bool) {
         guard !isBusy else { return }
-        guard let file = rows.first(where: { $0.file.url.path == path })?.file, file.isOptimizable else { return }
-        checks.setChecked(path: path, checked)
+        let key = nativePathKey(path)
+        guard let file = rows.first(where: { $0.file.pathKey == key })?.file, file.isOptimizable else { return }
+        checks.setChecked(path: key, checked, size: file.size)
         publish()
     }
 
@@ -573,7 +570,11 @@ final class AppModel {
 
     func scan() {
         guard let folder, folderAvailable, !isBusy else { return }
-        let known = Set(rows.map(\.file.url.path))
+        var known = Set<String>()
+        known.reserveCapacity(rows.count)
+        for row in rows {
+            known.insert(row.file.pathKey)
+        }
         let previous = checks.checkedPaths
         banner = nil
         outcome = nil
@@ -600,6 +601,8 @@ final class AppModel {
         scanCancel = scanner.scan(folder: folder, scanChildFolders: child, onEvent: { [weak self] event in
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                self.scanProgressTick = true
+                defer { self.scanProgressTick = false }
                 switch event {
                 case .counting:
                     self.phase = .counting
@@ -780,7 +783,7 @@ final class AppModel {
 
     /// Progress ticks coalesce. User actions and terminal events draw immediately.
     func takeImmediateRefresh() -> Bool {
-        !ordinaryProgressTick
+        !ordinaryProgressTick && !scanProgressTick
     }
 
     private func beginOptimizeActivity() {
@@ -831,7 +834,7 @@ final class AppModel {
         Reveal.selectFile(path: row.file.url.path)
     }
 
-    var canExportCSV: Bool { rows.contains { $0.file.status.isFlagged } }
+    var canExportCSV: Bool { checks.flaggedCount > 0 }
 
     /// Every flagged row (End, Missing, Corrupt, Unreadable), ignoring the filter and checkboxes, in the current table sort.
     var flaggedFilesInTableOrder: [ScannedFile] {
@@ -1136,7 +1139,7 @@ final class AppModel {
         optimizeFraction = 0
         optimizeFooter = OptimizeFooter.optimizing(1, of: files.count, name: files.first?.name ?? "")
         for file in files {
-            activities[file.url.path] = .waiting
+            activities[file.pathKey] = .waiting
         }
         publish()
         let runner = makeRunner()
@@ -1329,7 +1332,7 @@ final class AppModel {
         runTally.noteApplied()
         switch event {
         case let .update(path, activity):
-            activities[path] = activity
+            activities[nativePathKey(path)] = activity
             switch activity {
             case let .optimizing(progress):
                 noteOptimizing(path: path, progress: progress)
@@ -1398,15 +1401,16 @@ final class AppModel {
     }
 
     private func markOptimized(_ path: String) {
+        let key = nativePathKey(path)
         optimizedCount += 1
-        checks.noteOptimized(path: path)
+        checks.noteOptimized(path: key)
         if optimizableOnly {
-            stickyOptimized.insert(path)
+            stickyOptimized.insert(key)
         }
         if !optimizedPaths.contains(path) {
             optimizedPaths.append(path)
         }
-        if let index = rows.firstIndex(where: { $0.file.url.path == path }) {
+        if let index = rows.firstIndex(where: { $0.file.pathKey == key }) {
             var file = rows[index].file
             file.status = .front
             rows[index] = ScanRow(file: file)
@@ -1425,7 +1429,7 @@ final class AppModel {
     }
 
     private func optimizeRunName() -> String {
-        if let currentFilePath = numbering.currentPath, let name = rows.first(where: { $0.id == currentFilePath })?.file.name {
+        if let currentFilePath = numbering.currentPath, let name = rows.first(where: { $0.file.pathKey == nativePathKey(currentFilePath) })?.file.name {
             return name
         }
         return rows.first?.file.name ?? "the file"
