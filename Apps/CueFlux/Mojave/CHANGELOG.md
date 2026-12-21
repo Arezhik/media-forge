@@ -1,5 +1,9 @@
 # CueFlux Mojave
 
+## 1.6.2 (12)
+
+Fix: Optimize no longer fails when a file name or its folder contains accents, an en dash, or other non-ASCII characters (#162)
+
 ## 1.6.1 (11)
 
 Fix: the "quit unexpectedly last time" prompt no longer reappears on every launch after a normal quit, and a hang alert is no longer raised when only the monitor timer was delayed (#163)

@@ -800,10 +800,11 @@ final class AppModel {
     func willTerminate() {
         mkcleanControl.cancel()
         endOptimizeActivity()
+        mkcleanControl.removeArtifacts()
         if let path = numbering.currentPath {
-            try? FileManager.default.removeItem(
-                at: OptimizeTemp.url(beside: URL(fileURLWithPath: path))
-            )
+            let source = URL(fileURLWithPath: path)
+            try? FileManager.default.removeItem(at: OptimizeTemp.url(beside: source))
+            MkcleanAliases.sweep(directory: source.deletingLastPathComponent())
         }
         terminating = true
         removeQuitKeyMonitor()
@@ -1192,7 +1193,8 @@ final class AppModel {
                 trash: { try SystemVolumeTrash.trash($0) },
                 volumeName: { VolumeCapacity.name(of: $0) }
             ),
-            stop: optimizeStop
+            stop: optimizeStop,
+            artifacts: mkcleanControl
         )
     }
 

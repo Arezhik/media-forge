@@ -9,12 +9,21 @@ public enum OptimizeSpace {
     /// One mebibyte of spare room beyond the 5% headroom.
     public static let marginBytes: Int64 = 1_048_576
 
-    public static func bytesNeeded(largestFile: Int64) -> Int64 {
+    /// `extraBytes` is room for a second full copy, used when a non-ASCII name has to be copied
+    /// because a hard link could not be created.
+    public static func bytesNeeded(largestFile: Int64, extraBytes: Int64 = 0) -> Int64 {
         let safe = max(Int64(0), largestFile)
         let scaled = (Double(safe) * multiplier).rounded(.up)
         let room = Int64.max - marginBytes
-        if scaled >= Double(room) { return Int64.max }
-        return Int64(scaled) + marginBytes
+        let base: Int64
+        if scaled >= Double(room) {
+            base = Int64.max
+        } else {
+            base = Int64(scaled) + marginBytes
+        }
+        let extra = max(Int64(0), extraBytes)
+        if base > Int64.max - extra { return Int64.max }
+        return base + extra
     }
 
     public static func shortfall(freeBytes: Int64, largestFile: Int64) -> Int64 {

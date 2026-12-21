@@ -127,19 +127,25 @@ public struct OptimizeRunner: Sendable {
     public var inspector: CuesInspector
     public var environment: OptimizeEnvironment
     public var stop: OptimizeStop
+    public var bridge: MkcleanFileBridge
+    public var artifacts: MkcleanControl?
 
     public init(
         mkclean: any MkcleanRunning,
         gate: VolumeReadGate = VolumeReadGate(),
         inspector: CuesInspector = CuesInspector(),
         environment: OptimizeEnvironment,
-        stop: OptimizeStop = OptimizeStop()
+        stop: OptimizeStop = OptimizeStop(),
+        bridge: MkcleanFileBridge = .live,
+        artifacts: MkcleanControl? = nil
     ) {
         self.mkclean = mkclean
         self.gate = gate
         self.inspector = inspector
         self.environment = environment
         self.stop = stop
+        self.bridge = bridge
+        self.artifacts = artifacts
     }
 
     public func run(
@@ -154,6 +160,8 @@ public struct OptimizeRunner: Sendable {
         let inspector = self.inspector
         let environment = self.environment
         let stop = self.stop
+        let bridge = self.bridge
+        let artifacts = self.artifacts
         let jobs = files.filter(\.isOptimizable)
         DispatchQueue.global(qos: .userInitiated).async {
             var optimized = 0
@@ -206,6 +214,8 @@ public struct OptimizeRunner: Sendable {
                     inspector: inspector,
                     environment: environment,
                     stop: stop,
+                    bridge: bridge,
+                    artifacts: artifacts,
                     reportProgress: { progress in
                         sink.emit(.update(path: job.url.path, activity: .optimizing(progress)))
                     },
@@ -295,17 +305,17 @@ public struct OptimizeRunner: Sendable {
         inspector: CuesInspector,
         environment: OptimizeEnvironment,
         stop: OptimizeStop,
+        bridge: MkcleanFileBridge,
+        artifacts: MkcleanControl?,
         reportProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         reportVerifying: @escaping @Sendable () -> Void
     ) -> StepOutcome {
         let strategy = intendedStrategy(originals: originals, hasTrash: environment.hasTrash(file.url))
-        let temp = OptimizeTemp.url(beside: file.url)
         let volumeKind = gate.decision(for: file.url.path).kind
         do {
             let kind = try gate.withPermit(for: file.url.path) {
                 try runFile(
                     file: file,
-                    temp: temp,
                     originals: originals,
                     destination: destination,
                     mkclean: mkclean,
@@ -313,19 +323,18 @@ public struct OptimizeRunner: Sendable {
                     environment: environment,
                     stop: stop,
                     volumeKind: volumeKind,
+                    bridge: bridge,
+                    artifacts: artifacts,
                     reportProgress: reportProgress,
                     reportVerifying: reportVerifying
                 )
             }
             return .optimized(kind)
         } catch is MojaveCancelled {
-            try? FileManager.default.removeItem(at: temp)
             return .cancelled
         } catch let failure as OptimizeFailure {
-            try? FileManager.default.removeItem(at: temp)
             return .failed(failure, strategy)
         } catch {
-            try? FileManager.default.removeItem(at: temp)
             if !FileManager.default.fileExists(atPath: file.url.path) {
                 return .failed(.shareDropped(volume: environment.volumeName(file.url)), strategy)
             }
@@ -335,7 +344,6 @@ public struct OptimizeRunner: Sendable {
 
     private static func runFile(
         file: ScannedFile,
-        temp: URL,
         originals: OriginalsMode,
         destination: AnotherFolderTarget?,
         mkclean: any MkcleanRunning,
@@ -343,13 +351,12 @@ public struct OptimizeRunner: Sendable {
         environment: OptimizeEnvironment,
         stop: OptimizeStop,
         volumeKind: VolumeKind,
+        bridge: MkcleanFileBridge,
+        artifacts: MkcleanControl?,
         reportProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         reportVerifying: @escaping @Sendable () -> Void
     ) throws -> ReplaceKind {
         if stop.isAborting() { throw MojaveCancelled() }
-        if FileManager.default.fileExists(atPath: temp.path) {
-            try? FileManager.default.removeItem(at: temp)
-        }
         guard FileManager.default.fileExists(atPath: file.url.path) else {
             throw OptimizeFailure.shareDropped(volume: environment.volumeName(file.url))
         }
@@ -365,6 +372,30 @@ public struct OptimizeRunner: Sendable {
         if let free = environment.freeBytes(file.url), free < needed {
             throw OptimizeFailure.diskFull(volume: environment.volumeName(file.url))
         }
+        let work: MkcleanWorkFiles
+        do {
+            work = try MkcleanAliases.prepare(
+                source: file.url,
+                link: bridge.link,
+                copy: bridge.copy,
+                freeBytes: environment.freeBytes,
+                fileSize: file.size
+            )
+        } catch MkcleanAliasError.copyNeedsSpace {
+            throw OptimizeFailure.diskFull(volume: environment.volumeName(file.url))
+        }
+        let temp = work.output
+        artifacts?.noteArtifacts(inputAlias: work.inputAlias, tempOutput: temp)
+        defer {
+            MkcleanAliases.removeQuietly(work.inputAlias)
+            if FileManager.default.fileExists(atPath: temp.path) {
+                try? FileManager.default.removeItem(at: temp)
+            }
+            artifacts?.clearArtifacts()
+        }
+        if FileManager.default.fileExists(atPath: temp.path) {
+            try? FileManager.default.removeItem(at: temp)
+        }
         let before = try? FileManager.default.attributesOfItem(atPath: file.url.path)
         let sizeBefore = (before?[.size] as? NSNumber)?.int64Value
         let modifiedBefore = before?[.modificationDate] as? Date
@@ -375,7 +406,7 @@ public struct OptimizeRunner: Sendable {
             defer {
                 DebugLog.shared.record(.mkv, clock.fileLine(at: environment.now()))
             }
-            result = try mkclean.run(input: file.url, output: temp) { progress in
+            result = try mkclean.run(input: work.input, output: temp) { progress in
                 reportProgress(progress)
                 for line in clock.note(progress, now: environment.now()) {
                     DebugLog.shared.record(.mkv, line)
@@ -591,13 +622,14 @@ public struct ReplaceFailure: Error, Equatable {
 }
 
 public enum FileReplacer {
-    /// Atomically puts the temp in the original's place. Same folder, so a rename replaces the file.
+    /// Puts the temp's bytes at the original path.
+    /// Linux writes into the existing inode, so a hard-linked ASCII alias still names the file the user keeps.
     /// Public so the default `replaceItem` closure can call it. Default arguments may only reference public symbols.
     public static func swapInPlace(original: URL, with temp: URL) throws {
         #if os(macOS)
         _ = try FileManager.default.replaceItemAt(original, withItemAt: temp)
         #else
-        try PosixReplace.rename(from: temp, to: original)
+        try PosixReplace.replaceKeepingInode(from: temp, onto: original)
         #endif
     }
 
@@ -772,7 +804,9 @@ public enum FileReplacer {
 
 #if os(Linux)
 private enum PosixReplace {
-    static func rename(from source: URL, to destination: URL) throws {
+    /// Copies `source` onto the inode already at `destination`, then removes `source`.
+    /// `rename(2)` would leave a new inode at that path and break the alias hard link.
+    static func replaceKeepingInode(from source: URL, onto destination: URL) throws {
         try source.withUnsafeFileSystemRepresentation { sourcePath in
             guard let sourcePath else {
                 throw ReplaceFailure(reason: "The file path could not be read.")
@@ -781,11 +815,76 @@ private enum PosixReplace {
                 guard let destinationPath else {
                     throw ReplaceFailure(reason: "The file path could not be read.")
                 }
-                if Glibc.rename(sourcePath, destinationPath) != 0 {
+                if copyOntoExistingInode(from: sourcePath, onto: destinationPath) != 0 {
                     throw ReplaceFailure(reason: String(cString: strerror(errno)))
                 }
             }
         }
+    }
+
+    private static func copyOntoExistingInode(
+        from source: UnsafePointer<CChar>,
+        onto destination: UnsafePointer<CChar>
+    ) -> Int32 {
+        let input = open(source, O_RDONLY)
+        if input < 0 { return -1 }
+        let output = open(destination, O_WRONLY | O_TRUNC)
+        if output < 0 {
+            return closeAndFail(input)
+        }
+        let capacity = 1 << 20
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
+        defer { buffer.deallocate() }
+        var ok = true
+        while ok {
+            let amount = read(input, buffer, capacity)
+            if amount < 0 {
+                if errno == EINTR { continue }
+                ok = false
+                break
+            }
+            if amount == 0 { break }
+            if writeAll(fd: output, buffer: buffer, count: amount) == false {
+                ok = false
+                break
+            }
+        }
+        if ok, fsync(output) != 0 {
+            ok = false
+        }
+        let saved = errno
+        _ = close(output)
+        _ = close(input)
+        if ok == false {
+            errno = saved
+            return -1
+        }
+        if unlink(source) != 0 { return -1 }
+        return 0
+    }
+
+    private static func writeAll(fd: Int32, buffer: UnsafeMutablePointer<UInt8>, count: Int) -> Bool {
+        var offset = 0
+        while offset < count {
+            let wrote = write(fd, buffer.advanced(by: offset), count - offset)
+            if wrote < 0 {
+                if errno == EINTR { continue }
+                return false
+            }
+            if wrote == 0 {
+                errno = EIO
+                return false
+            }
+            offset += wrote
+        }
+        return true
+    }
+
+    private static func closeAndFail(_ fd: Int32) -> Int32 {
+        let saved = errno
+        _ = close(fd)
+        errno = saved
+        return -1
     }
 }
 #endif

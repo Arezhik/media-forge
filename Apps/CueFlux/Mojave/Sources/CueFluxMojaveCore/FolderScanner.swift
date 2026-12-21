@@ -213,6 +213,7 @@ public struct FolderScanner: Sendable {
             throw ScanFolderError.unreadable
         }
         var found: [ListedFile] = []
+        MkcleanAliases.sweep(directory: root)
         if scanChildFolders {
             try walk(folder: root, root: root, manager: manager, found: &found, cancel: cancel)
         } else {
@@ -240,6 +241,7 @@ public struct FolderScanner: Sendable {
         cancel: FolderScanCancel
     ) throws {
         if cancel.isCancelled { throw MojaveCancelled() }
+        MkcleanAliases.sweep(directory: folder)
         let names: [String]
         do {
             names = try manager.contentsOfDirectory(atPath: folder.path)
