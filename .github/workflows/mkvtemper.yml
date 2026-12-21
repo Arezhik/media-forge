@@ -83,13 +83,18 @@ jobs:
             -o "$RUNNER_TEMP/xcodegen.zip" \
             https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
-          BIN="$(find "$RUNNER_TEMP/xcodegen-dist" -type f -name xcodegen | head -1)"
-          test -n "$BIN"
-          chmod +x "$BIN"
-          mkdir -p "$RUNNER_TEMP/bin"
-          cp "$BIN" "$RUNNER_TEMP/bin/xcodegen"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/bin/xcodegen" --version | tee "$RUNNER_TEMP/xcodegen-version.txt"
+          # Keep the release layout. The binary loads SettingPresets from
+          # ../share/xcodegen/SettingPresets relative to its own directory.
+          # Copying only the binary makes generation skip base/debug/release/macOS presets.
+          ROOT="$RUNNER_TEMP/xcodegen-dist/xcodegen"
+          test -f "$ROOT/bin/xcodegen"
+          test -f "$ROOT/share/xcodegen/SettingPresets/base.yml"
+          test -f "$ROOT/share/xcodegen/SettingPresets/Configs/debug.yml"
+          test -f "$ROOT/share/xcodegen/SettingPresets/Configs/release.yml"
+          test -f "$ROOT/share/xcodegen/SettingPresets/Platforms/macOS.yml"
+          chmod +x "$ROOT/bin/xcodegen"
+          echo "$ROOT/bin" >> "$GITHUB_PATH"
+          "$ROOT/bin/xcodegen" --version | tee "$RUNNER_TEMP/xcodegen-version.txt"
           grep -q '2.48.0' "$RUNNER_TEMP/xcodegen-version.txt"
 
       - name: Regenerate Xcode project
