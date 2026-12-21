@@ -1,0 +1,210 @@
+MKVTemper third-party notices
+=============================
+
+MKVTemper ships helper binaries built or downloaded by
+Apps/MKVTemper/scripts/build-tools.sh. This file is the corresponding
+license notice for those binaries and the libraries linked into them.
+The Swift application sources in this repository are separate from the
+third-party programs named below.
+
+-------------------------------------------------------------------------------
+1. Matroska foundation tools and libraries (BSD-3-Clause)
+-------------------------------------------------------------------------------
+
+Components:
+  - mkvalidator
+  - mkclean 0.9.0
+  - libebml2
+  - libmatroska2
+  - corec
+
+These programs and libraries come from the Matroska foundation-source
+tree. MKVTemper builds them from this pinned source:
+
+  Fork pin:     Arezhik/foundation-source-poc@289c47e
+  Upstream pin: Matroska-Org/foundation-source@d697611
+
+mkvalidator and mkclean are the command-line tools. libebml2,
+libmatroska2, and corec are the libraries those tools are built and
+linked with. mkclean in this build is version 0.9.0.
+
+Copyright (c) 2008-2024 Steve Lhomme and the Matroska project contributors.
+Portions of the upstream tree are also copyright Matroska (non-profit
+organisation) and other contributors named in the individual source files
+at the pins above. Those per-file notices remain authoritative.
+
+License: BSD-3-Clause
+
+The full BSD-3-Clause license text follows.
+
+BSD 3-Clause License
+
+Copyright (c) 2008-2024 Steve Lhomme and the Matroska project contributors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+Upstream source headers phrase clause 3 with the project name ("Neither
+the name of the Matroska association nor the names of its contributors
+may be used to endorse or promote products derived from this software
+without specific prior written permission.") and disclaim warranty in the
+name of the Matroska association and The Matroska Foundation. That wording
+is the same BSD-3-Clause license as reproduced above.
+
+-------------------------------------------------------------------------------
+2. zlib (zlib License)
+-------------------------------------------------------------------------------
+
+mkvalidator and mkclean link zlib for DEFLATE compression support.
+
+Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler
+
+License: zlib License
+
+The full zlib License text follows.
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+Jean-loup Gailly        Mark Adler
+jloup@gzip.org          madler@alumni.caltech.edu
+
+-------------------------------------------------------------------------------
+3. bzip2 / libbzip2 (bzip2 License)
+-------------------------------------------------------------------------------
+
+mkclean 0.9.0 links libbzip2 when the foundation-source build is
+configured with bzip2 support (CONFIG_BZLIB). The MKVTemper tool build
+enables that support, so the shipped mkclean 0.9.0 binary is linked
+against bzip2 and this notice applies.
+
+bzip2 and libbzip2
+Copyright (C) 1996-2019 Julian R Seward. All rights reserved.
+
+License: bzip2 License
+
+The full bzip2 License text follows.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. The origin of this software must not be misrepresented; you must
+   not claim that you wrote the original software. If you use this
+   software in a product, an acknowledgment in the product
+   documentation would be appreciated but is not required.
+
+3. Altered source versions must be plainly marked as such, and must
+   not be misrepresented as being the original software.
+
+4. The name of the author may not be used to endorse or promote
+   products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR "AS IS" AND ANY EXPRESS
+OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Julian Seward, jseward@acm.org
+bzip2/libbzip2 version 1.0.8 of 13 July 2019
+
+-------------------------------------------------------------------------------
+4. MKVToolNix mkvmerge 104.0 (GPL-2.0-or-later)
+-------------------------------------------------------------------------------
+
+Component: mkvmerge from MKVToolNix 104.0
+
+Distributed artifact:
+  Official macOS arm64 disk image: MKVToolNix-104.0-1-arm64.dmg
+  Architecture: arm64
+  SHA256: ce35092310e8f51a0cc0a1b5ba52fe2ca8fea8af4a8c0e4cf9f07bb70ecd3bd5
+
+The binary shipped for Apple silicon Macs is the official mkvmerge from
+that disk image. It is used as an external program. It is not statically
+linked into the MKVTemper executable.
+
+Copyright (C) Moritz Bunkus and the MKVToolNix contributors.
+mkvmerge is part of MKVToolNix.
+
+License: GPL-2.0-or-later
+
+Corresponding source is published by the MKVToolNix project:
+
+  https://mkvtoolnix.download/source.html
+  https://codeberg.org/mbunkus/mkvtoolnix
+
+The source that corresponds to the distributed binary is the MKVToolNix
+104.0 release available from those pages.
+
+License notice:
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 2 of the License, or (at your
+option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+Public License for more details.
+
+You should have received a copy of the GNU General Public License along
+with this program. If not, see <https://www.gnu.org/licenses/>.
+
+A copy of the GNU General Public License version 2 is also available at
+<https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>. Later versions
+are available from <https://www.gnu.org/licenses/>.
+
+Deferred platform binary:
+
+The macOS 10.14 x86_64 build of mkvmerge is not included in this notice's
+distributed artifact. Shipping that 10.14 x86_64 mkvmerge binary is
+deferred to Phase 4 (issues #170 and #171). This section covers only the
+official macOS arm64 binary from MKVToolNix-104.0-1-arm64.dmg.

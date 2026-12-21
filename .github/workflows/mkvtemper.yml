@@ -1,0 +1,68 @@
+# MKVTemper Phase 0 CI. Linux runs the core package gate. macOS builds the
+# universal mkvalidator and mkclean tools plus official arm64 mkvmerge.
+# Swift 6.2.4 is pinned here (container image swift:6.2.4).
+name: MKVTemper CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Apps/MKVTemper/**'
+      - 'Apps/CueFlux/Vendor/mkclean-0.9.0/**'
+      - 'scripts/verify-linux.sh'
+      - '.github/workflows/mkvtemper.yml'
+  pull_request:
+    paths:
+      - 'Apps/MKVTemper/**'
+      - 'Apps/CueFlux/Vendor/mkclean-0.9.0/**'
+      - 'scripts/verify-linux.sh'
+      - '.github/workflows/mkvtemper.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: mkvtemper-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-core:
+    name: linux-core
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: swift:6.2.4
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Verify MKVTemper core
+        run: ./scripts/verify-linux.sh mkvtemper
+
+  macos-tools-and-core:
+    name: macos-tools-and-core
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: 10.14 API check
+        run: Apps/MKVTemper/scripts/check-10.14-apis.sh
+
+      - name: Swift tests
+        run: swift test --package-path Apps/MKVTemper
+
+      - name: Ensure cmake
+        run: brew list cmake || brew install cmake
+
+      - name: Build tools
+        run: Apps/MKVTemper/scripts/build-tools.sh /tmp/mkvtemper-tools
+
+      - name: Zip tools
+        run: ditto -c -k --keepParent /tmp/mkvtemper-tools /tmp/mkvtemper-tools-macos.zip
+
+      - name: Upload tools
+        uses: actions/upload-artifact@v4
+        with:
+          name: mkvtemper-tools-macos
+          path: /tmp/mkvtemper-tools-macos.zip
+          if-no-files-found: error
