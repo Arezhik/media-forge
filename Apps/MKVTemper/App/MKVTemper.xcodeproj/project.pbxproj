@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0403E08CF7F76B2E349BA057 /* InspectorPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97E47C957D4C705A0138A0E1 /* InspectorPane.swift */; };
 		11294081886E0F9FE5135455 /* ResultsTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2861CFA95D18FF5B27D6F16 /* ResultsTable.swift */; };
+		27F185425B861281CB8B59E9 /* RepairCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53E777B0D5599111918064AB /* RepairCoordinator.swift */; };
 		34B160319DA8E76BE2C4104A /* BaseUITest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08712973BD6748BC54B4C7EE /* BaseUITest.swift */; };
 		3760BC3C0283347BF426DF20 /* ScanModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D6B0D577D283EE163B7956 /* ScanModel.swift */; };
 		4410896BA2CC235C5B5FE5B3 /* MediaUI in Frameworks */ = {isa = PBXBuildFile; productRef = C34595704843F28F1A92732C /* MediaUI */; };
@@ -18,6 +19,7 @@
 		76BF4511ADAE3B2173CFF138 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 811DAC7BCC1A2AE1AED8BD70 /* Assets.xcassets */; };
 		80431A840D10DDD8D8EFEBC8 /* ToolPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = F761E6E2E05E60192EC0BB20 /* ToolPaths.swift */; };
 		8959E68ABB9DC36DE7353396 /* ScanActionBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9DC67578E43BA9CF12554D6 /* ScanActionBar.swift */; };
+		9B874F30D35F97F74CB5F9D2 /* RepairRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89EC87469AD2A246C8B2A1C8 /* RepairRunner.swift */; };
 		A9DBDE38AEC7D429AFBB3802 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D0D9CD641B408FBD37453EE /* ContentView.swift */; };
 		AAA6EDA70EE12F6453F01D4B /* MediaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 3D108708C0C78B1BE3C969DC /* MediaCore */; };
 		ADF1EDBDD953F64A9823AF07 /* MKVTemperCore in Frameworks */ = {isa = PBXBuildFile; productRef = BAA54DE62F557DA9B38289D5 /* MKVTemperCore */; };
@@ -41,9 +43,11 @@
 		08712973BD6748BC54B4C7EE /* BaseUITest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaseUITest.swift; sourceTree = "<group>"; };
 		10A8C583E1AA35B855F551A0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		1D0D9CD641B408FBD37453EE /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		53E777B0D5599111918064AB /* RepairCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepairCoordinator.swift; sourceTree = "<group>"; };
 		55D6B0D577D283EE163B7956 /* ScanModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanModel.swift; sourceTree = "<group>"; };
 		811DAC7BCC1A2AE1AED8BD70 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		812485F01807A0A4EAC71778 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
+		89EC87469AD2A246C8B2A1C8 /* RepairRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepairRunner.swift; sourceTree = "<group>"; };
 		97BAA33C41C50039C434A022 /* MKVTemperApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MKVTemperApp.swift; sourceTree = "<group>"; };
 		97E47C957D4C705A0138A0E1 /* InspectorPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorPane.swift; sourceTree = "<group>"; };
 		A7753EF8C205890C7C6CA8A5 /* PostScanSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostScanSheet.swift; sourceTree = "<group>"; };
@@ -126,6 +130,8 @@
 				97E47C957D4C705A0138A0E1 /* InspectorPane.swift */,
 				97BAA33C41C50039C434A022 /* MKVTemperApp.swift */,
 				A7753EF8C205890C7C6CA8A5 /* PostScanSheet.swift */,
+				53E777B0D5599111918064AB /* RepairCoordinator.swift */,
+				89EC87469AD2A246C8B2A1C8 /* RepairRunner.swift */,
 				F2861CFA95D18FF5B27D6F16 /* ResultsTable.swift */,
 				B9DC67578E43BA9CF12554D6 /* ScanActionBar.swift */,
 				55D6B0D577D283EE163B7956 /* ScanModel.swift */,
@@ -322,6 +328,8 @@
 				0403E08CF7F76B2E349BA057 /* InspectorPane.swift in Sources */,
 				580025B2E55F3FD728A15E8B /* MKVTemperApp.swift in Sources */,
 				EEAB890D819C57A4CAB839F7 /* PostScanSheet.swift in Sources */,
+				27F185425B861281CB8B59E9 /* RepairCoordinator.swift in Sources */,
+				9B874F30D35F97F74CB5F9D2 /* RepairRunner.swift in Sources */,
 				11294081886E0F9FE5135455 /* ResultsTable.swift in Sources */,
 				8959E68ABB9DC36DE7353396 /* ScanActionBar.swift in Sources */,
 				3760BC3C0283347BF426DF20 /* ScanModel.swift in Sources */,
