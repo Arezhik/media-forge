@@ -48,6 +48,30 @@ final class MainWindowPage {
         }
     }
 
+    func clickFixErrorsOnly() {
+        let fixErrors = app.buttons["mkvtemper.postScanSheet.fixErrors"]
+        fixErrors.click()
+        XCTAssertTrue(fixErrors.waitForNonExistence(timeout: 5))
+    }
+
+    func requireWarningsOnlyPostScanSheet() {
+        XCTAssertTrue(staticText("Scan Complete — Issues Found").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["mkvtemper.postScanSheet.fixAll"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["mkvtemper.postScanSheet.fixErrors"].exists)
+    }
+
+    func requireFixModeChrome() {
+        for identifier in [
+            "mkvtemper.fix.outputPicker",
+            "mkvtemper.fix.saveBesideToggle",
+            "mkvtemper.fix.importScan",
+            "mkvtemper.fix.revalidateStale",
+            "mkvtemper.fix.start"
+        ] {
+            XCTAssertTrue(app.descendants(matching: .any)[identifier].waitForExistence(timeout: 5), identifier)
+        }
+    }
+
     func dismissPostScanSheet() {
         let dismiss = app.buttons["mkvtemper.postScanSheet.dismiss"]
         dismiss.click()
