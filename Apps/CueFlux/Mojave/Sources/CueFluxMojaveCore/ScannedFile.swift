@@ -16,7 +16,10 @@ public struct ScannedFile: Equatable, Sendable, Identifiable {
         self.status = status
     }
 
-    public var id: String { url.path }
+    /// Native UTF-8 path. `URL.path` on macOS 10.14 is often a bridged `NSString`.
+    public var pathKey: String { nativePathKey(url.path) }
+
+    public var id: String { pathKey }
 
     public var isOptimizable: Bool { status.isOptimizable }
 
@@ -30,32 +33,73 @@ public enum HeaderCheckState: Equatable, Sendable {
     case checked, unchecked, mixed
 }
 
+/// Copies `path` into a native Swift UTF-8 string.
+///
+/// Bridged `NSString` keys call ICU `_slowCompare` / `_foreignNormalize` on macOS 10.14.
+/// Native storage compares UTF-8 bytes, so a cached scan of a thousand files stays responsive.
+public func nativePathKey(_ path: String) -> String {
+    String(decoding: Array(path.utf8), as: UTF8.self)
+}
+
 /// Checked paths for a later optimize pass. Phase 1 does not show this in the window.
 public struct ScanSelection: Equatable, Sendable {
     public private(set) var checkedPaths: Set<String>
+    public private(set) var checkedBytes: Int64
+    public private(set) var optimizableCount: Int
+    public private(set) var unreadableCount: Int
+    public private(set) var flaggedCount: Int
+
+    private var seen: [String: Seen]
+    private var checkedSizes: [String: Int64]
+
+    private struct Seen: Equatable, Sendable {
+        var optimizable: Bool
+        var unreadable: Bool
+        var flagged: Bool
+        var size: Int64
+    }
 
     public init(checkedPaths: Set<String> = []) {
-        self.checkedPaths = checkedPaths
+        var native: Set<String> = []
+        native.reserveCapacity(checkedPaths.count)
+        for path in checkedPaths {
+            native.insert(nativePathKey(path))
+        }
+        self.checkedPaths = native
+        self.checkedBytes = 0
+        self.optimizableCount = 0
+        self.unreadableCount = 0
+        self.flaggedCount = 0
+        self.seen = [:]
+        self.checkedSizes = [:]
     }
 
     public init(files: [ScannedFile]) {
-        checkedPaths = Set(files.filter(\.startsChecked).map(\.url.path))
+        self.init()
+        for file in files {
+            see(file)
+            if file.startsChecked {
+                check(file.pathKey, size: file.size)
+            }
+        }
     }
 
     public func isChecked(_ file: ScannedFile) -> Bool {
-        checkedPaths.contains(file.url.path)
+        checkedPaths.contains(file.pathKey)
     }
 
     public var checkedCount: Int { checkedPaths.count }
 
     public mutating func selectAllOptimizable(_ files: [ScannedFile]) {
         for file in files where file.isOptimizable {
-            checkedPaths.insert(file.url.path)
+            check(file.pathKey, size: file.size)
         }
     }
 
     public mutating func deselectAll() {
         checkedPaths.removeAll()
+        checkedSizes.removeAll()
+        checkedBytes = 0
     }
 
     /// Nil when no file is optimizable (the header stays disabled).
@@ -84,45 +128,101 @@ public struct ScanSelection: Equatable, Sendable {
         }
     }
 
-    public mutating func setChecked(path: String, _ checked: Bool) {
+    /// `size` is the file's byte size when checking. Omit it to reuse the size recorded as the file arrived.
+    public mutating func setChecked(path: String, _ checked: Bool, size: Int64? = nil) {
+        let key = nativePathKey(path)
         if checked {
-            checkedPaths.insert(path)
+            let resolved = size ?? seen[key]?.size ?? checkedSizes[key] ?? 0
+            check(key, size: resolved)
         } else {
-            checkedPaths.remove(path)
+            uncheck(key)
         }
     }
 
     /// Rescan rule (§4.2). A known optimizable path keeps its check. A new optimizable path starts checked.
     /// Front and Unreadable are removed.
+    ///
+    /// `knownPaths` and `previouslyChecked` must already be native path keys.
     public mutating func applyArriving(
         _ file: ScannedFile,
         knownPaths: Set<String>,
         previouslyChecked: Set<String>
     ) {
-        let path = file.url.path
+        see(file)
+        let path = file.pathKey
         guard file.isOptimizable else {
-            checkedPaths.remove(path)
+            uncheck(path)
             return
         }
         if knownPaths.contains(path) {
-            setChecked(path: path, previouslyChecked.contains(path))
+            setChecked(path: path, previouslyChecked.contains(path), size: file.size)
         } else {
-            checkedPaths.insert(path)
+            check(path, size: file.size)
         }
     }
 
+    /// The row was optimized and is now Front: drop its check and its optimizable tally.
     public mutating func noteOptimized(path: String) {
-        checkedPaths.remove(path)
+        let key = nativePathKey(path)
+        if let old = seen[key] {
+            let next = Seen(optimizable: false, unreadable: false, flagged: false, size: old.size)
+            add(old, delta: -1)
+            add(next, delta: 1)
+            seen[key] = next
+        }
+        uncheck(key)
     }
 
     /// Space on the highlighted rows. Disabled rows are ignored. If any eligible row is unchecked, check them all.
     public mutating func toggleHighlighted(_ files: [ScannedFile]) {
         let eligible = files.filter(\.isOptimizable)
         guard !eligible.isEmpty else { return }
-        let check = eligible.contains { !isChecked($0) }
+        let turningOn = eligible.contains { !isChecked($0) }
         for file in eligible {
-            setChecked(path: file.url.path, check)
+            setChecked(path: file.pathKey, turningOn, size: file.size)
         }
+    }
+
+    private mutating func see(_ file: ScannedFile) {
+        let key = file.pathKey
+        let next = Seen(
+            optimizable: file.isOptimizable,
+            unreadable: isUnreadable(file.status),
+            flagged: file.isFlagged,
+            size: file.size
+        )
+        if let old = seen[key] {
+            add(old, delta: -1)
+            if checkedPaths.contains(key), old.size != next.size {
+                checkedBytes += next.size - old.size
+                checkedSizes[key] = next.size
+            }
+        }
+        add(next, delta: 1)
+        seen[key] = next
+    }
+
+    private mutating func add(_ seen: Seen, delta: Int) {
+        if seen.optimizable { optimizableCount += delta }
+        if seen.unreadable { unreadableCount += delta }
+        if seen.flagged { flaggedCount += delta }
+    }
+
+    private func isUnreadable(_ status: CuesStatus) -> Bool {
+        if case .unreadable = status { return true }
+        return false
+    }
+
+    private mutating func check(_ key: String, size: Int64) {
+        guard checkedPaths.insert(key).inserted else { return }
+        checkedSizes[key] = size
+        checkedBytes += size
+    }
+
+    private mutating func uncheck(_ key: String) {
+        guard checkedPaths.remove(key) != nil else { return }
+        let size = checkedSizes.removeValue(forKey: key) ?? 0
+        checkedBytes -= size
     }
 }
 

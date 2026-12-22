@@ -180,6 +180,7 @@ private final class HangingScheduler: CuesReadScheduling, @unchecked Sendable {
     let probe: ScanProbe
     private let lock = NSLock()
     private var pending: [@Sendable (CuesInspection) -> Void] = []
+    private var released = false
 
     init(probe: ScanProbe) {
         self.probe = probe
@@ -188,12 +189,18 @@ private final class HangingScheduler: CuesReadScheduling, @unchecked Sendable {
     func inspect(_ url: URL, completion: @escaping @Sendable (CuesInspection) -> Void) {
         probe.didStart()
         lock.lock()
+        if released {
+            lock.unlock()
+            completion(CuesInspection(status: .missing))
+            return
+        }
         pending.append(completion)
         lock.unlock()
     }
 
     func release() {
         lock.lock()
+        released = true
         let completions = pending
         pending.removeAll()
         lock.unlock()

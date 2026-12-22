@@ -74,7 +74,7 @@ extension ResultsTableController {
 
     func cuesCell(_ item: ScanRow, row: Int) -> NSView {
         _ = row
-        switch model?.activities[item.file.url.path] {
+        switch model?.activities[item.file.pathKey] {
         case .waiting:
             return cuesStatusCell(
                 text: "Waiting",

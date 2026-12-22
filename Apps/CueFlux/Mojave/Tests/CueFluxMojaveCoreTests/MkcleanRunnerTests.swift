@@ -5,8 +5,13 @@ final class MkcleanRunnerTests: XCTestCase {
     func testArgumentsLeaveQuietOffAndNeverOptimize() {
         let input = URL(fileURLWithPath: "/Movies/Show.mkv")
         let output = OptimizeTemp.url(beside: input)
-        let arguments = ProcessMkcleanRunner.arguments(input: input, output: output)
-        XCTAssertEqual(arguments, [input.path, output.path])
+        let command = ProcessMkcleanRunner.command(input: input, output: output)
+        let arguments = command.arguments
+        XCTAssertEqual(arguments, ["Show.mkv", ".Show.mkv.cueflux-tmp.mkv"])
+        XCTAssertEqual(
+            command.directory.standardizedFileURL.path,
+            input.deletingLastPathComponent().standardizedFileURL.path
+        )
         XCTAssertFalse(arguments.contains("--quiet"))
         XCTAssertFalse(MkcleanInvocation.containsForbiddenFlag(arguments))
         XCTAssertFalse(arguments.contains("--optimize"))
