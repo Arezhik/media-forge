@@ -153,6 +153,7 @@ struct InspectorPane: View {
         .accessibilityIdentifier("mkvtemper.inspector.diagnostics")
     }
 
+    @ViewBuilder
     private func rawLog(_ row: ScanModel.ScanRow) -> some View {
         if isFixMode && !row.fixRawLog.isEmpty {
             repairLog(row.fixRawLog)
