@@ -7,21 +7,49 @@ import SwiftUI
 struct InspectorPane: View {
     var row: ScanModel.ScanRow?
     var showsVerification: Bool
+    var isFixMode: Bool = false
+    var unresolvedCount: Int = 0
+    var onExportUnresolved: (() -> Void)? = nil
     @State private var rawExpanded = false
 
     var body: some View {
-        Group {
-            if let row {
-                details(row)
-            } else {
-                ContentUnavailableView(
-                    "No File Selected",
-                    systemImage: "doc.text.magnifyingglass",
-                    description: Text("Select a file in the queue to inspect diagnostics and repair routes.")
-                )
+        VStack(spacing: 0) {
+            Group {
+                if let row {
+                    details(row)
+                } else {
+                    ContentUnavailableView(
+                        "No File Selected",
+                        systemImage: "doc.text.magnifyingglass",
+                        description: Text("Select a file in the queue to inspect diagnostics and repair routes.")
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            if isFixMode && unresolvedCount > 0 {
+                Divider()
+                unresolvedFooter
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var unresolvedFooter: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                onExportUnresolved?()
+            } label: {
+                Text("Export Unresolved Items (\(unresolvedCount))…")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("mkvtemper.inspector.exportUnresolved")
+            Text("Source untouched · Temp file discarded")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func details(_ row: ScanModel.ScanRow) -> some View {
@@ -50,7 +78,11 @@ struct InspectorPane: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
-            StatusBadge(badge: row.badge)
+            if isFixMode {
+                FixStatusPill(status: row.fixStatus)
+            } else {
+                StatusBadge(badge: row.badge)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text("Repair Route")
                     .font(.caption)
@@ -58,7 +90,21 @@ struct InspectorPane: View {
                 Text(ScanRouteDisplay.label(for: row.recommendedRoute))
                     .font(.system(.body, design: .monospaced))
             }
-            if showsVerification {
+            if isFixMode {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Verification")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(row.verificationText)
+                        .monospacedDigit()
+                        .foregroundStyle(FixStatusPill.verificationTint(for: row.fixStatus))
+                }
+                if let output = row.fixOutputPath, !output.isEmpty {
+                    Text("Output: \(output)")
+                        .font(.callout)
+                        .textSelection(.enabled)
+                }
+            } else if showsVerification {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Verification")
                         .font(.caption)
@@ -107,10 +153,38 @@ struct InspectorPane: View {
         .accessibilityIdentifier("mkvtemper.inspector.diagnostics")
     }
 
+    @ViewBuilder
     private func rawLog(_ row: ScanModel.ScanRow) -> some View {
+        if isFixMode && !row.fixRawLog.isEmpty {
+            repairLog(row.fixRawLog)
+        } else {
+            scanRawLog(row.rawOutput)
+        }
+    }
+
+    private func repairLog(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             DisclosureGroup(isExpanded: $rawExpanded) {
-                Text(row.rawOutput.isEmpty ? " " : row.rawOutput)
+                Text(text)
+                    .font(.system(.caption, design: .monospaced))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } label: {
+                Text("Step 3 Verification / Repair Log")
+                    .font(.headline)
+            }
+            Button("Copy") {
+                copy(text)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("mkvtemper.inspector.rawLog")
+    }
+
+    private func scanRawLog(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            DisclosureGroup(isExpanded: $rawExpanded) {
+                Text(text.isEmpty ? " " : text)
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,7 +193,7 @@ struct InspectorPane: View {
                     .font(.headline)
             }
             Button("Copy") {
-                copy(row.rawOutput)
+                copy(text)
             }
         }
         .accessibilityElement(children: .contain)

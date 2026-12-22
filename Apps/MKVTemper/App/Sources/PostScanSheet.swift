@@ -92,35 +92,27 @@ struct PostScanSheet: View {
             .keyboardShortcut(.cancelAction)
             .accessibilityIdentifier("mkvtemper.postScanSheet.dismiss")
 
-            fixAllButton
-            fixErrorsButton
-        }
-    }
+            if model.badgeCount(.errors) > 0 {
+                Button("Fix Errors + Warnings") {
+                    model.fixErrorsAndWarnings()
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("mkvtemper.postScanSheet.fixAll")
 
-    @ViewBuilder
-    private var fixAllButton: some View {
-        Button("Fix Errors + Warnings") {
-            model.fixErrorsAndWarnings()
-        }
-        .buttonStyle(.bordered)
-        .accessibilityIdentifier("mkvtemper.postScanSheet.fixAll")
-    }
-
-    @ViewBuilder
-    private var fixErrorsButton: some View {
-        if model.badgeCount(.errors) > 0 {
-            Button("Fix Errors Only") {
-                model.fixErrorsOnly()
+                Button("Fix Errors Only") {
+                    model.fixErrorsOnly()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("mkvtemper.postScanSheet.fixErrors")
+            } else if model.badgeCount(.warnings) > 0 {
+                Button("Fix Warnings") {
+                    model.fixWarningsOnly()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("mkvtemper.postScanSheet.fixAll")
             }
-            .buttonStyle(.borderedProminent)
-            .keyboardShortcut(.defaultAction)
-            .accessibilityIdentifier("mkvtemper.postScanSheet.fixErrors")
-        } else {
-            Button("Fix Errors Only") {
-                model.fixErrorsOnly()
-            }
-            .buttonStyle(.bordered)
-            .accessibilityIdentifier("mkvtemper.postScanSheet.fixErrors")
         }
     }
 }

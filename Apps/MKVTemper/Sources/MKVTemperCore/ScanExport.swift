@@ -1,19 +1,22 @@
 import Foundation
 
-/// Schema v1 scan manifest helpers. Roots stay outside the JSON document.
+/// Schema v1 scan manifest helpers.
+/// `rootPaths` is written when provided and omitted when nil, so older manifests still decode.
 public enum ScanExport {
     public static let schemaVersion = 1
 
     public static func makeManifest(
         generatedAt: Date,
         toolVersions: [String: String],
-        entries: [ScanManifestEntry]
+        entries: [ScanManifestEntry],
+        rootPaths: [String]? = nil
     ) -> ScanManifest {
         ScanManifest(
             schemaVersion: schemaVersion,
             generatedAt: generatedAt,
             toolVersions: toolVersions,
-            entries: entries
+            entries: entries,
+            rootPaths: rootPaths
         )
     }
 

@@ -88,6 +88,48 @@ final class ScanExportTests: XCTestCase {
         )
     }
 
+    func testSchemaV1WritesRootPathsWhenProvided() throws {
+        let generatedAt = try date("2026-03-01T08:30:00Z")
+        let roots = ["/library", "/vault/a"]
+        let manifest = ScanExport.makeManifest(
+            generatedAt: generatedAt,
+            toolVersions: ["mkvalidator": "d697611"],
+            entries: [],
+            rootPaths: roots
+        )
+
+        let data = try ScanExport.exportJSON(manifest)
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(text.contains("rootPaths"))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["rootPaths"] as? [String], roots)
+        XCTAssertEqual(
+            Set(object.keys),
+            ["entries", "generatedAt", "rootPaths", "schemaVersion", "toolVersions"]
+        )
+
+        let decoded = try ScanExport.decodeJSON(data)
+        XCTAssertEqual(decoded.rootPaths, roots)
+        XCTAssertEqual(decoded, manifest)
+    }
+
+    func testDecodeManifestWithoutRootPaths() throws {
+        let legacy = """
+        {
+          "entries": [],
+          "generatedAt": "2026-03-01T08:30:00Z",
+          "schemaVersion": 1,
+          "toolVersions": {"mkvalidator": "d697611"}
+        }
+        """
+        let decoded = try ScanExport.decodeJSON(Data(legacy.utf8))
+        XCTAssertNil(decoded.rootPaths)
+        XCTAssertEqual(decoded.schemaVersion, 1)
+        XCTAssertTrue(decoded.entries.isEmpty)
+        XCTAssertEqual(decoded.toolVersions, ["mkvalidator": "d697611"])
+        XCTAssertEqual(decoded.generatedAt, try date("2026-03-01T08:30:00Z"))
+    }
+
     func testRelativeDisplayPathSingleRootMultipleRootsAndFallback() {
         XCTAssertEqual(
             ScanExport.relativeDisplayPath(

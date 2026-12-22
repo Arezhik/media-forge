@@ -59,6 +59,23 @@ struct MKVTemperCommands: Commands {
                 .keyboardShortcut("1", modifiers: .command)
             Button("Fix Mode") { model.mode = .fix }
                 .keyboardShortcut("2", modifiers: .command)
+            Divider()
+            Button("Run Scan / Fix") {
+                if model.mode == .scan {
+                    model.scanQueued()
+                } else {
+                    model.startFixSelected()
+                }
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            Button("Stop") {
+                if model.mode == .scan {
+                    model.cancelScan()
+                } else {
+                    model.stopFix()
+                }
+            }
+            .keyboardShortcut(".", modifiers: .command)
         }
     }
 

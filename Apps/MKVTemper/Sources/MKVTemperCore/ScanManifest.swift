@@ -36,17 +36,21 @@ public struct ScanManifest: Codable, Equatable {
     public var generatedAt: Date
     public var toolVersions: [String: String]
     public var entries: [ScanManifestEntry]
+    /// Scan roots. Nil when the document omitted the key, including older manifests.
+    public var rootPaths: [String]?
 
     public init(
         schemaVersion: Int = 1,
         generatedAt: Date,
         toolVersions: [String: String],
-        entries: [ScanManifestEntry]
+        entries: [ScanManifestEntry],
+        rootPaths: [String]? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.generatedAt = generatedAt
         self.toolVersions = toolVersions
         self.entries = entries
+        self.rootPaths = rootPaths
     }
 
     /// ISO-8601 UTC, sorted keys, pretty-printed JSON.
