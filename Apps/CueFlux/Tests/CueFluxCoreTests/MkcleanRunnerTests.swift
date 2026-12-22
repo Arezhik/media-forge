@@ -5,14 +5,61 @@ final class MkcleanRunnerTests: XCTestCase {
     func testArgumentsLeaveQuietOffAndNeverOptimize() {
         let input = URL(fileURLWithPath: "/Movies/Show.mkv")
         let output = OptimizeTemp.url(beside: input)
+        let directory = ProcessMkcleanRunner.workingDirectory(input: input, output: output)
         let arguments = ProcessMkcleanRunner.arguments(input: input, output: output)
-        XCTAssertEqual(arguments, [input.path, output.path])
+        XCTAssertEqual(directory.path, "/Movies")
+        XCTAssertEqual(arguments, ["Show.mkv", ".Show.mkv.cueflux-tmp.mkv"])
+        XCTAssertFalse(arguments.contains { $0.contains("/") })
         XCTAssertFalse(arguments.contains("--quiet"))
         XCTAssertFalse(MkcleanInvocation.containsForbiddenFlag(arguments))
         XCTAssertFalse(arguments.contains("--optimize"))
         XCTAssertFalse(arguments.contains("--optimize_nv"))
         XCTAssertTrue(OptimizeTemp.isSameFolder(output, as: input))
         XCTAssertEqual(output.lastPathComponent, ".Show.mkv.cueflux-tmp.mkv")
+        let parent = URL(fileURLWithPath: "/Volumes/映画", isDirectory: true)
+        let unicodeInput = parent.appendingPathComponent("Show.mkv")
+        let launch = MkcleanInvocation.launch(input: unicodeInput, output: OptimizeTemp.url(beside: unicodeInput))
+        XCTAssertEqual(launch.workingDirectory.path, parent.path)
+        XCTAssertEqual(launch.arguments, ["Show.mkv", ".Show.mkv.cueflux-tmp.mkv"])
+        XCTAssertTrue(launch.arguments.allSatisfy { $0.unicodeScalars.allSatisfy(\.isASCII) })
+    }
+
+    func testProcessRunsInTheParentDirectoryWithRelativeNames() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cueflux-mkclean-\(UUID().uuidString)", isDirectory: true)
+        let parent = root.appendingPathComponent("映画", isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let report = root.appendingPathComponent("report.txt")
+        let script = parent.appendingPathComponent("mkclean-stub")
+        let quotedReport = "'" + report.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let body = """
+        #!/bin/sh
+        pwd -P > \(quotedReport)
+        printf '%s\\n' "$1" >> \(quotedReport)
+        printf '%s\\n' "$2" >> \(quotedReport)
+        : > "$2"
+        """
+        try Data(body.utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        let input = parent.appendingPathComponent("Show.mkv")
+        try Data("in".utf8).write(to: input)
+        let output = OptimizeTemp.url(beside: input)
+        let runner = ProcessMkcleanRunner(executable: script.path)
+        let result = try await runner.run(input: input, output: output) { _ in }
+        XCTAssertEqual(result.status, 0)
+        XCTAssertEqual(result.arguments, ["Show.mkv", ".Show.mkv.cueflux-tmp.mkv"])
+        let lines = try String(contentsOf: report, encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .map(String.init)
+        XCTAssertEqual(lines.count, 3)
+        XCTAssertEqual(
+            URL(fileURLWithPath: lines[0]).resolvingSymlinksInPath().path,
+            parent.resolvingSymlinksInPath().path
+        )
+        XCTAssertEqual(lines[1], "Show.mkv")
+        XCTAssertEqual(lines[2], ".Show.mkv.cueflux-tmp.mkv")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: output.path))
     }
 
     func testProgressParserReadsPassesAndOverallFraction() {

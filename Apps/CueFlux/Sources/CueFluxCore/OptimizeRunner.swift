@@ -20,6 +20,10 @@ public struct OptimizeEnvironment: Sendable {
     public var now: @Sendable () -> Date
     /// Swaps the optimized temp over the original. The first URL is the original; the second is the temp.
     public var replaceItem: @Sendable (URL, URL) throws -> Void
+    /// Hard-links the non-ASCII source to its ASCII alias. Tests can force this to fail.
+    public var linkItem: @Sendable (URL, URL) throws -> Void
+    /// Used when the hard link fails (exFAT, FAT32, some SMB shares).
+    public var copyItem: @Sendable (URL, URL) throws -> Void
 
     public init(
         freeBytes: @escaping @Sendable (URL) -> Int64?,
@@ -29,6 +33,12 @@ public struct OptimizeEnvironment: Sendable {
         now: @escaping @Sendable () -> Date = { Date() },
         replaceItem: @escaping @Sendable (URL, URL) throws -> Void = { original, temp in
             try FileReplacer.swapInPlace(original: original, with: temp)
+        },
+        linkItem: @escaping @Sendable (URL, URL) throws -> Void = { source, destination in
+            try CueFluxWorkFiles.linkItem(at: source, to: destination)
+        },
+        copyItem: @escaping @Sendable (URL, URL) throws -> Void = { source, destination in
+            try CueFluxWorkFiles.copyItem(at: source, to: destination)
         }
     ) {
         self.freeBytes = freeBytes
@@ -37,6 +47,8 @@ public struct OptimizeEnvironment: Sendable {
         self.volumeName = volumeName
         self.now = now
         self.replaceItem = replaceItem
+        self.linkItem = linkItem
+        self.copyItem = copyItem
     }
 }
 
@@ -116,19 +128,22 @@ public struct OptimizeRunner: Sendable {
     public var inspector: CuesInspector
     public var environment: OptimizeEnvironment
     public var stop: OptimizeStop
+    public var cleanup: OptimizeRunCleanup
 
     public init(
         mkclean: any MkcleanRunning,
         gate: VolumeReadGate = VolumeReadGate(),
         inspector: CuesInspector = CuesInspector(),
         environment: OptimizeEnvironment,
-        stop: OptimizeStop = OptimizeStop()
+        stop: OptimizeStop = OptimizeStop(),
+        cleanup: OptimizeRunCleanup = OptimizeRunCleanup()
     ) {
         self.mkclean = mkclean
         self.gate = gate
         self.inspector = inspector
         self.environment = environment
         self.stop = stop
+        self.cleanup = cleanup
     }
 
     public func run(
@@ -141,6 +156,7 @@ public struct OptimizeRunner: Sendable {
         let inspector = self.inspector
         let environment = self.environment
         let stop = self.stop
+        let cleanup = self.cleanup
         let jobs = files.filter(\.isOptimizable)
         return AsyncStream { continuation in
             let task = Task {
@@ -168,6 +184,7 @@ public struct OptimizeRunner: Sendable {
                         inspector: inspector,
                         environment: environment,
                         stop: stop,
+                        cleanup: cleanup,
                         reportProgress: { progress in
                             continuation.yield(.update(path: job.url.path, activity: .optimizing(progress)))
                         },
@@ -261,17 +278,16 @@ public struct OptimizeRunner: Sendable {
         inspector: CuesInspector,
         environment: OptimizeEnvironment,
         stop: OptimizeStop,
+        cleanup: OptimizeRunCleanup,
         reportProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         reportVerifying: @escaping @Sendable () -> Void
     ) async -> StepOutcome {
         let strategy = intendedStrategy(originals: originals, hasTrash: environment.hasTrash(file.url))
-        let temp = OptimizeTemp.url(beside: file.url)
         let volumeKind = await gate.decision(for: file.url.path).kind
         do {
             let kind = try await gate.withPermit(for: file.url.path) {
                 try await runFile(
                     file: file,
-                    temp: temp,
                     originals: originals,
                     destination: destination,
                     mkclean: mkclean,
@@ -279,19 +295,17 @@ public struct OptimizeRunner: Sendable {
                     environment: environment,
                     stop: stop,
                     volumeKind: volumeKind,
+                    cleanup: cleanup,
                     reportProgress: reportProgress,
                     reportVerifying: reportVerifying
                 )
             }
             return .optimized(kind)
         } catch is CancellationError {
-            try? FileManager.default.removeItem(at: temp)
             return .cancelled
         } catch let failure as OptimizeFailure {
-            try? FileManager.default.removeItem(at: temp)
             return .failed(failure, strategy)
         } catch {
-            try? FileManager.default.removeItem(at: temp)
             if !FileManager.default.fileExists(atPath: file.url.path) {
                 return .failed(.shareDropped(volume: environment.volumeName(file.url)), strategy)
             }
@@ -301,7 +315,6 @@ public struct OptimizeRunner: Sendable {
 
     private static func runFile(
         file: ScannedFile,
-        temp: URL,
         originals: OriginalsMode,
         destination: ChosenFolderTarget?,
         mkclean: any MkcleanRunning,
@@ -309,10 +322,12 @@ public struct OptimizeRunner: Sendable {
         environment: OptimizeEnvironment,
         stop: OptimizeStop,
         volumeKind: VolumeKind,
+        cleanup: OptimizeRunCleanup,
         reportProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         reportVerifying: @escaping @Sendable () -> Void
     ) async throws -> ReplaceKind {
         if stop.isAborting() { throw CancellationError() }
+        let temp = CueFluxWorkFiles.tempURL(beside: file.url)
         if FileManager.default.fileExists(atPath: temp.path) {
             try? FileManager.default.removeItem(at: temp)
         }
@@ -326,6 +341,20 @@ public struct OptimizeRunner: Sendable {
         if let free = environment.freeBytes(file.url), free < needed {
             throw OptimizeFailure.diskFull(volume: environment.volumeName(file.url))
         }
+        var alias: URL?
+        cleanup.track(alias: nil, temp: temp)
+        defer {
+            if let alias {
+                try? FileManager.default.removeItem(at: alias)
+            }
+            try? FileManager.default.removeItem(at: temp)
+            cleanup.untrack()
+        }
+        if CueFluxWorkFiles.needsInputAlias(file.url.lastPathComponent) {
+            alias = try makeInputAlias(for: file, environment: environment, outputNeeded: needed)
+            cleanup.track(alias: alias, temp: temp)
+        }
+        let source = alias ?? file.url
         let before = try? FileManager.default.attributesOfItem(atPath: file.url.path)
         let sizeBefore = (before?[.size] as? NSNumber)?.int64Value
         let modifiedBefore = before?[.modificationDate] as? Date
@@ -336,7 +365,7 @@ public struct OptimizeRunner: Sendable {
             defer {
                 DebugLog.shared.record(.mkv, clock.fileLine(at: environment.now()))
             }
-            result = try await mkclean.run(input: file.url, output: temp) { progress in
+            result = try await mkclean.run(input: source, output: temp) { progress in
                 reportProgress(progress)
                 for line in clock.note(progress, now: environment.now()) {
                     DebugLog.shared.record(.mkv, line)
@@ -419,6 +448,35 @@ public struct OptimizeRunner: Sendable {
         } catch let error as ReplaceFailure {
             let destination = originals == .trash ? "the Trash" : "Originals"
             throw OptimizeFailure.couldNotMove(destination: destination, reason: error.reason)
+        }
+    }
+
+    /// ASCII file names are passed through. A non-ASCII name becomes a same-folder hard link, or a copy if linking fails.
+    private static func makeInputAlias(
+        for file: ScannedFile,
+        environment: OptimizeEnvironment,
+        outputNeeded: Int64
+    ) throws -> URL {
+        let folder = file.url.deletingLastPathComponent()
+        let alias = folder.appendingPathComponent(CueFluxWorkFiles.inputAliasName())
+        do {
+            try environment.linkItem(file.url, alias)
+            return alias
+        } catch {
+            try? FileManager.default.removeItem(at: alias)
+            let extra = max(Int64(0), file.size)
+            let (sum, overflow) = outputNeeded.addingReportingOverflow(extra)
+            let copyNeeded = overflow ? Int64.max : sum
+            if let free = environment.freeBytes(file.url), free < copyNeeded {
+                throw OptimizeFailure.diskFull(volume: environment.volumeName(file.url))
+            }
+            do {
+                try environment.copyItem(file.url, alias)
+            } catch {
+                try? FileManager.default.removeItem(at: alias)
+                throw error
+            }
+            return alias
         }
     }
 

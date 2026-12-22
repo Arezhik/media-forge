@@ -13,9 +13,20 @@ import Musl
 public enum MkcleanInvocation: Sendable {
     public static let forbiddenFlags = ["--optimize", "--optimize_nv"]
 
-    /// `mkclean <in> <tmpOut>`.
+    /// `mkclean <in> <tmpOut>`. Both names are relative to the working directory from `launch`.
     public static func arguments(inputPath: String, outputPath: String) -> [String] {
         [inputPath, outputPath]
+    }
+
+    /// Parent folder plus the two relative file names.
+    /// The folder is the child's working directory, so a non-ASCII parent never appears in argv.
+    public static func launch(input: URL, output: URL) -> MkcleanLaunch {
+        let folder = input.deletingLastPathComponent()
+        let directory = URL(fileURLWithPath: folder.path, isDirectory: true)
+        return MkcleanLaunch(
+            workingDirectory: directory,
+            arguments: arguments(inputPath: input.lastPathComponent, outputPath: output.lastPathComponent)
+        )
     }
 
     public static func containsForbiddenFlag(_ arguments: [String]) -> Bool {
@@ -25,7 +36,19 @@ public enum MkcleanInvocation: Sendable {
     }
 }
 
+/// Where one mkclean process runs, and the relative names it receives.
+public struct MkcleanLaunch: Equatable, Sendable {
+    public var workingDirectory: URL
+    public var arguments: [String]
+
+    public init(workingDirectory: URL, arguments: [String]) {
+        self.workingDirectory = workingDirectory
+        self.arguments = arguments
+    }
+}
+
 /// Hidden temp file in the same folder as the source, so the swap is a rename.
+/// ASCII file names keep this shape. Non-ASCII names use `CueFluxWorkFiles.tempURL` so argv stays ASCII.
 public enum OptimizeTemp {
     public static func fileName(for originalName: String) -> String {
         ".\(originalName).cueflux-tmp.mkv"
@@ -39,6 +62,147 @@ public enum OptimizeTemp {
     public static func isSameFolder(_ temp: URL, as original: URL) -> Bool {
         temp.deletingLastPathComponent().standardizedFileURL.path
             == original.deletingLastPathComponent().standardizedFileURL.path
+    }
+}
+
+/// ASCII stand-ins for a non-ASCII file name, and the sweep that drops leftovers after a crash.
+///
+/// mkclean 0.9.0 decodes argv as ASCII, so a non-ASCII file name has to be a hard link (or a copy)
+/// with an ASCII name in the same folder. The parent folder is the working directory and is never an argument.
+public enum CueFluxWorkFiles {
+    public static func needsInputAlias(_ fileName: String) -> Bool {
+        !fileName.unicodeScalars.allSatisfy(\.isASCII)
+    }
+
+    public static func inputAliasName(uuid: UUID = UUID()) -> String {
+        ".cueflux-\(uuid.uuidString).in.mkv"
+    }
+
+    public static func tempAliasName(uuid: UUID = UUID()) -> String {
+        ".cueflux-\(uuid.uuidString).cueflux-tmp.mkv"
+    }
+
+    /// Same-folder temp. ASCII sources keep `.<name>.cueflux-tmp.mkv`. Non-ASCII sources get an ASCII UUID name.
+    public static func tempURL(beside original: URL, uuid: UUID = UUID()) -> URL {
+        let folder = original.deletingLastPathComponent()
+        if needsInputAlias(original.lastPathComponent) {
+            return folder.appendingPathComponent(tempAliasName(uuid: uuid))
+        }
+        return OptimizeTemp.url(beside: original)
+    }
+
+    public static func isInputAliasName(_ name: String) -> Bool {
+        matches(name, suffix: ".in.mkv")
+    }
+
+    public static func isTempAliasName(_ name: String) -> Bool {
+        matches(name, suffix: ".cueflux-tmp.mkv")
+    }
+
+    /// `.cueflux-<UUID>.in.mkv` or `.cueflux-<UUID>.cueflux-tmp.mkv`, with a strict 8-4-4-4-12 hex UUID.
+    public static func isStaleWorkFileName(_ name: String) -> Bool {
+        isInputAliasName(name) || isTempAliasName(name)
+    }
+
+    /// Removes matching files in `directory` only. Directories and every other name are left alone.
+    @discardableResult
+    public static func removeStale(in directory: URL) -> [String] {
+        let manager = FileManager.default
+        guard let names = try? manager.contentsOfDirectory(atPath: directory.path) else { return [] }
+        var removed: [String] = []
+        for name in names where isStaleWorkFileName(name) {
+            let url = directory.appendingPathComponent(name)
+            var isDirectory: ObjCBool = false
+            guard manager.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else {
+                continue
+            }
+            do {
+                try manager.removeItem(at: url)
+                removed.append(name)
+            } catch {
+                continue
+            }
+        }
+        return removed
+    }
+
+    public static func linkItem(at source: URL, to destination: URL) throws {
+        try FileManager.default.linkItem(at: source, to: destination)
+    }
+
+    public static func copyItem(at source: URL, to destination: URL) throws {
+        try FileManager.default.copyItem(at: source, to: destination)
+    }
+
+    private static func matches(_ name: String, suffix: String) -> Bool {
+        let prefix = ".cueflux-"
+        guard name.hasPrefix(prefix), name.hasSuffix(suffix) else { return false }
+        let rest = name.dropFirst(prefix.count)
+        guard rest.count > suffix.count else { return false }
+        return isCanonicalUUID(rest.dropLast(suffix.count))
+    }
+
+    private static func isCanonicalUUID(_ text: Substring) -> Bool {
+        let parts = text.split(separator: "-", omittingEmptySubsequences: false)
+        let lengths = [8, 4, 4, 4, 12]
+        guard parts.count == lengths.count else { return false }
+        for (part, length) in zip(parts, lengths) {
+            guard part.count == length else { return false }
+            for character in part where !isHex(character) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private static func isHex(_ character: Character) -> Bool {
+        switch character {
+        case "0"..."9", "a"..."f", "A"..."F":
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// Alias and temp for the file mkclean is running. Quit deletes them if the run is torn down first.
+public final class OptimizeRunCleanup: @unchecked Sendable {
+    private let lock = NSLock()
+    private var aliasPath: String?
+    private var tempPath: String?
+
+    public init() {}
+
+    func track(alias: URL?, temp: URL) {
+        lock.lock()
+        aliasPath = alias?.path
+        tempPath = temp.path
+        lock.unlock()
+    }
+
+    func untrack() {
+        lock.lock()
+        aliasPath = nil
+        tempPath = nil
+        lock.unlock()
+    }
+
+    /// Deletes the tracked alias and temp. A path already renamed into place is simply missing.
+    public func removeTrackedFiles() {
+        let alias: String?
+        let temp: String?
+        lock.lock()
+        alias = aliasPath
+        temp = tempPath
+        aliasPath = nil
+        tempPath = nil
+        lock.unlock()
+        if let alias {
+            try? FileManager.default.removeItem(atPath: alias)
+        }
+        if let temp {
+            try? FileManager.default.removeItem(atPath: temp)
+        }
     }
 }
 
@@ -84,7 +248,8 @@ public struct OptimizeProgress: Equatable, Sendable {
     }
 }
 
-/// Runs mkclean. Tests inject a closure. The app uses `ProcessMkcleanRunner`.
+/// Runs mkclean in `input`'s parent directory. Arguments are the relative file names, never absolute paths.
+/// Tests inject a fake. The app uses `ProcessMkcleanRunner`.
 public protocol MkcleanRunning: Sendable {
     func run(
         input: URL,
@@ -229,9 +394,13 @@ public struct ProcessMkcleanRunner: MkcleanRunning, Sendable {
     }
 
     public static func arguments(input: URL, output: URL) -> [String] {
-        let arguments = MkcleanInvocation.arguments(inputPath: input.path, outputPath: output.path)
+        let arguments = MkcleanInvocation.launch(input: input, output: output).arguments
         precondition(!MkcleanInvocation.containsForbiddenFlag(arguments))
         return arguments
+    }
+
+    public static func workingDirectory(input: URL, output: URL) -> URL {
+        MkcleanInvocation.launch(input: input, output: output).workingDirectory
     }
 
     public func run(
@@ -239,11 +408,13 @@ public struct ProcessMkcleanRunner: MkcleanRunning, Sendable {
         output: URL,
         onProgress: @escaping @Sendable (OptimizeProgress) -> Void
     ) async throws -> MkcleanRunResult {
-        let arguments = Self.arguments(input: input, output: output)
+        let launch = MkcleanInvocation.launch(input: input, output: output)
+        precondition(!MkcleanInvocation.containsForbiddenFlag(launch.arguments))
         let executable = self.executable
         return try await MkcleanProcess.run(
             executable: executable,
-            arguments: arguments,
+            arguments: launch.arguments,
+            workingDirectory: launch.workingDirectory,
             onProgress: onProgress,
             control: control,
             timeouts: timeouts
@@ -261,6 +432,7 @@ final class MkcleanProcess: @unchecked Sendable {
     static func run(
         executable: String,
         arguments: [String],
+        workingDirectory: URL,
         onProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         control: MkcleanControl? = nil,
         timeouts: MkcleanTimeouts = MkcleanTimeouts()
@@ -272,6 +444,7 @@ final class MkcleanProcess: @unchecked Sendable {
             try await runner.start(
                 executable: executable,
                 arguments: arguments,
+                workingDirectory: workingDirectory,
                 onProgress: onProgress,
                 timeouts: timeouts
             )
@@ -292,6 +465,7 @@ final class MkcleanProcess: @unchecked Sendable {
     private func start(
         executable: String,
         arguments: [String],
+        workingDirectory: URL,
         onProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         timeouts: MkcleanTimeouts
     ) async throws -> MkcleanRunResult {
@@ -302,6 +476,7 @@ final class MkcleanProcess: @unchecked Sendable {
                     try self.blocking(
                         executable: executable,
                         arguments: arguments,
+                        workingDirectory: workingDirectory,
                         onProgress: onProgress,
                         timeouts: timeouts
                     )
@@ -350,6 +525,7 @@ final class MkcleanProcess: @unchecked Sendable {
     private func blocking(
         executable: String,
         arguments: [String],
+        workingDirectory: URL,
         onProgress: @escaping @Sendable (OptimizeProgress) -> Void,
         timeouts: MkcleanTimeouts
     ) throws -> MkcleanRunResult {
@@ -357,6 +533,8 @@ final class MkcleanProcess: @unchecked Sendable {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        // The kernel gets the directory itself. mkclean's ASCII argv decoder never sees the parent path.
+        process.currentDirectoryURL = workingDirectory
         process.environment = ToolEnvironment.forTools()
         process.standardInput = FileHandle.nullDevice
         let stdoutPipe = Pipe()

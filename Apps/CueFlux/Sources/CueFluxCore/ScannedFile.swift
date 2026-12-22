@@ -16,7 +16,8 @@ public struct ScannedFile: Equatable, Sendable, Identifiable {
         self.status = status
     }
 
-    public var id: String { url.path }
+    /// Native UTF-8 identity. `URL.path` can be a bridged `NSString`, which makes set lookups slow.
+    public var id: String { nativePathKey(url.path) }
 
     public var isOptimizable: Bool { status.isOptimizable }
 
@@ -30,32 +31,77 @@ public enum HeaderCheckState: Equatable, Sendable {
     case checked, unchecked, mixed
 }
 
+/// Copies `path` into native Swift UTF-8 storage.
+/// Bridged `NSString` keys make `Set` and `Dictionary` use ICU `_slowCompare`.
+public func nativePathKey(_ path: String) -> String {
+    String(decoding: Array(path.utf8), as: UTF8.self)
+}
+
 /// Checked paths for a later optimize pass. Phase 1 does not show this in the window.
+/// Summary counters stay in step with `isChecked` and are updated as rows change, not on each refresh.
 public struct ScanSelection: Equatable, Sendable {
     public private(set) var checkedPaths: Set<String>
+    public private(set) var checkedBytes: Int64
+    public private(set) var optimizableCount: Int
+    public private(set) var unreadableCount: Int
+    public private(set) var flaggedCount: Int
+
+    private var facts: [String: RowFacts]
+    private var uncheckedOptimizableCount: Int
+
+    private struct RowFacts: Equatable, Sendable {
+        var size: Int64
+        var optimizable: Bool
+        var unreadable: Bool
+        var flagged: Bool
+    }
 
     public init(checkedPaths: Set<String> = []) {
-        self.checkedPaths = checkedPaths
+        self.checkedPaths = Set(checkedPaths.map(nativePathKey))
+        checkedBytes = 0
+        optimizableCount = 0
+        unreadableCount = 0
+        flaggedCount = 0
+        uncheckedOptimizableCount = 0
+        facts = [:]
     }
 
     public init(files: [ScannedFile]) {
-        checkedPaths = Set(files.filter(\.startsChecked).map(\.url.path))
+        self.init()
+        for file in files {
+            let key = remember(file)
+            if file.startsChecked {
+                adjustCheck(key: key, checked: true, size: file.size, optimizable: file.isOptimizable)
+            }
+        }
     }
 
     public func isChecked(_ file: ScannedFile) -> Bool {
-        checkedPaths.contains(file.url.path)
+        checkedPaths.contains(file.id)
     }
 
     public var checkedCount: Int { checkedPaths.count }
 
+    /// True when Select All Optimizable has work to do.
+    public var hasUncheckedOptimizable: Bool { uncheckedOptimizableCount > 0 }
+
     public mutating func selectAllOptimizable(_ files: [ScannedFile]) {
         for file in files where file.isOptimizable {
-            checkedPaths.insert(file.url.path)
+            let key = nativePathKey(file.url.path)
+            if var fact = facts[key] {
+                fact.size = file.size
+                facts[key] = fact
+            } else {
+                _ = remember(file)
+            }
+            adjustCheck(key: key, checked: true, size: file.size, optimizable: true)
         }
     }
 
     public mutating func deselectAll() {
         checkedPaths.removeAll()
+        checkedBytes = 0
+        uncheckedOptimizableCount = optimizableCount
     }
 
     /// Nil when no file is optimizable (the header stays disabled).
@@ -85,34 +131,61 @@ public struct ScanSelection: Equatable, Sendable {
     }
 
     public mutating func setChecked(path: String, _ checked: Bool) {
-        if checked {
-            checkedPaths.insert(path)
+        let key = nativePathKey(path)
+        let fact = facts[key]
+        adjustCheck(key: key, checked: checked, size: fact?.size ?? 0, optimizable: fact?.optimizable ?? false)
+    }
+
+    public mutating func setChecked(_ file: ScannedFile, _ checked: Bool) {
+        let key = nativePathKey(file.url.path)
+        if var fact = facts[key] {
+            fact.size = file.size
+            facts[key] = fact
         } else {
-            checkedPaths.remove(path)
+            _ = remember(file)
         }
+        adjustCheck(key: key, checked: checked, size: file.size, optimizable: file.isOptimizable)
     }
 
     /// Rescan rule (§4.2). A known optimizable path keeps its check. A new optimizable path starts checked.
     /// Front and Unreadable are removed.
+    /// `knownPaths` and `previouslyChecked` must already use `nativePathKey` when the caller built them.
     public mutating func applyArriving(
         _ file: ScannedFile,
         knownPaths: Set<String>,
         previouslyChecked: Set<String>
     ) {
-        let path = file.url.path
+        let key = remember(file)
         guard file.isOptimizable else {
-            checkedPaths.remove(path)
+            adjustCheck(key: key, checked: false, size: file.size, optimizable: false)
             return
         }
-        if knownPaths.contains(path) {
-            setChecked(path: path, previouslyChecked.contains(path))
-        } else {
-            checkedPaths.insert(path)
-        }
+        let checked = knownPaths.contains(key) ? previouslyChecked.contains(key) : true
+        adjustCheck(key: key, checked: checked, size: file.size, optimizable: true)
     }
 
     public mutating func noteOptimized(path: String) {
-        checkedPaths.remove(path)
+        let key = nativePathKey(path)
+        guard var fact = facts[key] else {
+            checkedPaths.remove(key)
+            return
+        }
+        if fact.optimizable {
+            optimizableCount -= 1
+            if !checkedPaths.contains(key) {
+                uncheckedOptimizableCount -= 1
+            }
+            fact.optimizable = false
+        }
+        if fact.flagged {
+            flaggedCount -= 1
+            fact.flagged = false
+        }
+        let size = fact.size
+        facts[key] = fact
+        if checkedPaths.remove(key) != nil {
+            checkedBytes -= size
+        }
     }
 
     /// Space on the highlighted rows. Disabled rows are ignored. If any eligible row is unchecked, check them all.
@@ -121,8 +194,108 @@ public struct ScanSelection: Equatable, Sendable {
         guard !eligible.isEmpty else { return }
         let check = eligible.contains { !isChecked($0) }
         for file in eligible {
-            setChecked(path: file.url.path, check)
+            setChecked(file, check)
         }
+    }
+
+    @discardableResult
+    private mutating func remember(_ file: ScannedFile) -> String {
+        let key = file.id
+        if facts[key] != nil { return key }
+        let unreadable: Bool
+        if case .unreadable = file.status {
+            unreadable = true
+        } else {
+            unreadable = false
+        }
+        facts[key] = RowFacts(
+            size: file.size,
+            optimizable: file.isOptimizable,
+            unreadable: unreadable,
+            flagged: file.isFlagged
+        )
+        if file.isOptimizable {
+            optimizableCount += 1
+            uncheckedOptimizableCount += 1
+        }
+        if unreadable { unreadableCount += 1 }
+        if file.isFlagged { flaggedCount += 1 }
+        return key
+    }
+
+    private mutating func adjustCheck(key: String, checked: Bool, size: Int64, optimizable: Bool) {
+        if checked {
+            if checkedPaths.insert(key).inserted {
+                checkedBytes += size
+                if optimizable { uncheckedOptimizableCount -= 1 }
+            }
+        } else if checkedPaths.remove(key) != nil {
+            checkedBytes -= size
+            if optimizable { uncheckedOptimizableCount += 1 }
+        }
+    }
+}
+
+/// Groups per-file scan arrivals and progress into one refresh per gate interval.
+/// A terminal event publishes immediately and drops any trailing refresh.
+public struct ScanRefreshCoalescer: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case incremental
+        case terminal
+    }
+
+    public enum Decision: Equatable, Sendable {
+        case publish
+        case schedule(after: TimeInterval)
+        case skip
+    }
+
+    private var gate: ProgressRefreshGate
+    private var pending: Bool
+
+    public init(interval: TimeInterval = 0.1) {
+        gate = ProgressRefreshGate(interval: interval)
+        pending = false
+    }
+
+    public mutating func receive(_ kind: Kind, at now: Date) -> Decision {
+        switch kind {
+        case .incremental:
+            switch gate.offer(at: now, force: false) {
+            case .apply:
+                pending = false
+                return .publish
+            case .wait:
+                pending = true
+                return .skip
+            case let .schedule(after):
+                pending = true
+                return .schedule(after: after)
+            }
+        case .terminal:
+            pending = false
+            gate.reset()
+            return .publish
+        }
+    }
+
+    /// The scheduled trailing refresh ran.
+    public mutating func flushed(at now: Date) -> Decision {
+        gate.flushed(at: now)
+        guard pending else { return .skip }
+        pending = false
+        return .publish
+    }
+
+    /// An immediate publish just happened. Later incremental events coalesce from `now`.
+    public mutating func noteImmediatePublish(at now: Date) {
+        pending = false
+        gate.flushed(at: now)
+    }
+
+    public mutating func cancelPending() {
+        pending = false
+        gate.reset()
     }
 }
 

@@ -6,6 +6,11 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-21 (build 13)
+### Fixed
+- Optimize finishes files whose names contain non-ASCII characters, instead of stopping with mkclean exit 254 (#162)
+- A cached rescan no longer beach-balls the window: check totals stay instant, and scan rows refresh in groups instead of once per file
+
 ## [1.6.1] - 2026-12-13 (build 12)
 ### Fixed
 - Fix: the "quit unexpectedly last time" prompt no longer reappears on every launch after a normal quit, and a hang alert is no longer raised when only the watchdog timer was delayed (#163)

@@ -135,6 +135,8 @@ public struct FolderScanner: Sendable {
             if scanChildFolders {
                 try walk(folder: root, root: root, manager: manager, found: &found)
             } else {
+                // Crash leftovers match a strict UUID name. A scan never runs beside an active optimize.
+                CueFluxWorkFiles.removeStale(in: root)
                 let names = try manager.contentsOfDirectory(atPath: root.path)
                 for name in names {
                     try Task.checkCancellation()
@@ -154,6 +156,8 @@ public struct FolderScanner: Sendable {
 
     private static func walk(folder: URL, root: URL, manager: FileManager, found: inout [ListedFile]) throws {
         try Task.checkCancellation()
+        // Before listing, so a leftover alias from a crashed run is not left beside the real files.
+        CueFluxWorkFiles.removeStale(in: folder)
         let names: [String]
         do {
             names = try manager.contentsOfDirectory(atPath: folder.path)
