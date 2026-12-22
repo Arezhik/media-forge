@@ -1,8 +1,10 @@
-import SwiftUI
+import AppKit
+import MKVTemperCore
 import MediaUI
+import SwiftUI
 import UniformTypeIdentifiers
 
-/// Scan Mode workspace. Fix Mode shows the Phase 2 placeholder.
+/// Scan Mode and Fix Mode workspace.
 @MainActor
 struct ContentView: View {
     static let windowID = "mkvtemper.window"
@@ -16,22 +18,32 @@ struct ContentView: View {
             let showsVerification = proxy.size.width >= 960
             VStack(spacing: 0) {
                 if model.mode == .fix {
-                    FixModePlaceholder {
-                        model.mode = .scan
-                    }
+                    fixColumn(showsVerification: showsVerification)
                 } else {
                     scanColumn(showsVerification: showsVerification)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay {
+                if dropTargeted {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                        .padding(4)
+                        .allowsHitTesting(false)
+                }
+            }
             .inspector(isPresented: $showInspector) {
                 InspectorPane(
-                    row: model.mode == .scan ? model.inspectedRow : nil,
-                    showsVerification: !showsVerification
+                    row: model.inspectedRow,
+                    showsVerification: !showsVerification,
+                    isFixMode: model.mode == .fix,
+                    unresolvedCount: model.unresolvedCount,
+                    onExportUnresolved: { exportUnresolvedItems() }
                 )
             }
             .inspectorColumnWidth(min: 300, ideal: 340, max: 440)
         }
+        .navigationSubtitle(model.mode == .fix ? fixToolbarSubtitle : "")
         .toolbar { toolbarItems }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted, perform: handleDrop)
         .sheet(isPresented: $model.isShowingPostScanSheet) {
@@ -73,14 +85,40 @@ struct ContentView: View {
                 )
             }
         }
-        .overlay {
-            if dropTargeted {
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
-                    .padding(4)
-                    .allowsHitTesting(false)
-            }
+    }
+
+    private func fixColumn(showsVerification: Bool) -> some View {
+        VStack(spacing: 0) {
+            FixActionBar(
+                model: model,
+                onChooseOutputFolder: chooseOutputFolder,
+                onImportScan: importScanManifest
+            )
+            Divider()
+            ResultsTable(
+                rows: model.rows,
+                selection: $model.selectedRowIDs,
+                showsVerification: showsVerification,
+                isFixMode: true,
+                checkedIDs: model.fixCheckedIDs,
+                isFixing: model.isFixing,
+                allEligibleChecked: model.allEligibleFixChecked,
+                someEligibleChecked: model.someEligibleFixChecked,
+                isRowEligible: { $0.fixStatus.isSelectableForFix && model.isFixableRoute($0.recommendedRoute) },
+                onToggleCheck: { model.toggleFixCheck(for: $0) },
+                onToggleSelectAll: { model.toggleSelectAllFix() }
+            )
         }
+    }
+
+    private var fixToolbarSubtitle: String {
+        if model.saveNextToOriginal {
+            return "Save next to original (<name>.repaired.mkv)"
+        }
+        if let url = model.outputFolderURL {
+            return "Output Folder: \(url.path)"
+        }
+        return "Choose an Output Folder to begin fixing"
     }
 
     private var contextStrip: some View {
@@ -152,5 +190,45 @@ struct ContentView: View {
             model.enqueueDrop(urls)
         }
         return true
+    }
+
+    private func chooseOutputFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Choose Output Folder for repaired MKV files"
+        guard panel.runModal() == .OK else { return }
+        model.outputFolderURL = panel.url
+    }
+
+    private func importScanManifest() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.json]
+        panel.prompt = "Import"
+        panel.message = "Select a .mkvtemper-scan.json manifest"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.importManifest(from: url)
+    }
+
+    private func exportUnresolvedItems() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "Unresolved.mkvtemper-scan.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.exportUnresolved(to: url)
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Could Not Export Unresolved Items"
+            alert.informativeText = error.localizedDescription
+            alert.alertStyle = .warning
+            alert.runModal()
+        }
     }
 }
