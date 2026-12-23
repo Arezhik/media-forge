@@ -1,0 +1,79 @@
+# Source of truth for App/MP4ToMKV.xcodeproj. Never hand-edit project.pbxproj:
+# change this file, then run ./scripts/verify-linux.sh mp4tomkv (XcodeGen 2.48.0).
+# A second run must change nothing, and the project must have no TEMP_ object IDs.
+# The Xcode project must not sit next to Package.swift, and the package
+# must not be named MP4ToMKV, or Xcode reports the products as missing.
+name: MP4ToMKV
+options:
+  bundleIdPrefix: com.arezhik
+  deploymentTarget:
+    macOS: "10.14"
+  # Off: with `path: .`, intermediate groups leave files under random TEMP_ IDs
+  # so every `xcodegen generate` writes a different project (same as mkv-forge L33).
+  createIntermediateGroups: false
+  defaultConfig: Release
+settings:
+  # XcodeGen ignores plain keys next to configs:, so project-wide keys go under base:.
+  base:
+    MACOSX_DEPLOYMENT_TARGET: "10.14"
+    SDKROOT: macosx
+    SUPPORTED_PLATFORMS: macosx
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    SWIFT_VERSION: "5.0"
+  configs:
+    Debug:
+      ONLY_ACTIVE_ARCH: NO
+      ARCHS: [x86_64]
+    Release:
+      ONLY_ACTIVE_ARCH: NO
+      ARCHS: [x86_64]
+packages:
+  CorePackage:
+    path: ..
+targets:
+  MP4ToMKV:
+    type: application
+    platform: macOS
+    sources:
+      - path: .
+        includes:
+          - "*.swift"
+          - Info.plist
+    # App Sandbox stays off. A sandboxed app cannot launch the user's mkvmerge
+    # or write the new MKV beside the original. Nothing is bundled.
+    dependencies:
+      - package: CorePackage
+        product: MP4ToMKVCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arezhik.MP4ToMKV
+        PRODUCT_NAME: MP4ToMKV
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Info.plist
+        # Version: the first release is 1.0.0 (1).
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_APP_SANDBOX: NO
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: YES
+        ENABLE_HARDENED_RUNTIME: NO
+        INFOPLIST_KEY_CFBundleDisplayName: MP4 to MKV
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        ENABLE_PREVIEWS: NO
+        MACOSX_DEPLOYMENT_TARGET: "10.14"
+      configs:
+        Debug:
+          ONLY_ACTIVE_ARCH: NO
+          ARCHS: [x86_64]
+        Release:
+          ONLY_ACTIVE_ARCH: NO
+          ARCHS: [x86_64]
+    scheme:
+      gatherCoverageData: false

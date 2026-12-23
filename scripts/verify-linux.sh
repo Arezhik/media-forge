@@ -5,7 +5,7 @@
 #   scripts/verify-linux.sh                 MediaForge, the root umbrella, then all apps
 #   scripts/verify-linux.sh all             same as no arguments
 #   scripts/verify-linux.sh package         MediaForge and the root umbrella only
-#   scripts/verify-linux.sh <app>           one app: mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, or mkvtemper
+#   scripts/verify-linux.sh <app>           one app: mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, mkvtemper, or mp4tomkv
 #
 # Apps/<App>/scripts/verify-linux.sh is a wrapper that selects that app and
 # forwards every argument here.
@@ -44,9 +44,9 @@ if [ "$#" -gt 1 ]; then
 fi
 
 case "$TARGET" in
-  all|package|mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog|recast|mkvtemper) ;;
+  all|package|mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog|recast|mkvtemper|mp4tomkv) ;;
   *)
-    echo "verify-linux: unknown target '$TARGET' (use all, package, mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, or mkvtemper)" >&2
+    echo "verify-linux: unknown target '$TARGET' (use all, package, mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, mkvtemper, or mp4tomkv)" >&2
     exit 1
     ;;
 esac
@@ -60,6 +60,7 @@ app_root_for() {
     mediaforgecatalog) printf '%s\n' "$REPO/Apps/MediaForgeCatalog" ;;
     recast) printf '%s\n' "$REPO/Apps/Recast" ;;
     mkvtemper) printf '%s\n' "$REPO/Apps/MKVTemper" ;;
+    mp4tomkv) printf '%s\n' "$REPO/Apps/MP4ToMKV" ;;
     *)
       echo "verify-linux: unknown app $1" >&2
       exit 1
@@ -159,6 +160,60 @@ verify-linux: swift is not on PATH.
 GitHub Actions will run:
   swift test --package-path Apps/MKVTemper -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
   swift build --package-path Apps/MKVTemper -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+EOF
+  fi
+}
+
+verify_mp4tomkv() {
+  echo "verify-linux: running MP4ToMKV Mojave API check"
+  bash "$REPO/Apps/MP4ToMKV/scripts/check-mojave-apis.sh"
+
+  local app_root spec bin
+  app_root="$(app_root_for mp4tomkv)"
+  spec="$app_root/App/project.yml"
+  if [ -f "$spec" ]; then
+    local default_xcodegen="/workspace/macos-dev-test/projects/mkv-forge/icon/tools/XcodeGen-2.48.0/.build/x86_64-unknown-linux-gnu/release/xcodegen"
+    bin=""
+    if [ -n "${XCODEGEN:-}" ] && [ -x "${XCODEGEN}" ]; then
+      bin="$XCODEGEN"
+    elif command -v xcodegen >/dev/null 2>&1; then
+      bin="$(command -v xcodegen)"
+    elif [ -x "$default_xcodegen" ]; then
+      bin="$default_xcodegen"
+    fi
+    if [ -n "$bin" ]; then
+      echo "verify-linux: generating Xcode project from $spec"
+      (
+        cd "$(dirname "$spec")"
+        "$bin" generate --spec "$spec"
+      )
+    else
+      echo "verify-linux: xcodegen not found; skipping XcodeGen." >&2
+      echo "verify-linux: set XCODEGEN to an executable binary, or install xcodegen on PATH." >&2
+      echo "verify-linux: GitHub Actions Linux containers do not have xcodegen; continuing." >&2
+    fi
+  else
+    echo "verify-linux: no project.yml found; skipping XcodeGen"
+  fi
+
+  echo "verify-linux: running scripts/bump-version.sh mp4tomkv --check"
+  "$REPO/scripts/bump-version.sh" mp4tomkv --check
+
+  if command -v swift >/dev/null 2>&1; then
+    echo "verify-linux: running swift test --package-path Apps/MP4ToMKV"
+    (
+      cd "$REPO"
+      # Swift 5 package for macOS 10.14. Do not pass strict-concurrency flags.
+      swift test --package-path Apps/MP4ToMKV
+      echo "verify-linux: running swift build --package-path Apps/MP4ToMKV"
+      swift build --package-path Apps/MP4ToMKV
+    )
+  else
+    cat <<'EOF'
+verify-linux: swift is not on PATH.
+GitHub Actions will run:
+  swift test --package-path Apps/MP4ToMKV
+  swift build --package-path Apps/MP4ToMKV
 EOF
   fi
 }
@@ -270,6 +325,7 @@ case "$TARGET" in
     verify_app mediaforgecatalog
     verify_app recast
     verify_mkvtemper
+    verify_mp4tomkv
     echo "verify-linux: all targets passed"
     ;;
   cueflux)
@@ -278,6 +334,9 @@ case "$TARGET" in
     ;;
   mkvtemper)
     verify_mkvtemper
+    ;;
+  mp4tomkv)
+    verify_mp4tomkv
     ;;
   mkvforge|mp4subrip|pgs2srt|mediaforgecatalog|recast)
     verify_app "$TARGET"

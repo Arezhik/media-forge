@@ -1,0 +1,45 @@
+import XCTest
+@testable import MP4ToMKVCore
+
+final class MKVMergeLocatorTests: XCTestCase {
+    func testSearchOrderIsHomebrewThenApplicationThenPath() {
+        var seen: [String] = []
+        let found = MKVMergeLocator.locate(
+            executableExists: { path in
+                seen.append(path)
+                return path == "/usr/bin/mkvmerge"
+            },
+            applications: ["Other.app", "MKVToolNix.app", "MKVToolNix-2.app"],
+            searchPath: "/usr/bin:/usr/local/sbin"
+        )
+        XCTAssertEqual(found, "/usr/bin/mkvmerge")
+        XCTAssertEqual(
+            seen,
+            [
+                "/opt/homebrew/bin/mkvmerge",
+                "/usr/local/bin/mkvmerge",
+                "/Applications/MKVToolNix.app/Contents/MacOS/mkvmerge",
+                "/Applications/MKVToolNix-2.app/Contents/MacOS/mkvmerge",
+                "/usr/bin/mkvmerge",
+            ]
+        )
+    }
+
+    func testHomebrewHitStopsTheSearch() {
+        let found = MKVMergeLocator.locate(
+            executableExists: { $0 == "/opt/homebrew/bin/mkvmerge" },
+            applications: ["MKVToolNix.app"],
+            searchPath: "/usr/bin"
+        )
+        XCTAssertEqual(found, "/opt/homebrew/bin/mkvmerge")
+    }
+
+    func testMissingToolReturnsNil() {
+        let found = MKVMergeLocator.locate(
+            executableExists: { _ in false },
+            applications: ["MKVToolNix.app"],
+            searchPath: "/usr/bin"
+        )
+        XCTAssertNil(found)
+    }
+}
