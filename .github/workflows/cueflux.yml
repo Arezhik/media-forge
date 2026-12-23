@@ -7,12 +7,13 @@
 # Apps/CueFlux because they are relative to the repo root, not the working directory.
 name: CueFlux CI
 
+# App-only paths. Packages/MediaForge/** and scripts/** are retested from ci.yml.
 on:
   push:
     branches: [main]
-    paths: ['Apps/CueFlux/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/cueflux.yml']
+    paths: ['Apps/CueFlux/**', '.github/workflows/cueflux.yml']
   pull_request:
-    paths: ['Apps/CueFlux/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/cueflux.yml']
+    paths: ['Apps/CueFlux/**', '.github/workflows/cueflux.yml']
 
 concurrency:
   group: cueflux-${{ github.ref }}

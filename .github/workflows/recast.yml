@@ -7,12 +7,13 @@
 # include Apps/Recast so they stay inside the checkout.
 name: Recast CI
 
+# App-only paths. Packages/MediaForge/** and scripts/** are retested from ci.yml.
 on:
   push:
     branches: [main]
-    paths: ['Apps/Recast/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/recast.yml']
+    paths: ['Apps/Recast/**', '.github/workflows/recast.yml']
   pull_request:
-    paths: ['Apps/Recast/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/recast.yml']
+    paths: ['Apps/Recast/**', '.github/workflows/recast.yml']
 
 concurrency:
   group: recast-${{ github.ref }}

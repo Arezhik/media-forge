@@ -1,15 +1,16 @@
-# Phase 0: Linux and macOS package tests. No universal app job yet.
+# Linux and macOS package tests on every push to main and every pull request.
 # Swift 6.2.4 is pinned here and in AGENTS.md. Change both together.
 #
-# Phase 1 path filters (comments only; not active yet):
-# When apps are imported, an app's jobs should run only when Apps/<app>/**
-# or Packages/MediaForge/** changes. For example:
-#   paths:
-#     - "Apps/mkvforge/**"
-#     - "Packages/MediaForge/**"
-#     - ".github/workflows/ci.yml"
-# Same idea for Apps/pgs2srt/**, Apps/mp4subrip/**, and Apps/CueFlux/**.
-# Do not add working path filters until Phase 1.
+# Path rule: an app-only change runs that app's workflow plus this root CI.
+# Packages/MediaForge/** or the root Package.swift does not start app workflows.
+# The detect job below then runs those apps' Linux test and build steps:
+# CueFlux, MKVForge, MP4SubRip, PGS2SRT, MediaForgeCatalog, and Recast.
+# scripts/** fans out the same Linux steps for every app, including MP4ToMKV
+# and MKVTemper. Anything else selects no apps.
+# macOS universal-app builds stay on each app workflow (not duplicated here).
+# A change that also matches an app workflow's paths can run that app's Linux
+# job twice. MKVTemper still lists scripts/verify-linux.sh and
+# scripts/bump-version.sh, so those two files can run MKVTemper twice.
 name: CI
 
 on:
@@ -22,6 +23,83 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  detect:
+    name: Detect affected apps
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.changed.outputs.apps }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Apps to retest
+        id: changed
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="$PR_BASE_SHA"
+          else
+            BASE="$PUSH_BEFORE"
+          fi
+          echo "event=${EVENT_NAME} base=${BASE} head=${GITHUB_SHA}"
+          shared=0
+          scripts_changed=0
+          # A new branch or the first push sets before to empty or all zeros.
+          # There is no parent to diff, so retest every app.
+          if [ -z "${BASE:-}" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "No previous commit; selecting all apps"
+            scripts_changed=1
+          else
+            if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+              echo "Fetching ${BASE}"
+              git fetch --no-tags --depth=1 origin "$BASE"
+            fi
+            tmp="$(mktemp)"
+            # Three-dot: files changed since the merge base of BASE and HEAD.
+            git diff --name-only "${BASE}...${GITHUB_SHA}" > "$tmp"
+            echo "Changed files:"
+            cat "$tmp"
+            while IFS= read -r path || [ -n "${path:-}" ]; do
+              [ -z "$path" ] && continue
+              # Packages/MediaForge/** (any depth) or the root manifest.
+              if [ "$path" = "Package.swift" ] || [ "$path" = "Packages/MediaForge" ] || [ "${path#Packages/MediaForge/}" != "$path" ]; then
+                shared=1
+              fi
+              # scripts/** at any depth. A single-star case pattern stops at one slash.
+              if [ "$path" = "scripts" ] || [ "${path#scripts/}" != "$path" ]; then
+                scripts_changed=1
+              fi
+            done < "$tmp"
+            rm -f "$tmp"
+          fi
+          echo "shared_package=${shared} scripts=${scripts_changed}"
+          # scripts/** selects every app, which already includes the shared-package set.
+          apps=()
+          if [ "$scripts_changed" -eq 1 ]; then
+            apps=(cueflux mkvforge mp4subrip pgs2srt mediaforgecatalog recast mp4tomkv mkvtemper)
+          elif [ "$shared" -eq 1 ]; then
+            apps=(cueflux mkvforge mp4subrip pgs2srt mediaforgecatalog recast)
+          fi
+          json="["
+          sep=""
+          if [ "${#apps[@]}" -gt 0 ]; then
+            for app in "${apps[@]}"; do
+              json="${json}${sep}\"${app}\""
+              sep=","
+            done
+          fi
+          json="${json}]"
+          echo "apps=${json}" >> "$GITHUB_OUTPUT"
+          echo "Selected apps: ${json}"
+
   linux:
     name: Linux tests
     runs-on: ubuntu-latest
@@ -55,3 +133,167 @@ jobs:
 
       - name: Test root umbrella
         run: swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+
+  # Linux steps match each app workflow. Universal macOS builds are not repeated.
+  app-linux:
+    name: ${{ matrix.app }} Linux tests
+    needs: detect
+    if: needs.detect.outputs.apps != '[]' && needs.detect.outputs.apps != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ (matrix.app == 'mkvtemper' && 20) || (matrix.app == 'cueflux' && 15) || (matrix.app == 'mp4tomkv' && 15) || (matrix.app == 'mkvforge' && 15) || (matrix.app == 'mp4subrip' && 15) || (matrix.app == 'pgs2srt' && 15) || (matrix.app == 'mediaforgecatalog' && 15) || (matrix.app == 'recast' && 15) || 15 }}
+    container:
+      image: swift:6.2.4
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.detect.outputs.apps) }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Linux test and build
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          APP: ${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          ROOT="$GITHUB_WORKSPACE"
+          cd "$ROOT"
+
+          run_build_number() {
+            local sentinel="$1"
+            local label="$2"
+            if [ "$EVENT_NAME" != "pull_request" ]; then
+              return 0
+            fi
+            echo "::group::Build number is above the base branch"
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
+            local base="$BASE_REF"
+            git fetch --no-tags --depth=1 origin "+refs/heads/${base}:refs/remotes/origin/${base}"
+            if ! git cat-file -e "origin/${base}:${sentinel}" 2>/dev/null; then
+              echo "origin/${base} has no ${label} (git cat-file -e origin/${base}:${sentinel} failed); skipping build-number comparison."
+              echo "::endgroup::"
+              return 0
+            fi
+            bash scripts/bump-version.sh --check-against "origin/${base}"
+            echo "::endgroup::"
+          }
+
+          run_strict() {
+            echo "::group::Test"
+            swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+            echo "::endgroup::"
+            echo "::group::Build"
+            swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+            echo "::endgroup::"
+          }
+
+          case "$APP" in
+            cueflux)
+              cd "$ROOT/Apps/CueFlux"
+              echo "::group::Version is in sync"
+              bash scripts/bump-version.sh --check
+              echo "::endgroup::"
+              run_build_number "Apps/CueFlux/CHANGELOG.md" "Apps/CueFlux"
+              run_strict
+              echo "::group::Mojave API check"
+              bash Mojave/scripts/check-mojave-apis.sh
+              echo "::endgroup::"
+              echo "::group::Mojave core build"
+              swift build --package-path Mojave
+              echo "::endgroup::"
+              echo "::group::Mojave core tests"
+              swift test --package-path Mojave
+              echo "::endgroup::"
+              ;;
+            mkvforge)
+              cd "$ROOT/Apps/MKVForge"
+              echo "::group::Install system packages"
+              apt-get update -qq && apt-get install -y --no-install-recommends mkvtoolnix
+              echo "::endgroup::"
+              echo "::group::Version is in sync"
+              bash scripts/bump-version.sh --check
+              echo "::endgroup::"
+              run_build_number "Apps/MKVForge/CHANGELOG.md" "Apps/MKVForge"
+              echo "::group::Project files are consistent"
+              bash scripts/check-project.sh
+              echo "::endgroup::"
+              run_strict
+              ;;
+            mp4subrip)
+              cd "$ROOT/Apps/MP4SubRip"
+              echo "::group::Version is in sync"
+              bash scripts/bump-version.sh --check
+              echo "::endgroup::"
+              run_build_number "Apps/MP4SubRip/CHANGELOG.md" "Apps/MP4SubRip"
+              run_strict
+              ;;
+            pgs2srt)
+              cd "$ROOT/Apps/PGS2SRT"
+              echo "::group::Install zlib headers"
+              apt-get update && apt-get install -y zlib1g-dev
+              echo "::endgroup::"
+              echo "::group::Version is in sync"
+              bash scripts/bump-version.sh --check
+              echo "::endgroup::"
+              run_build_number "Apps/PGS2SRT/App/PGS2SRT.xcodeproj/project.pbxproj" "Apps/PGS2SRT"
+              echo "::group::Test"
+              swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+              echo "::endgroup::"
+              echo "::group::Build command-line tools"
+              swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+              echo "::endgroup::"
+              echo "::group::pgs2srt on Linux explains it needs a Mac"
+              .build/debug/pgs2srt --help | grep -q "Apple Vision"
+              set +e
+              stderr=$(.build/debug/pgs2srt sample.sup 2>&1)
+              code=$?
+              set -e
+              test "$code" -eq 1
+              echo "$stderr" | grep -q "only runs on macOS"
+              echo "::endgroup::"
+              ;;
+            mediaforgecatalog)
+              cd "$ROOT/Apps/MediaForgeCatalog"
+              echo "::group::Version is in sync"
+              bash scripts/bump-version.sh --check
+              echo "::endgroup::"
+              run_build_number "Apps/MediaForgeCatalog/CHANGELOG.md" "Apps/MediaForgeCatalog"
+              run_strict
+              ;;
+            recast)
+              cd "$ROOT/Apps/Recast"
+              echo "::group::Version is in sync"
+              bash scripts/bump-version.sh --check
+              echo "::endgroup::"
+              run_strict
+              ;;
+            mp4tomkv)
+              cd "$ROOT/Apps/MP4ToMKV"
+              echo "::group::Version is in sync"
+              bash scripts/bump-version.sh --check
+              echo "::endgroup::"
+              run_build_number "Apps/MP4ToMKV/CHANGELOG.md" "Apps/MP4ToMKV"
+              echo "::group::Mojave API check"
+              bash scripts/check-mojave-apis.sh
+              echo "::endgroup::"
+              echo "::group::Test"
+              swift test
+              echo "::endgroup::"
+              echo "::group::Build"
+              swift build
+              echo "::endgroup::"
+              ;;
+            mkvtemper)
+              cd "$ROOT"
+              echo "::group::Verify MKVTemper core"
+              ./scripts/verify-linux.sh mkvtemper
+              echo "::endgroup::"
+              ;;
+            *)
+              echo "Unknown app: ${APP}" >&2
+              exit 1
+              ;;
+          esac
