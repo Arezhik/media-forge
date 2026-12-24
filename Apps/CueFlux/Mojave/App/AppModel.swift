@@ -32,22 +32,26 @@ final class AppModel {
     var onChange: (() -> Void)?
     let commands = CommandState()
 
-    private(set) var folder: URL? { didSet { onChange?() } }
-    private(set) var folderAvailable = false { didSet { onChange?() } }
-    private(set) var rows: [ScanRow] = [] { didSet { visibleCache.invalidate(); onChange?() } }
-    private(set) var phase: Phase = .idle { didSet { onChange?() } }
+    private(set) var folder: URL? { didSet { noteFullTablePaint() } }
+    private(set) var folderAvailable = false { didSet { noteFullTablePaint() } }
+    private(set) var rows: [ScanRow] = [] { didSet { visibleCache.invalidate(); noteFullTablePaint() } }
+    private(set) var phase: Phase = .idle { didSet { noteFullTablePaint() } }
     private(set) var banner: String? { didSet { onChange?() } }
     private(set) var currentFolder = "" { didSet { onChange?() } }
     /// Off at each launch. Stays as set across rescans and folder changes until quit.
-    private(set) var optimizableOnly = false { didSet { visibleCache.invalidate(); onChange?() } }
-    var sortOrder: [KeyPathComparator<ScanRow>] { didSet { visibleCache.invalidate(); onChange?() } }
-    var selectedIDs: Set<ScanRow.ID> = [] { didSet { onChange?() } }
+    private(set) var optimizableOnly = false { didSet { visibleCache.invalidate(); noteFullTablePaint() } }
+    var sortOrder: [KeyPathComparator<ScanRow>] { didSet { visibleCache.invalidate(); noteFullTablePaint() } }
+    var selectedIDs: Set<ScanRow.ID> = [] { didSet { noteFullTablePaint() } }
     private(set) var scanChildFolders: Bool { didSet { onChange?() } }
     private(set) var originalsMode: OriginalsMode { didSet { onChange?() } }
     private(set) var cancelFinishesCurrentFile: Bool { didSet { onChange?() } }
-    private(set) var recents: [RecentFolder] = [] { didSet { onChange?() } }
-    private(set) var checks = ScanSelection() { didSet { onChange?() } }
-    private(set) var activities: [String: OptimizeActivity] = [:] { didSet { onChange?() } }
+    private(set) var recents: [RecentFolder] = [] { didSet { noteFullTablePaint() } }
+    private(set) var checks = ScanSelection() { didSet { noteFullTablePaint() } }
+    /// One assignment notifies once. `willSet` picks a full reload or a single row before that notification.
+    private(set) var activities: [String: OptimizeActivity] = [:] {
+        willSet { applyActivityPaint(from: activities, to: newValue) }
+        didSet { onChange?() }
+    }
     var showsOptimizeSheet = false { didSet { onChange?() } }
     var quitPrompt: OptimizeQuitPrompt? { didSet { onChange?() } }
     private(set) var outcome: OptimizeOutcomeBanner? { didSet { onChange?() } }
@@ -87,7 +91,7 @@ final class AppModel {
     private var optimizeOriginals: OriginalsMode = .folder
     /// Tilde-abbreviated originals destination shown on the success banner. Set only for another folder.
     private var optimizeDestinationRoot: String?
-    /// True only while `noteOptimizing` publishes a progress tick, so those refreshes coalesce.
+    /// True while a progress or verify event is applied, including `publish()`, so those refreshes coalesce.
     private var ordinaryProgressTick = false
     /// True while a scan file or progress event is applied. The finish callback stays immediate.
     private var scanProgressTick = false
@@ -788,6 +792,36 @@ final class AppModel {
         !ordinaryProgressTick && !scanProgressTick
     }
 
+    enum TablePaint: Equatable {
+        case full
+        case rows(Set<String>, recountHeader: Bool)
+    }
+
+    private var tablePaint: TablePaint = .full
+    /// While a one-row activity update is applied, scan-style full paints must not replace it.
+    private var preserveRowPaint = false
+
+    func currentTablePaint() -> TablePaint { tablePaint }
+
+    private func noteFullTablePaint() {
+        if !preserveRowPaint {
+            tablePaint = .full
+        }
+        onChange?()
+    }
+
+    private func applyActivityPaint(from old: [String: OptimizeActivity], to new: [String: OptimizeActivity]) {
+        let plan = ActivityRefreshPlanning.plan(old: old, new: new)
+        guard !plan.changedKeys.isEmpty else { return }
+        if plan.rowScoped {
+            tablePaint = .rows(plan.changedKeys, recountHeader: plan.recountHeader)
+            preserveRowPaint = true
+        } else {
+            tablePaint = .full
+            preserveRowPaint = false
+        }
+    }
+
     private func beginOptimizeActivity() {
         guard activityToken == nil else { return }
         activityToken = ProcessInfo.processInfo.beginActivity(
@@ -1159,7 +1193,6 @@ final class AppModel {
         }
         optimizeStop.reset()
         optimizeStopFlag = optimizeStop
-        activities = [:]
         failureDetails = []
         optimizedPaths = []
         movedToTrash = false
@@ -1175,9 +1208,7 @@ final class AppModel {
         beginOptimizeActivity()
         optimizeFraction = 0
         optimizeFooter = OptimizeFooter.optimizing(1, of: files.count, name: files.first?.name ?? "")
-        for file in files {
-            activities[file.pathKey] = .waiting
-        }
+        activities = OptimizeActivityMap.waiting(files.map(\.pathKey))
         publish()
         let runner = makeRunner()
         let originals = optimizeOriginals
@@ -1367,6 +1398,16 @@ final class AppModel {
 
     private func apply(_ event: OptimizeEvent) {
         runTally.noteApplied()
+        let coalesce = Self.coalescedOptimizeRefresh(event)
+        if coalesce {
+            ordinaryProgressTick = true
+        }
+        defer {
+            if coalesce {
+                ordinaryProgressTick = false
+            }
+            preserveRowPaint = false
+        }
         switch event {
         case let .update(path, activity):
             activities[nativePathKey(path)] = activity
@@ -1424,9 +1465,13 @@ final class AppModel {
         publish()
     }
 
+    /// Progress and verify ticks stay coalesced through `publish()`. Finished and failed rows do not.
+    private static func coalescedOptimizeRefresh(_ event: OptimizeEvent) -> Bool {
+        guard case let .update(_, activity) = event else { return false }
+        return ActivityRefreshPlanning.coalesces(activity)
+    }
+
     private func noteOptimizing(path: String, progress: OptimizeProgress?) {
-        ordinaryProgressTick = true
-        defer { ordinaryProgressTick = false }
         numbering.noteFile(path: path)
         let completed = numbering.completed
         optimizeFraction = OptimizeBars.windowFraction(
@@ -1455,13 +1500,19 @@ final class AppModel {
     }
 
     private func clearTransientActivities() {
+        var next = activities
+        var changed = false
         for (path, activity) in activities {
             switch activity {
             case .waiting, .optimizing, .verifying:
-                activities[path] = nil
+                next[path] = nil
+                changed = true
             case .optimized, .failed:
                 break
             }
+        }
+        if changed {
+            activities = next
         }
     }
 

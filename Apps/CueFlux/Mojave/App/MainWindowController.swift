@@ -156,7 +156,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             empty.apply(model)
         } else {
             empty.clearDefaultButton()
-            table.reload()
+            switch model.currentTablePaint() {
+            case .full:
+                table.reload()
+            case let .rows(keys, recountHeader):
+                table.reloadActivityRows(pathKeys: keys, recountHeader: recountHeader)
+            }
         }
     }
 

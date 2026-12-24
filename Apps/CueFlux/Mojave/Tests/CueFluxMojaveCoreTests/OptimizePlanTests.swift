@@ -234,6 +234,25 @@ final class OptimizePlanTests: XCTestCase {
         )
     }
 
+    func testSheetAsksForEachDriveOnce() {
+        let room = OptimizeSpace.bytesNeeded(largestFile: 1_000)
+        let alpha = file("a.mkv", .end, size: 1_000, folder: "/Volumes/Alpha")
+        let alphaAgain = file("b.mkv", .end, size: 400, folder: "/Volumes/Alpha/nested")
+        let beta = file("c.mkv", .missing, size: 100, folder: "/Volumes/Beta")
+        var calls: [String] = []
+        let sheet = OptimizeSheetBuilder.content(files: [alpha, alphaAgain, beta], originals: .folder) { url in
+            calls.append(url.path)
+            if url.path.hasPrefix("/Volumes/Beta") {
+                return DriveSnapshot(key: "beta", name: "Beta", hasTrash: true, freeBytes: room)
+            }
+            return DriveSnapshot(key: "alpha", name: "Alpha", hasTrash: true, freeBytes: room)
+        }
+        XCTAssertEqual(calls.count, 2)
+        XCTAssertEqual(sheet.drives.count, 2)
+        XCTAssertEqual(sheet.fileCount, 3)
+        XCTAssertFalse(sheet.blocked)
+    }
+
     func testUnknownFreeSpaceDoesNotBlockTheSheet() {
         let big = file("big.mkv", .end, size: 1_000)
         let unknown = OptimizeSheetBuilder.content(files: [big], originals: .folder) { _ in
