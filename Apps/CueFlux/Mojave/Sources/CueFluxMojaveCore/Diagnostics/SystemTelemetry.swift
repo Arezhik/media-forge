@@ -400,8 +400,12 @@ enum SystemCounters {
 
     private static func processDiskIO() -> (read: Int64?, written: Int64?) {
         var info = rusage_info_v4()
+        // The C buffer is rusage_info_t * (void **). Xcode 16 imports that as
+        // UnsafeMutablePointer<rusage_info_t?>. The storage is still a v4 struct.
         let result = withUnsafeMutablePointer(to: &info) { pointer -> Int32 in
-            proc_pid_rusage(getpid(), RUSAGE_INFO_V4, UnsafeMutableRawPointer(pointer))
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { rebound in
+                proc_pid_rusage(getpid(), RUSAGE_INFO_V4, rebound)
+            }
         }
         if result != 0 { return (nil, nil) }
         return (Int64(info.ri_diskio_bytesread), Int64(info.ri_diskio_byteswritten))
