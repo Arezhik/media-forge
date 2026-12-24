@@ -247,6 +247,7 @@ public struct OptimizeRunner: Sendable {
                         sink.emit(.log(line))
                     case let .failed(failure, strategy):
                         failed += 1
+                        OptimizeFailureNote.record(fileName: job.name, tag: failure.tag)
                         sink.emit(.update(path: job.url.path, activity: .failed(failure)))
                         let line = OptimizeLogLine(
                             name: job.name,

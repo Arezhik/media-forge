@@ -238,6 +238,14 @@ final class RunDiagnostics {
     private var refreshTimer: Timer?
     private var relaunchPrompt: RelaunchPromptController?
     private var tokens: [NSObjectProtocol] = []
+    /// Sleep, wake, and volume events. Not the main queue, so they still log while the window is stuck.
+    private let telemetryEvents: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "CueFlux telemetry events"
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = .utility
+        return queue
+    }()
     private let launch = UUID().uuidString
     private let launched = Date()
 
@@ -271,6 +279,9 @@ final class RunDiagnostics {
         let monitor = UnresponsiveMonitor(report: { event in RunDiagnostics.handle(event, paths: paths) })
         monitor.begin()
         self.monitor = monitor
+        LagReadout.shared.install { [weak monitor] in
+            monitor?.waiting ?? 0
+        }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             self?.refresh()
         }
@@ -281,6 +292,52 @@ final class RunDiagnostics {
         tokens.append(center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             monitor.didWake()
         })
+        observeTelemetry(on: center)
+        let telemetryQueue = DispatchQueue(label: "cueflux.telemetry", qos: .utility)
+        SystemTelemetry.shared.start(queue: telemetryQueue) { message, isWarning in
+            DebugLog.shared.record(.lifecycle, message, isWarning: isWarning)
+        }
+        SystemTelemetry.shared.installMemoryPressureSource(on: telemetryQueue)
+    }
+
+    /// Mount, sleep, and screen events on a background queue. The main-queue sleep observers stay as they are.
+    private func observeTelemetry(on center: NotificationCenter) {
+        let queue = telemetryEvents
+        func watch(_ name: Notification.Name, body: @escaping (Notification) -> Void) {
+            tokens.append(center.addObserver(forName: name, object: nil, queue: queue, using: body))
+        }
+        watch(NSWorkspace.willSleepNotification) { _ in
+            SystemTelemetry.shared.noteGoingToSleep()
+        }
+        watch(NSWorkspace.didWakeNotification) { _ in
+            SystemTelemetry.shared.noteWoke()
+        }
+        watch(NSWorkspace.screensDidSleepNotification) { _ in
+            SystemTelemetry.shared.noteScreenSleep()
+        }
+        watch(NSWorkspace.screensDidWakeNotification) { _ in
+            SystemTelemetry.shared.noteScreenWake()
+        }
+        watch(NSWorkspace.didMountNotification) { note in
+            SystemTelemetry.shared.noteVolumeMounted(Self.volumeName(from: note))
+        }
+        watch(NSWorkspace.didUnmountNotification) { note in
+            SystemTelemetry.shared.noteVolumeUnmounted(Self.volumeName(from: note))
+        }
+        watch(NSWorkspace.didRenameVolumeNotification) { note in
+            SystemTelemetry.shared.noteVolumeRenamed(Self.volumeName(from: note))
+        }
+    }
+
+    private static func volumeName(from notification: Notification) -> String {
+        guard let url = notification.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else {
+            return "unknown"
+        }
+        let name = VolumeCapacity.name(of: url)
+        if !name.isEmpty { return name }
+        let last = url.lastPathComponent
+        if !last.isEmpty { return last }
+        return "unknown"
     }
 
     /// Shows the prompt once per launch after an abnormal exit. Call once the main window is up.
@@ -301,11 +358,19 @@ final class RunDiagnostics {
         refreshTimer?.invalidate()
         refreshTimer = nil
         monitor?.end()
+        let center = NSWorkspace.shared.notificationCenter
+        for token in tokens {
+            center.removeObserver(token)
+        }
+        tokens.removeAll()
+        SystemTelemetry.shared.stop()
         ExitMarker.clear(paths)
     }
 
     func refresh() {
-        ExitMarker.refresh(snapshot(activity()), at: paths)
+        let current = activity()
+        DiagnosticsActivityMemory.shared.set(current)
+        ExitMarker.refresh(snapshot(current), at: paths)
     }
 
     private func snapshot(_ activity: String) -> RunSnapshot {
@@ -320,16 +385,17 @@ final class RunDiagnostics {
         )
     }
 
-    /// Called on the monitor's utility queue, so it reads the last activity from the marker file.
+    /// Called on the monitor's utility queue. The in-memory activity is current; `running.json` is only a fallback.
     static func handle(_ event: MonitorEvent, paths: DiagnosticsPaths) {
-        let activity = ExitMarker.read(paths.marker)?.activity ?? "unknown"
+        let marker = ExitMarker.read(paths.marker)?.activity
+        let activity = HangActivity.choose(memory: DiagnosticsActivityMemory.shared.current(), marker: marker)
         switch event {
         case let .stalled(seconds):
-            DebugLog.shared.record(.lifecycle, "Main queue unresponsive \(seconds) s; activity: \(activity)", isWarning: true)
+            DebugLog.shared.record(.lifecycle, HangActivity.unresponsive(seconds: seconds, activity: activity), isWarning: true)
         case let .markerDue(seconds):
             DebugLog.shared.record(.error, "Main queue unresponsive \(seconds) s; wrote hang marker", isError: true)
             let stamp = ISO8601DateFormatter().string(from: Date())
-            BreadcrumbText.append("Main queue unresponsive \(seconds) s at \(stamp); activity: \(activity)\n", to: paths.hang)
+            BreadcrumbText.append(HangActivity.marker(seconds: seconds, activity: activity, at: stamp), to: paths.hang)
         case let .answeredAfter(seconds):
             DebugLog.shared.record(.lifecycle, "Main queue responsive again after \(seconds) s")
         }

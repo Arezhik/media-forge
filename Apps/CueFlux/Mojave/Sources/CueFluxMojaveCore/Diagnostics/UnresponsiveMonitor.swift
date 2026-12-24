@@ -11,7 +11,7 @@ public enum MonitorEvent: Equatable {
 
 /// Watches the main queue from a utility queue. Each `sample` posts a ping; the ping's
 /// `answered` call resets the wait. Sleep is not a hang.
-public final class UnresponsiveMonitor {
+public final class UnresponsiveMonitor: @unchecked Sendable {
     public static let stallSeconds: TimeInterval = 5
     public static let markerSeconds: TimeInterval = 20
     /// A timer tick this much later than one second after the previous tick means the timer was deferred, not that the main queue is stuck.
