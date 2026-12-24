@@ -5,12 +5,13 @@
 # The app does not depend on Packages/MediaForge. release.yml is unchanged.
 name: MP4ToMKV CI
 
+# App-only paths. scripts/** changes are retested from ci.yml.
 on:
   push:
     branches: [main]
-    paths: ['Apps/MP4ToMKV/**', 'scripts/**', '.github/workflows/mp4tomkv.yml']
+    paths: ['Apps/MP4ToMKV/**', '.github/workflows/mp4tomkv.yml']
   pull_request:
-    paths: ['Apps/MP4ToMKV/**', 'scripts/**', '.github/workflows/mp4tomkv.yml']
+    paths: ['Apps/MP4ToMKV/**', '.github/workflows/mp4tomkv.yml']
 
 concurrency:
   group: mp4tomkv-${{ github.ref }}

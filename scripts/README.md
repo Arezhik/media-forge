@@ -52,3 +52,13 @@ SemVer: `patch` for a bug fix or small tweak, `minor` for a new feature, `major`
 `Apps/<App>/scripts/bump-version.sh` execs this script with that app's name and forwards every argument. `Apps/MKVForge/scripts/check-project.sh` stays an app script.
 
 The script works with macOS bash 3.2 and BSD `sed`/`awk`, and with GNU tools. The only `project.pbxproj` edits it makes are the version lines.
+
+## CI path filters
+
+An app-only change runs that app's workflow plus root `.github/workflows/ci.yml`. Root CI always tests `Packages/MediaForge` and the root umbrella on Linux and macOS.
+
+`Packages/MediaForge/**` or the root `Package.swift` does not start the app workflows. Root CI fans out the Linux test and build steps for CueFlux, MKVForge, MP4SubRip, PGS2SRT, MediaForgeCatalog, and Recast.
+
+`scripts/**` fans out those Linux steps for every app: CueFlux, MKVForge, MP4SubRip, PGS2SRT, MediaForgeCatalog, Recast, MP4ToMKV, and MKVTemper.
+
+Any other change leaves that fan-out empty. macOS universal app builds stay on each app workflow. A pull request that touches both an app and a shared path can run that app's Linux job twice. `mkvtemper.yml` still lists `scripts/verify-linux.sh` and `scripts/bump-version.sh`, so those two files can run MKVTemper twice.

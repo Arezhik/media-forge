@@ -10,12 +10,13 @@
 # Apps/PGS2SRT because they are relative to the repo root, not the working directory.
 name: PGS2SRT CI
 
+# App-only paths. Packages/MediaForge/** and scripts/** are retested from ci.yml.
 on:
   push:
     branches: [main]
-    paths: ['Apps/PGS2SRT/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/pgs2srt.yml']
+    paths: ['Apps/PGS2SRT/**', '.github/workflows/pgs2srt.yml']
   pull_request:
-    paths: ['Apps/PGS2SRT/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/pgs2srt.yml']
+    paths: ['Apps/PGS2SRT/**', '.github/workflows/pgs2srt.yml']
 
 concurrency:
   group: pgs2srt-${{ github.ref }}

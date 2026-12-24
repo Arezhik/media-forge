@@ -7,12 +7,13 @@
 # Apps/MP4SubRip because they are relative to the repo root, not the working directory.
 name: MP4SubRip CI
 
+# App-only paths. Packages/MediaForge/** and scripts/** are retested from ci.yml.
 on:
   push:
     branches: [main]
-    paths: ['Apps/MP4SubRip/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/mp4subrip.yml']
+    paths: ['Apps/MP4SubRip/**', '.github/workflows/mp4subrip.yml']
   pull_request:
-    paths: ['Apps/MP4SubRip/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/mp4subrip.yml']
+    paths: ['Apps/MP4SubRip/**', '.github/workflows/mp4subrip.yml']
 
 concurrency:
   group: mp4subrip-${{ github.ref }}

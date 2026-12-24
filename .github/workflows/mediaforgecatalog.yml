@@ -8,12 +8,13 @@
 # Apps/MediaForgeCatalog because they are relative to the repo root, not the working directory.
 name: MediaForgeCatalog CI
 
+# App-only paths. Packages/MediaForge/** and scripts/** are retested from ci.yml.
 on:
   push:
     branches: [main]
-    paths: ['Apps/MediaForgeCatalog/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/mediaforgecatalog.yml']
+    paths: ['Apps/MediaForgeCatalog/**', '.github/workflows/mediaforgecatalog.yml']
   pull_request:
-    paths: ['Apps/MediaForgeCatalog/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/mediaforgecatalog.yml']
+    paths: ['Apps/MediaForgeCatalog/**', '.github/workflows/mediaforgecatalog.yml']
 
 concurrency:
   group: mediaforgecatalog-${{ github.ref }}

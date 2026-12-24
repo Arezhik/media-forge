@@ -8,12 +8,13 @@
 # Apps/MKVForge because they are relative to the repo root, not the working directory.
 name: MKVForge CI
 
+# App-only paths. Packages/MediaForge/** and scripts/** are retested from ci.yml.
 on:
   push:
     branches: [main]
-    paths: ['Apps/MKVForge/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/mkvforge.yml']
+    paths: ['Apps/MKVForge/**', '.github/workflows/mkvforge.yml']
   pull_request:
-    paths: ['Apps/MKVForge/**', 'Packages/MediaForge/**', 'scripts/**', '.github/workflows/mkvforge.yml']
+    paths: ['Apps/MKVForge/**', '.github/workflows/mkvforge.yml']
 
 concurrency:
   group: mkvforge-${{ github.ref }}
