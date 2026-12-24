@@ -1,15 +1,19 @@
 # media-forge
 
-Monorepo for a shared Swift package, three native macOS media apps, and an internal developer catalog.
+Monorepo for a shared Swift package, multiple native macOS media apps, Mojave compatibility packages, and an internal developer catalog.
 
 - **MediaForge** (`Packages/MediaForge`) — libraries `MediaCore`, `MediaUI`, and `MediaTesting`. The package floor is macOS 15. `MediaCore` and `MediaTesting` build on Linux. `MediaUI` uses SwiftUI only where that framework is available. `MediaCore` holds `UITestingEnvironment`, `RollingLogStore`, `DebugLog` (one category set for every app), and `ProgressThrottle`. `MediaTesting` holds `UITestFixtureBuilder` and the shared XCUITest helpers under `Sources/MediaTesting/UITest` (compiled only when XCTest is available on macOS). What each app still owns is listed in `docs/phase-5-uitest-inventory.md`.
 - **Apps**
-  - `Apps/MKVForge` — MKV Forge (macOS 15). Own package, XcodeGen project, and version (0.8.2, build 11). CI: `.github/workflows/mkvforge.yml` (workflow name MKVForge CI). Release tags: `mkvforge-vX.Y.Z`.
-  - `Apps/MP4SubRip` — MP4SubRip (macOS 15). Own package, XcodeGen project, and version (0.8.1, build 11). CI: `.github/workflows/mp4subrip.yml` (workflow name MP4SubRip CI). Release tags: `mp4subrip-vX.Y.Z`.
-  - `Apps/PGS2SRT` — PGS2SRT (macOS 15). Own package, XcodeGen project, and version (0.3.1, build 8). CI: `.github/workflows/pgs2srt.yml` (workflow name PGS2SRT CI). Release tags: `pgs2srt-vX.Y.Z`.
+  - `Apps/MKVForge` — MKV Forge (macOS 15). Own package, XcodeGen project, and version (1.2.0, build 17). CI: `.github/workflows/mkvforge.yml` (workflow name MKVForge CI). Release tags: `mkvforge-vX.Y.Z`.
+  - `Apps/MP4SubRip` — MP4SubRip (macOS 15). Own package, XcodeGen project, and version (1.0.0, build 16). CI: `.github/workflows/mp4subrip.yml` (workflow name MP4SubRip CI). Release tags: `mp4subrip-vX.Y.Z`.
+  - `Apps/PGS2SRT` — PGS2SRT (macOS 15). Own package, XcodeGen project, and version (1.0.0, build 12). CI: `.github/workflows/pgs2srt.yml` (workflow name PGS2SRT CI). Release tags: `pgs2srt-vX.Y.Z`.
+  - `Apps/CueFlux` — CueFlux (macOS 15), including the Mojave compatibility package in `Apps/CueFlux/Mojave`. CI: `.github/workflows/cueflux.yml`. Release tags: `cueflux-vX.Y.Z`.
+  - `Apps/Recast` — Recast (macOS 15). CI: `.github/workflows/recast.yml`. Release tags: `recast-vX.Y.Z`.
+  - `Apps/MKVTemper` — MKVTemper (macOS 15 app; core remains macOS 10.14-compatible). CI: `.github/workflows/mkvtemper.yml`. Release tags: `mkvtemper-vX.Y.Z`.
+  - `Apps/MP4ToMKV` — Mojave compatibility package and Xcode project.
   - `Apps/MediaForgeCatalog` — MediaForgeCatalog (macOS 15). Internal developer catalog. Not shipped and not released. Version 0.1.0 (build 1). CI: `.github/workflows/mediaforgecatalog.yml`.
 
-Every app targets macOS 15. Each app keeps its own semver, build number, and tag (`mkvforge-vX.Y.Z` for MKV Forge, `mp4subrip-vX.Y.Z` for MP4SubRip, `pgs2srt-vX.Y.Z` for PGS2SRT).
+Modern apps target macOS 15 and keep their own semver, build number, and tag. The Mojave targets are `Apps/CueFlux/Mojave` and `Apps/MP4ToMKV`; their compatibility checks are run by the shared verifier.
 
 `.github/workflows/release.yml` publishes those tags on this repo's single Releases page. It runs on a push to `main` after a version bump (path filters: `Apps/<app>/**`, `Packages/MediaForge/**`, and the workflow file) and from Actions → Run workflow (`app`: `all`, `mkvforge`, `mp4subrip`, or `pgs2srt`). It does not run on pull requests. An app is skipped when `<app>-v<version>` already exists. The asset is `<App>-<version>-universal.zip`. Notes are that version's CHANGELOG section. PGS2SRT has no CHANGELOG.
 
@@ -44,13 +48,13 @@ Shared checks, from the repo root:
 ```bash
 ./scripts/verify-linux.sh                  # MediaForge, the umbrella, then all apps
 ./scripts/verify-linux.sh package          # MediaForge and the umbrella only
-./scripts/verify-linux.sh mkvforge         # one of: mkvforge, mp4subrip, pgs2srt, mediaforgecatalog
+./scripts/verify-linux.sh mkvforge         # one of: mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, mkvtemper, mp4tomkv
 ./scripts/bump-version.sh mkvforge --check
 ./scripts/bump-version.sh mp4subrip --current
 ./scripts/bump-version.sh pgs2srt --check-against origin/main
 ```
 
-`<app>` is exactly `mkvforge`, `mp4subrip`, `pgs2srt`, or `mediaforgecatalog` (the catalog is internal and is not released). A bump is `./scripts/bump-version.sh <app> patch|minor|major`. Every bump also adds 1 to the build number. Docs-only and CI-only PRs don't bump. Tags stay per app (`mkvforge-vX.Y.Z`, `mp4subrip-vX.Y.Z`, `pgs2srt-vX.Y.Z`), never a bare `vX.Y.Z`. PGS2SRT has no `CHANGELOG.md`. `--check` still requires `project.pbxproj` and `App/project.yml` to agree, and the script does not create a changelog. `--check-against` allows an unchanged version and build. The build must rise when the version changes, and the build must not go down.
+`<app>` is exactly `mkvforge`, `mp4subrip`, `pgs2srt`, `cueflux`, `mediaforgecatalog`, `recast`, `mkvtemper`, or `mp4tomkv`. The catalog is internal and is not released. A bump is `./scripts/bump-version.sh <app> patch|minor|major`. Every bump also adds 1 to the build number. Docs-only and CI-only PRs don't bump. Tags stay per app (`mkvforge-vX.Y.Z`, `mp4subrip-vX.Y.Z`, `pgs2srt-vX.Y.Z`, `cueflux-vX.Y.Z`, `recast-vX.Y.Z`, `mkvtemper-vX.Y.Z`), never a bare `vX.Y.Z`. PGS2SRT has no `CHANGELOG.md`. `--check` still requires `project.pbxproj` and `App/project.yml` to agree, and the script does not create a changelog. `--check-against` allows an unchanged version and build. The build must rise when the version changes, and the build must not go down.
 
 The same commands work from an app directory. `Apps/<App>/scripts/verify-linux.sh` and `bump-version.sh` forward to the root scripts. `Apps/MKVForge/scripts/check-project.sh` stays there.
 
