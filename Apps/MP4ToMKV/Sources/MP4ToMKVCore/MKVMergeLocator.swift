@@ -19,6 +19,44 @@ public enum MKVMergeLocator {
         )
     }
 
+    public enum FFmpegToolLocator {
+        public static let fixedFolders = ["/opt/homebrew/bin", "/usr/local/bin"]
+
+        public static func locateInstalled(_ executableName: String) -> String? {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: "/Applications")) ?? []
+            return locate(
+                executableName,
+                executableExists: { FileManager.default.isExecutableFile(atPath: $0) },
+                applications: names,
+                searchPath: ProcessInfo.processInfo.environment["PATH"] ?? ""
+            )
+        }
+
+        public static func locate(
+            _ executableName: String,
+            executableExists: (String) -> Bool,
+            applications: [String],
+            searchPath: String
+        ) -> String? {
+            for folder in fixedFolders {
+                let path = (folder as NSString).appendingPathComponent(executableName)
+                if executableExists(path) { return path }
+            }
+            for name in applications {
+                guard name.hasPrefix("FFmpeg"), (name as NSString).pathExtension.lowercased() == "app" else {
+                    continue
+                }
+                let path = "/Applications/\(name)/Contents/MacOS/\(executableName)"
+                if executableExists(path) { return path }
+            }
+            for directory in searchPath.split(separator: ":", omittingEmptySubsequences: true) {
+                let path = (String(directory) as NSString).appendingPathComponent(executableName)
+                if executableExists(path) { return path }
+            }
+            return nil
+        }
+    }
+
     public static func locate(
         executableExists: (String) -> Bool,
         applications: [String],

@@ -42,4 +42,27 @@ final class MKVMergeLocatorTests: XCTestCase {
         )
         XCTAssertNil(found)
     }
+
+    func testFFmpegToolsSearchHomebrewThenApplicationThenPath() {
+        var seen: [String] = []
+        let found = MKVMergeLocator.FFmpegToolLocator.locate(
+            "ffprobe",
+            executableExists: { path in
+                seen.append(path)
+                return path == "/usr/bin/ffprobe"
+            },
+            applications: ["Other.app", "FFmpeg.app"],
+            searchPath: "/usr/bin"
+        )
+        XCTAssertEqual(found, "/usr/bin/ffprobe")
+        XCTAssertEqual(
+            seen,
+            [
+                "/opt/homebrew/bin/ffprobe",
+                "/usr/local/bin/ffprobe",
+                "/Applications/FFmpeg.app/Contents/MacOS/ffprobe",
+                "/usr/bin/ffprobe"
+            ]
+        )
+    }
 }
