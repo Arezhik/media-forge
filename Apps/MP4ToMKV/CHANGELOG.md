@@ -8,7 +8,7 @@ Every merged PR that changes the app bumps the version with `scripts/bump-versio
 
 ## [1.1.0] - 2026-12-24 (build 2)
 ### Added
-- Extract discrete EIA-608 (`c608`) subtitle tracks to SRT during conversion and include matching sibling SRT sidecars in the output MKV (#190).
+- Extract discrete EIA-608 (`c608`) subtitle tracks to SRT during conversion and include matching sibling SRT sidecars in the output MKV; allow stopping an active conversion batch (#190).
 
 ## [1.0.0] - 2026-12-22 (build 1)
 ### Added

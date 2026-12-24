@@ -3,6 +3,7 @@ import Foundation
 public enum ConversionStatus: Equatable, Sendable {
     case converted(output: URL, backup: URL)
     case failed(String)
+    case cancelled
 }
 
 public struct BatchFileResult: Equatable, Sendable {
@@ -85,18 +86,29 @@ public struct FileConverter {
     public var run: (String, [String]) throws -> ToolCommandResult
     private let manager: FileManager
     private let locateTool: (String) -> String?
+    private let usesDefaultRunner: Bool
 
     public init(
-        run: @escaping (String, [String]) throws -> ToolCommandResult = ToolCommand.run,
+        run: ((String, [String]) throws -> ToolCommandResult)? = nil,
         manager: FileManager = .default,
         locateTool: @escaping (String) -> String? = { MKVMergeLocator.FFmpegToolLocator.locateInstalled($0) }
     ) {
-        self.run = run
+        self.run = run ?? { executable, arguments in
+            try ToolCommand.run(executable: executable, arguments: arguments)
+        }
         self.manager = manager
         self.locateTool = locateTool
+        self.usesDefaultRunner = run == nil
     }
 
-    public func convert(file: URL, sourceRoot: URL, backupRoot: URL, mkvmergePath: String) -> ConversionStatus {
+    public func convert(
+        file: URL,
+        sourceRoot: URL,
+        backupRoot: URL,
+        mkvmergePath: String,
+        cancellation: ConversionCancellation? = nil
+    ) -> ConversionStatus {
+        if cancellation?.isCancelled == true { return .cancelled }
         let ext = file.pathExtension
         let isMovie = ext.compare("mp4", options: [.caseInsensitive]) == .orderedSame
             || ext.compare("m4v", options: [.caseInsensitive]) == .orderedSame
@@ -116,12 +128,18 @@ public struct FileConverter {
         let tracks: [C608SubtitleTrack]
         if let ffprobePath = locateTool("ffprobe") {
             do {
-                let result = try run(ffprobePath, C608SubtitleProbe.arguments(inputPath: file.path))
+                let result = try runTool(
+                    ffprobePath,
+                    C608SubtitleProbe.arguments(inputPath: file.path),
+                    cancellation: cancellation
+                )
+                if cancellation?.isCancelled == true { return .cancelled }
                 guard result.status == 0 else {
                     return .failed("ffprobe exited with status \(result.status).")
                 }
                 tracks = try C608SubtitleProbe.tracks(from: result.standardOutput)
             } catch {
+                if cancellation?.isCancelled == true { return .cancelled }
                 return .failed("The file's subtitle tracks could not be checked.")
             }
         } else {
@@ -146,17 +164,20 @@ public struct FileConverter {
                 temporarySubtitles.append(subtitleURL)
                 let extraction: ToolCommandResult
                 do {
-                    extraction = try run(
+                    extraction = try runTool(
                         ffmpegPath,
                         C608SubtitleExtraction.arguments(
                             inputPath: file.path,
                             track: track,
                             outputPath: subtitleURL.path
-                        )
+                        ),
+                        cancellation: cancellation
                     )
                 } catch {
+                    if cancellation?.isCancelled == true { return .cancelled }
                     return .failed("ffmpeg could not be started for c608 extraction.")
                 }
+                if cancellation?.isCancelled == true { return .cancelled }
                 guard extraction.status == 0, (byteCount(subtitleURL) ?? 0) > 0 else {
                     return .failed("ffmpeg could not extract a c608 subtitle track.")
                 }
@@ -182,12 +203,17 @@ public struct FileConverter {
 
         let result: ToolCommandResult
         do {
-            result = try run(mkvmergePath, arguments)
+            result = try runTool(mkvmergePath, arguments, cancellation: cancellation)
         } catch {
             remove(tempURL)
+            if cancellation?.isCancelled == true { return .cancelled }
             return .failed("mkvmerge could not be started.")
         }
 
+        if cancellation?.isCancelled == true {
+            remove(tempURL)
+            return .cancelled
+        }
         let size = byteCount(tempURL)
         if !RemuxValidation.isAccepted(exitStatus: result.status, outputByteCount: size) {
             remove(tempURL)
@@ -213,6 +239,12 @@ public struct FileConverter {
             return .failed("The original could not be moved to the backup folder.")
         }
 
+        if cancellation?.isCancelled == true {
+            try? manager.moveItem(at: backupURL, to: file)
+            remove(tempURL)
+            return .cancelled
+        }
+
         do {
             try manager.moveItem(at: tempURL, to: finalURL)
         } catch {
@@ -228,10 +260,12 @@ public struct FileConverter {
         files: [URL],
         sourceRoot: URL,
         backupRoot: URL,
-        mkvmergePath: String
+        mkvmergePath: String,
+        cancellation: ConversionCancellation? = nil
     ) -> [BatchFileResult] {
         var results: [BatchFileResult] = []
         for file in files {
+            if cancellation?.isCancelled == true { break }
             results.append(
                 BatchFileResult(
                     file: file,
@@ -239,7 +273,8 @@ public struct FileConverter {
                         file: file,
                         sourceRoot: sourceRoot,
                         backupRoot: backupRoot,
-                        mkvmergePath: mkvmergePath
+                        mkvmergePath: mkvmergePath,
+                        cancellation: cancellation
                     )
                 )
             )
@@ -256,6 +291,17 @@ public struct FileConverter {
     private func remove(_ url: URL) {
         guard manager.fileExists(atPath: url.path) else { return }
         try? manager.removeItem(at: url)
+    }
+
+    private func runTool(
+        _ executable: String,
+        _ arguments: [String],
+        cancellation: ConversionCancellation?
+    ) throws -> ToolCommandResult {
+        if usesDefaultRunner {
+            return try ToolCommand.run(executable: executable, arguments: arguments, cancellation: cancellation)
+        }
+        return try run(executable, arguments)
     }
 
     private func sidecarLanguage(for sidecar: URL, source: URL) -> String? {

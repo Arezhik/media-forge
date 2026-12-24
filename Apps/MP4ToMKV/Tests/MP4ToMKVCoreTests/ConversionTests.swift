@@ -182,6 +182,18 @@ final class ConversionTests: XCTestCase {
         XCTAssertEqual(String(data: result.standardOutput, encoding: .utf8), "hello\n")
     }
 
+    func testToolCommandCancellationStopsRunningProcess() {
+        let cancellation = ConversionCancellation()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) {
+            cancellation.cancel()
+        }
+        XCTAssertThrowsError(
+            try ToolCommand.run(executable: "/bin/sleep", arguments: ["10"], cancellation: cancellation)
+        ) { error in
+            XCTAssertTrue(error is CancellationError)
+        }
+    }
+
     func testMatchingSRTSidecarsAreAddedAndUnrelatedSidecarsAreIgnored() throws {
         let file = try write(Data("mp4".utf8), to: "Movie.mp4")
         let english = try write(Data("english".utf8), to: "Movie.eng.srt")
@@ -260,6 +272,57 @@ final class ConversionTests: XCTestCase {
         )
         XCTAssertTrue(remuxArguments.contains(sidecar.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: sidecar.path))
+    }
+
+    func testCancellingCurrentCommandLeavesOriginalInPlace() throws {
+        let original = try write(Data("mp4".utf8), to: "Movie.mp4")
+        let cancellation = ConversionCancellation()
+        let converter = makeConverter(run: { _, arguments in
+            try Data("partial".utf8).write(to: URL(fileURLWithPath: arguments[1]))
+            cancellation.cancel()
+            return ToolCommandResult(status: 0, standardOutput: Data(), standardError: Data())
+        })
+
+        let status = converter.convert(
+            file: original,
+            sourceRoot: source,
+            backupRoot: backup,
+            mkvmergePath: "/usr/bin/mkvmerge",
+            cancellation: cancellation
+        )
+
+        XCTAssertEqual(status, .cancelled)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: source.appendingPathComponent("Movie.mkv").path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backup.path), [])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: source.path), ["Movie.mp4"])
+    }
+
+    func testCancellingBatchDoesNotStartLaterFiles() throws {
+        let current = try write(Data("one".utf8), to: "One.mp4")
+        let waiting = try write(Data("two".utf8), to: "Two.mp4")
+        let cancellation = ConversionCancellation()
+        var commandsRun = 0
+        let converter = makeConverter(run: { _, arguments in
+            commandsRun += 1
+            try Data("partial".utf8).write(to: URL(fileURLWithPath: arguments[1]))
+            cancellation.cancel()
+            return ToolCommandResult(status: 0, standardOutput: Data(), standardError: Data())
+        })
+
+        let results = converter.convertAll(
+            files: [current, waiting],
+            sourceRoot: source,
+            backupRoot: backup,
+            mkvmergePath: "/usr/bin/mkvmerge",
+            cancellation: cancellation
+        )
+
+        XCTAssertEqual(results.map(\.status), [.cancelled])
+        XCTAssertEqual(commandsRun, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: current.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: waiting.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backup.path), [])
     }
 
     func testC608TracksAreExtractedAndMuxedAlongsideSidecars() throws {
