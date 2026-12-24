@@ -221,40 +221,36 @@ final class ConversionTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: defaultSubtitle.path))
     }
 
-    func testMissingFFprobeDoesNotBlockFileWithoutC608OrSidecars() throws {
+    func testMissingFFprobeFailsWithoutTouchingSourceOrExistingOutput() throws {
         let file = try write(Data("mp4".utf8), to: "Movie.mp4")
-        var remuxArguments: [String] = []
+        let existingOutput = try write(Data("keep".utf8), to: "Movie.mkv")
         let converter = makeConverter(
             locateTool: { _ in nil },
-            run: { executable, arguments in
-                XCTAssertEqual(executable, "/usr/bin/mkvmerge")
-                remuxArguments = arguments
-                try Data("mkv".utf8).write(to: URL(fileURLWithPath: arguments[1]))
+            run: { _, _ in
+                XCTFail("No conversion command should run when ffprobe is unavailable")
                 return ToolCommandResult(status: 0, standardOutput: Data(), standardError: Data())
             }
         )
 
         let status = converter.convert(file: file, sourceRoot: source, backupRoot: backup, mkvmergePath: "/usr/bin/mkvmerge")
 
-        XCTAssertEqual(
-            status,
-            .converted(
-                output: source.appendingPathComponent("Movie.mkv"),
-                backup: backup.appendingPathComponent("Movie.mp4")
-            )
-        )
-        XCTAssertEqual(remuxArguments.count, 3)
-        XCTAssertEqual(remuxArguments[2], file.path)
+        guard case .failed(let message) = status else {
+            return XCTFail("expected missing ffprobe failure, got \(status)")
+        }
+        XCTAssertTrue(message.contains("ffprobe"))
+        XCTAssertEqual(try Data(contentsOf: file), Data("mp4".utf8))
+        XCTAssertEqual(try Data(contentsOf: existingOutput), Data("keep".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backup.path), [])
     }
 
-    func testMissingFFprobeStillAddsMatchingSidecar() throws {
+    func testMissingFFprobeLeavesMatchingSidecarUntouched() throws {
         let file = try write(Data("mp4".utf8), to: "Movie.mp4")
         let sidecar = try write(Data("subtitle".utf8), to: "Movie.eng.srt")
+        let existingOutput = try write(Data("keep".utf8), to: "Movie.mkv")
         var remuxArguments: [String] = []
         let converter = makeConverter(
             locateTool: { _ in nil },
             run: { executable, arguments in
-                XCTAssertEqual(executable, "/usr/bin/mkvmerge")
                 remuxArguments = arguments
                 try Data("mkv".utf8).write(to: URL(fileURLWithPath: arguments[1]))
                 return ToolCommandResult(status: 0, standardOutput: Data(), standardError: Data())
@@ -263,15 +259,13 @@ final class ConversionTests: XCTestCase {
 
         let status = converter.convert(file: file, sourceRoot: source, backupRoot: backup, mkvmergePath: "/usr/bin/mkvmerge")
 
-        XCTAssertEqual(
-            status,
-            .converted(
-                output: source.appendingPathComponent("Movie.mkv"),
-                backup: backup.appendingPathComponent("Movie.mp4")
-            )
-        )
-        XCTAssertTrue(remuxArguments.contains(sidecar.path))
+        guard case .failed = status else {
+            return XCTFail("expected missing ffprobe failure, got \(status)")
+        }
+        XCTAssertTrue(remuxArguments.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: file), Data("mp4".utf8))
         XCTAssertTrue(FileManager.default.fileExists(atPath: sidecar.path))
+        XCTAssertEqual(try Data(contentsOf: existingOutput), Data("keep".utf8))
     }
 
     func testCancellingCurrentCommandLeavesOriginalInPlace() throws {
@@ -398,6 +392,7 @@ final class ConversionTests: XCTestCase {
     func testC608WithoutFFmpegFailsButKeepsOriginalAndSidecar() throws {
         let original = try write(Data("mp4".utf8), to: "Movie.mp4")
         let sidecar = try write(Data("subtitle".utf8), to: "Movie.srt")
+        let existingOutput = try write(Data("keep".utf8), to: "Movie.mkv")
         let probe = Data(#"{"streams":[{"codec_tag_string":"c608"}]}"#.utf8)
         let converter = makeConverter(
             probeData: probe,
@@ -415,7 +410,8 @@ final class ConversionTests: XCTestCase {
         }
         XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: sidecar.path))
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: source.path).sorted(), ["Movie.mp4", "Movie.srt"])
+        XCTAssertEqual(try Data(contentsOf: existingOutput), Data("keep".utf8))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: source.path).sorted(), ["Movie.mkv", "Movie.mp4", "Movie.srt"])
     }
 
     private func successRun(

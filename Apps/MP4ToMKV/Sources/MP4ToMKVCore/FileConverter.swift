@@ -91,7 +91,7 @@ public struct FileConverter {
     public init(
         run: ((String, [String]) throws -> ToolCommandResult)? = nil,
         manager: FileManager = .default,
-        locateTool: @escaping (String) -> String? = { MKVMergeLocator.FFmpegToolLocator.locateInstalled($0) }
+        locateTool: @escaping (String) -> String? = { MKVMergeLocator.FFmpegToolLocator.locateBundledOrInstalled($0) }
     ) {
         self.run = run ?? { executable, arguments in
             try ToolCommand.run(executable: executable, arguments: arguments)
@@ -140,10 +140,10 @@ public struct FileConverter {
                 tracks = try C608SubtitleProbe.tracks(from: result.standardOutput)
             } catch {
                 if cancellation?.isCancelled == true { return .cancelled }
-                return .failed("The file's subtitle tracks could not be checked.")
+                return .failed("ffprobe could not inspect the file's subtitle tracks.")
             }
         } else {
-            tracks = []
+            return .failed(MKVMergeLocator.missingFFprobeMessage)
         }
 
         let ffmpegPath: String?
@@ -151,7 +151,7 @@ public struct FileConverter {
             ffmpegPath = nil
         } else {
             guard let path = locateTool("ffmpeg") else {
-                return .failed("ffmpeg was not found. Install ffmpeg to extract c608 subtitles.")
+                return .failed(MKVMergeLocator.missingFFmpegMessage)
             }
             ffmpegPath = path
         }

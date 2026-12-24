@@ -65,4 +65,42 @@ final class MKVMergeLocatorTests: XCTestCase {
             ]
         )
     }
+
+    func testBundledFFmpegToolIsPreferredOverInstalledCopy() {
+        var installedLookupCalled = false
+        let found = MKVMergeLocator.FFmpegToolLocator.locate(
+            "ffmpeg",
+            bundledToolsDirectory: "/Bundle/Contents/Resources/Tools",
+            executableExists: { $0 == "/Bundle/Contents/Resources/Tools/ffmpeg" },
+            installedExecutable: {
+                installedLookupCalled = true
+                return "/usr/local/bin/ffmpeg"
+            }
+        )
+
+        XCTAssertEqual(found, "/Bundle/Contents/Resources/Tools/ffmpeg")
+        XCTAssertFalse(installedLookupCalled)
+    }
+
+    func testInstalledFFmpegToolIsFallbackWhenBundledCopyIsMissing() {
+        let found = MKVMergeLocator.FFmpegToolLocator.locate(
+            "ffprobe",
+            bundledToolsDirectory: "/Bundle/Contents/Resources/Tools",
+            executableExists: { _ in false },
+            installedExecutable: { "/opt/homebrew/bin/ffprobe" }
+        )
+
+        XCTAssertEqual(found, "/opt/homebrew/bin/ffprobe")
+    }
+
+    func testMissingBundledAndInstalledFFmpegToolsReturnsNil() {
+        let found = MKVMergeLocator.FFmpegToolLocator.locate(
+            "ffprobe",
+            bundledToolsDirectory: "/Bundle/Contents/Resources/Tools",
+            executableExists: { _ in false },
+            installedExecutable: { nil }
+        )
+
+        XCTAssertNil(found)
+    }
 }

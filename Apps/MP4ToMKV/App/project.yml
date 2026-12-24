@@ -40,18 +40,26 @@ targets:
         includes:
           - "*.swift"
           - Info.plist
-    # App Sandbox stays off. A sandboxed app cannot launch the user's mkvmerge
-    # or write the new MKV beside the original. Nothing is bundled.
+      - path: ../ThirdPartyNotices.txt
+        buildPhase: resources
+    # App Sandbox stays off. mkvmerge remains external, and conversions write
+    # beside the source; the small LGPL FFmpeg tools are bundled in Resources.
     dependencies:
       - package: CorePackage
         product: MP4ToMKVCore
+    postBuildScripts:
+      - name: Bundle LGPL FFmpeg tools
+        basedOnDependencyAnalysis: false
+        shellPath: /bin/bash
+        script: |
+          "${SRCROOT}/../scripts/build-ffmpeg-tools.sh"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.arezhik.MP4ToMKV
         PRODUCT_NAME: MP4ToMKV
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Info.plist
-        # Version: the first release is 1.0.0 (1).
+        # Version is updated by scripts/bump-version.sh.
         MARKETING_VERSION: "1.1.0"
         CURRENT_PROJECT_VERSION: "2"
         ENABLE_APP_SANDBOX: NO
