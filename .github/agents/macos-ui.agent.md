@@ -36,6 +36,7 @@ description: Implement approved native macOS SwiftUI layouts and accessibility p
 - CueFlux Mojave is separate: use macOS 10.14 AppKit APIs only, with no SwiftUI and no newer symbols.
 - Read the relevant root and per-app `AGENTS.md` rules before implementation.
 - Never hand-edit `project.pbxproj`; update `project.yml` and regenerate with the repository verification scripts.
+- When an app change requires a version bump, use `scripts/bump-version.sh <app>` from the repository root; docs-only changes do not need a bump.
 
 ## How To Respond
 
