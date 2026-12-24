@@ -81,10 +81,14 @@ if ! grep -q "GNU Lesser General Public" <<< "$license_output" || \
     printf '%s\n' "$license_output" >&2
     exit 1
 fi
-if ! "$SourceDirectory/ffmpeg" -decoders 2>&1 | grep -q "cc_dec" || \
-   ! "$SourceDirectory/ffmpeg" -encoders 2>&1 | grep -q "srt" || \
-   ! "$SourceDirectory/ffprobe" -demuxers 2>&1 | grep -q "mov,mp4" || \
-   ! "$SourceDirectory/ffmpeg" -protocols 2>&1 | grep -q "^  file$"; then
+decoder_output="$("$SourceDirectory/ffmpeg" -decoders 2>&1)"
+encoder_output="$("$SourceDirectory/ffmpeg" -encoders 2>&1)"
+demuxer_output="$("$SourceDirectory/ffprobe" -demuxers 2>&1)"
+protocol_output="$("$SourceDirectory/ffmpeg" -protocols 2>&1)"
+if ! grep -q "cc_dec" <<< "$decoder_output" || \
+   ! grep -q "srt" <<< "$encoder_output" || \
+   ! grep -q "mov,mp4" <<< "$demuxer_output" || \
+   ! grep -q "^  file$" <<< "$protocol_output"; then
     echo "FFmpeg tools are missing a required c608, MOV, SRT or file-protocol component." >&2
     exit 1
 fi

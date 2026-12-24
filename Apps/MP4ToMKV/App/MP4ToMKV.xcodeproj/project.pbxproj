@@ -10,6 +10,7 @@
 		2524F1410184B61150CA2683 /* Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D93F243234A69499928E4CC /* Support.swift */; };
 		5DAED160608516CF2E9A9708 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E19C831CCD0912617EC9460 /* AppDelegate.swift */; };
 		85B9E9589B17BB21DACEDB4F /* MP4ToMKVCore in Frameworks */ = {isa = PBXBuildFile; productRef = B77DC85F25F8185CC185AEF1 /* MP4ToMKVCore */; };
+		8CE07595681F008AF2431317 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5E96815809815499DC5DFB49 /* ThirdPartyNotices.txt */; };
 		954C6EA2ED0CF58781B6AB37 /* MainWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 848775D9BAAB140F47E00DF0 /* MainWindowController.swift */; };
 		E3FE4582F26A220EECE89BCA /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45867A0F26A47DB4F2F6FBEC /* main.swift */; };
 /* End PBXBuildFile section */
@@ -18,6 +19,7 @@
 		3D93F243234A69499928E4CC /* Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Support.swift; sourceTree = "<group>"; };
 		45867A0F26A47DB4F2F6FBEC /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		5E19C831CCD0912617EC9460 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		5E96815809815499DC5DFB49 /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
 		66FC6030F0B5EA1C692663D6 /* MP4ToMKV */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MP4ToMKV; path = ..; sourceTree = SOURCE_ROOT; };
 		6BFE7BB250220CEC82D3E159 /* MP4ToMKV.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MP4ToMKV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		848775D9BAAB140F47E00DF0 /* MainWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowController.swift; sourceTree = "<group>"; };
@@ -69,9 +71,19 @@
 			isa = PBXGroup;
 			children = (
 				99D69CED61587E421EA0426A /* App */,
+				F51F31E5DD5CF842B70C3E5D /* MP4ToMKV */,
 				5887C391433BEFBF5E5C8B38 /* Packages */,
 				B01D1F0FDC9A680F80E3A7B5 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		F51F31E5DD5CF842B70C3E5D /* MP4ToMKV */ = {
+			isa = PBXGroup;
+			children = (
+				5E96815809815499DC5DFB49 /* ThirdPartyNotices.txt */,
+			);
+			name = MP4ToMKV;
+			path = ..;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -82,7 +94,9 @@
 			buildConfigurationList = 157E21CDBC4409740D4CFA8A /* Build configuration list for PBXNativeTarget "MP4ToMKV" */;
 			buildPhases = (
 				C6FFBDCA5228BB94D0BCCCC4 /* Sources */,
+				A01D40C0D3755756A89CDAA1 /* Resources */,
 				901AD2B0FCCC209589D5BD48 /* Frameworks */,
+				D467E8ED22C5BD43A5D57832 /* Bundle LGPL FFmpeg tools */,
 			);
 			buildRules = (
 			);
@@ -131,6 +145,39 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A01D40C0D3755756A89CDAA1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8CE07595681F008AF2431317 /* ThirdPartyNotices.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		D467E8ED22C5BD43A5D57832 /* Bundle LGPL FFmpeg tools */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle LGPL FFmpeg tools";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/../scripts/build-ffmpeg-tools.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		C6FFBDCA5228BB94D0BCCCC4 /* Sources */ = {
