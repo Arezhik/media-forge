@@ -44,7 +44,7 @@ final class RemuxCommandTests: XCTestCase {
             try RemuxCommand.arguments(
                 output: "/tmp/Movie.mkv",
                 input: "/tmp/Movie.mp4",
-                subtitleInputs: [RemuxSubtitleInput(url: URL(fileURLWithPath: "Movie.srt"))]
+                subtitleInputs: [RemuxSubtitleInput(url: URL(string: "Movie.srt")!)]
             )
         )
     }

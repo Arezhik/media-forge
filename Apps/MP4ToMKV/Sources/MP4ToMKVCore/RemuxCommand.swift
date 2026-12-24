@@ -47,8 +47,10 @@ public enum RemuxCommand {
     }
 
     private static func requireAbsolute(_ paths: [String]) throws {
-        for path in paths where !path.hasPrefix("/") {
-            throw RemuxCommandError.relativePath(path)
+        for path in paths {
+            guard (path as NSString).isAbsolutePath else {
+                throw RemuxCommandError.relativePath(path)
+            }
         }
     }
 }
