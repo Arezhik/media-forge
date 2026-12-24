@@ -73,4 +73,52 @@ final class ActivityRefreshPlanningTests: XCTestCase {
         XCTAssertTrue(burst.rowScoped)
         XCTAssertFalse(burst.recountHeader)
     }
+
+    func testWaitingThenProgressBeforeRedrawStaysFull() {
+        var pending = PendingTableRedraw(scope: .rows([], recountHeader: false))
+        pending.resetFull()
+        let waiting = OptimizeActivityMap.waiting(["a", "b", "c"])
+        pending.note(plan: ActivityRefreshPlanning.plan(old: [:], new: waiting))
+        var optimizing = waiting
+        optimizing["b"] = .optimizing(nil)
+        pending.note(plan: ActivityRefreshPlanning.plan(old: waiting, new: optimizing))
+        XCTAssertEqual(pending.take(), .full)
+    }
+
+    func testFinishedFileRedrawsTheWholeTable() {
+        var pending = PendingTableRedraw(scope: .rows(["a"], recountHeader: false))
+        let old = ["a": OptimizeActivity.optimizing(nil), "b": OptimizeActivity.waiting]
+        var done = old
+        done["a"] = .optimized
+        pending.note(plan: ActivityRefreshPlanning.plan(old: old, new: done))
+        XCTAssertEqual(pending.take(), .full)
+    }
+
+    func testFailedFileRedrawsTheWholeTable() {
+        var pending = PendingTableRedraw(scope: .rows(["a"], recountHeader: false))
+        let old = ["a": OptimizeActivity.verifying]
+        let failed = ["a": OptimizeActivity.failed(OptimizeFailure.mkclean(code: 2))]
+        pending.note(plan: ActivityRefreshPlanning.plan(old: old, new: failed))
+        XCTAssertEqual(pending.take(), .full)
+    }
+
+    func testProgressTickRedrawsOnlyTheChangedRow() {
+        var pending = PendingTableRedraw(scope: .rows([], recountHeader: false))
+        let old = ["a": OptimizeActivity.waiting, "b": OptimizeActivity.waiting]
+        var next = old
+        next["a"] = .optimizing(nil)
+        pending.note(plan: ActivityRefreshPlanning.plan(old: old, new: next))
+        var verifying = next
+        verifying["a"] = .verifying
+        pending.note(plan: ActivityRefreshPlanning.plan(old: next, new: verifying))
+        XCTAssertEqual(pending.take(), .rows(["a"], recountHeader: false))
+    }
+
+    func testRowRequestsMergeUntilDrawn() {
+        var pending = PendingTableRedraw(scope: .rows([], recountHeader: false))
+        pending.noteRows(["a"], recountHeader: false)
+        pending.noteRows(["b"], recountHeader: true)
+        XCTAssertEqual(pending.take(), .rows(["a", "b"], recountHeader: true))
+        XCTAssertEqual(pending.take(), .rows([], recountHeader: false))
+    }
 }

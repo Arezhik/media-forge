@@ -797,15 +797,24 @@ final class AppModel {
         case rows(Set<String>, recountHeader: Bool)
     }
 
-    private var tablePaint: TablePaint = .full
-    /// While a one-row activity update is applied, scan-style full paints must not replace it.
+    /// Grows until the window draws it. A full request is not replaced by a later progress tick.
+    private var pendingRedraw = PendingTableRedraw()
+    /// While a progress or verify row update is applied, follow-up edits in that change stay row-scoped.
+    /// Finished and failed assignments clear this so status and checks reload the whole list.
     private var preserveRowPaint = false
 
-    func currentTablePaint() -> TablePaint { tablePaint }
+    func currentTablePaint() -> TablePaint {
+        switch pendingRedraw.take() {
+        case .full:
+            return .full
+        case let .rows(keys, recountHeader):
+            return .rows(keys, recountHeader: recountHeader)
+        }
+    }
 
     private func noteFullTablePaint() {
         if !preserveRowPaint {
-            tablePaint = .full
+            pendingRedraw.noteFull()
         }
         onChange?()
     }
@@ -813,13 +822,14 @@ final class AppModel {
     private func applyActivityPaint(from old: [String: OptimizeActivity], to new: [String: OptimizeActivity]) {
         let plan = ActivityRefreshPlanning.plan(old: old, new: new)
         guard !plan.changedKeys.isEmpty else { return }
-        if plan.rowScoped {
-            tablePaint = .rows(plan.changedKeys, recountHeader: plan.recountHeader)
-            preserveRowPaint = true
-        } else {
-            tablePaint = .full
-            preserveRowPaint = false
-        }
+        pendingRedraw.note(plan: plan)
+        preserveRowPaint = plan.rowScoped
+    }
+
+    /// Run start and run stop. Kept until `currentTablePaint()` draws it.
+    private func resetPendingRedraw() {
+        pendingRedraw.resetFull()
+        preserveRowPaint = false
     }
 
     private func beginOptimizeActivity() {
@@ -1208,6 +1218,7 @@ final class AppModel {
         beginOptimizeActivity()
         optimizeFraction = 0
         optimizeFooter = OptimizeFooter.optimizing(1, of: files.count, name: files.first?.name ?? "")
+        resetPendingRedraw()
         activities = OptimizeActivityMap.waiting(files.map(\.pathKey))
         publish()
         let runner = makeRunner()
@@ -1435,6 +1446,7 @@ final class AppModel {
             isStopping = false
             optimizeFraction = nil
         case let .finished(optimized, failed, total, trash, originals):
+            resetPendingRedraw()
             stopHeartbeat()
             DebugLog.shared.record(.queue, BreadcrumbText.runFinished(optimized: optimized, failed: failed, total: total))
             movedToTrash = trash
@@ -1514,6 +1526,7 @@ final class AppModel {
         if changed {
             activities = next
         }
+        resetPendingRedraw()
     }
 
     private func optimizeRunName() -> String {

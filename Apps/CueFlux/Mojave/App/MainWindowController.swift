@@ -149,6 +149,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             toolbar.refresh()
             syncOptimizeSheet()
         }
+        let paint = model.currentTablePaint()
         let placeholder = model.showsNothingToOptimize || (model.rows.isEmpty && !model.isScanning)
         scroll.isHidden = placeholder
         empty.isHidden = !placeholder
@@ -156,7 +157,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             empty.apply(model)
         } else {
             empty.clearDefaultButton()
-            switch model.currentTablePaint() {
+            switch paint {
             case .full:
                 table.reload()
             case let .rows(keys, recountHeader):

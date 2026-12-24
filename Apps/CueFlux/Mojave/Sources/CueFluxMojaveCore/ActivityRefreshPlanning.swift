@@ -56,10 +56,63 @@ public enum ActivityRefreshPlanning {
         case .optimizing, .verifying:
             return ActivityRefreshPlan(coalesce: true, rowScoped: true, recountHeader: false, changedKeys: changed)
         case .optimized:
-            return ActivityRefreshPlan(coalesce: false, rowScoped: true, recountHeader: true, changedKeys: changed)
-        case .failed, .waiting, nil:
+            // Status, checkbox, header count, and selection change together.
+            return ActivityRefreshPlan(coalesce: false, rowScoped: false, recountHeader: true, changedKeys: changed)
+        case .failed:
+            return ActivityRefreshPlan(coalesce: false, rowScoped: false, recountHeader: false, changedKeys: changed)
+        case .waiting, nil:
             return ActivityRefreshPlan(coalesce: false, rowScoped: true, recountHeader: false, changedKeys: changed)
         }
+    }
+}
+
+/// One results-list redraw. It only grows until the window draws it.
+public enum PendingRedrawScope: Equatable {
+    case full
+    case rows(Set<String>, recountHeader: Bool)
+}
+
+/// Pending table redraw. A full request stays full until `take()`, and row requests merge their keys.
+public struct PendingTableRedraw: Equatable {
+    public private(set) var scope: PendingRedrawScope
+
+    public init(scope: PendingRedrawScope = .full) {
+        self.scope = scope
+    }
+
+    /// Run start and run stop. Stays full if a later row tick arrives before the draw.
+    public mutating func resetFull() {
+        scope = .full
+    }
+
+    public mutating func noteFull() {
+        scope = .full
+    }
+
+    /// Ignored while a full redraw is already pending.
+    public mutating func noteRows(_ keys: Set<String>, recountHeader: Bool) {
+        switch scope {
+        case .full:
+            return
+        case let .rows(existing, already):
+            scope = .rows(existing.union(keys), recountHeader: already || recountHeader)
+        }
+    }
+
+    public mutating func note(plan: ActivityRefreshPlan) {
+        if plan.changedKeys.isEmpty { return }
+        if plan.rowScoped {
+            noteRows(plan.changedKeys, recountHeader: plan.recountHeader)
+        } else {
+            noteFull()
+        }
+    }
+
+    /// The redraw to perform now. The next request starts empty.
+    public mutating func take() -> PendingRedrawScope {
+        let current = scope
+        scope = .rows([], recountHeader: false)
+        return current
     }
 }
 
