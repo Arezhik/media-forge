@@ -92,10 +92,6 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
             setStatus(MKVMergeLocator.missingMessage)
             return
         }
-        guard MKVMergeLocator.FFmpegToolLocator.locateInstalled("ffprobe") != nil else {
-            setStatus("ffprobe was not found. Install ffmpeg to detect embedded c608 subtitles.")
-            return
-        }
         running = true
         setButtonsEnabled(false)
         let files = rows.map(\.url)

@@ -113,18 +113,19 @@ public struct FileConverter {
             return .failed("Matching SRT sidecars could not be checked.")
         }
 
-        guard let ffprobePath = locateTool("ffprobe") else {
-            return .failed("ffprobe was not found. Install ffmpeg to detect embedded c608 subtitles.")
-        }
         let tracks: [C608SubtitleTrack]
-        do {
-            let result = try run(ffprobePath, C608SubtitleProbe.arguments(inputPath: file.path))
-            guard result.status == 0 else {
-                return .failed("ffprobe exited with status \(result.status).")
+        if let ffprobePath = locateTool("ffprobe") {
+            do {
+                let result = try run(ffprobePath, C608SubtitleProbe.arguments(inputPath: file.path))
+                guard result.status == 0 else {
+                    return .failed("ffprobe exited with status \(result.status).")
+                }
+                tracks = try C608SubtitleProbe.tracks(from: result.standardOutput)
+            } catch {
+                return .failed("The file's subtitle tracks could not be checked.")
             }
-            tracks = try C608SubtitleProbe.tracks(from: result.standardOutput)
-        } catch {
-            return .failed("The file's subtitle tracks could not be checked.")
+        } else {
+            tracks = []
         }
 
         let ffmpegPath: String?

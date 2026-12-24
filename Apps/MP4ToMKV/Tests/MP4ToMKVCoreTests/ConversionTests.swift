@@ -209,6 +209,59 @@ final class ConversionTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: defaultSubtitle.path))
     }
 
+    func testMissingFFprobeDoesNotBlockFileWithoutC608OrSidecars() throws {
+        let file = try write(Data("mp4".utf8), to: "Movie.mp4")
+        var remuxArguments: [String] = []
+        let converter = makeConverter(
+            locateTool: { _ in nil },
+            run: { executable, arguments in
+                XCTAssertEqual(executable, "/usr/bin/mkvmerge")
+                remuxArguments = arguments
+                try Data("mkv".utf8).write(to: URL(fileURLWithPath: arguments[1]))
+                return ToolCommandResult(status: 0, standardOutput: Data(), standardError: Data())
+            }
+        )
+
+        let status = converter.convert(file: file, sourceRoot: source, backupRoot: backup, mkvmergePath: "/usr/bin/mkvmerge")
+
+        XCTAssertEqual(
+            status,
+            .converted(
+                output: source.appendingPathComponent("Movie.mkv"),
+                backup: backup.appendingPathComponent("Movie.mp4")
+            )
+        )
+        XCTAssertEqual(remuxArguments.count, 3)
+        XCTAssertEqual(remuxArguments[2], file.path)
+    }
+
+    func testMissingFFprobeStillAddsMatchingSidecar() throws {
+        let file = try write(Data("mp4".utf8), to: "Movie.mp4")
+        let sidecar = try write(Data("subtitle".utf8), to: "Movie.eng.srt")
+        var remuxArguments: [String] = []
+        let converter = makeConverter(
+            locateTool: { _ in nil },
+            run: { executable, arguments in
+                XCTAssertEqual(executable, "/usr/bin/mkvmerge")
+                remuxArguments = arguments
+                try Data("mkv".utf8).write(to: URL(fileURLWithPath: arguments[1]))
+                return ToolCommandResult(status: 0, standardOutput: Data(), standardError: Data())
+            }
+        )
+
+        let status = converter.convert(file: file, sourceRoot: source, backupRoot: backup, mkvmergePath: "/usr/bin/mkvmerge")
+
+        XCTAssertEqual(
+            status,
+            .converted(
+                output: source.appendingPathComponent("Movie.mkv"),
+                backup: backup.appendingPathComponent("Movie.mp4")
+            )
+        )
+        XCTAssertTrue(remuxArguments.contains(sidecar.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sidecar.path))
+    }
+
     func testC608TracksAreExtractedAndMuxedAlongsideSidecars() throws {
         let file = try write(Data("mp4".utf8), to: "Movie.m4v")
         let sidecar = try write(Data("subtitle".utf8), to: "Movie.srt")
