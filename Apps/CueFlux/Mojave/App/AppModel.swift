@@ -76,7 +76,9 @@ final class AppModel {
     /// Run breadcrumbs: counters shared with the worker queue, and the file being timed.
     private let runTally = RunEventTally()
     private var breadcrumbFile: (path: String, started: Date)?
-    private var heartbeatTimer: Timer?
+    private let heartbeatPump = HeartbeatPump()
+    /// Skips repeating volume lookups while a scan or run is in progress.
+    private var telemetryVolumeStamp = ""
     private var optimizeTotal = 0
     private var optimizedCount = 0
     private var quitAfterStop = false
@@ -939,6 +941,8 @@ final class AppModel {
     }
 
     private func publish() {
+        DiagnosticsActivityMemory.shared.set(diagnosticsActivity)
+        noteTelemetryVolumes()
         if isOptimizing { runTally.noteRefresh() }
         commands.flags = CommandFlags(
             canChooseFolder: !isBusy,
@@ -984,18 +988,51 @@ final class AppModel {
         DebugLog.shared.record(.queue, BreadcrumbText.fileEnded(name, outcome: outcome, seconds: seconds), isError: isError)
     }
 
-    /// Every 5 s while optimizing. A growing emitted/applied gap is a UI backlog; flat counters mean a blocked worker.
+    /// Every 5 s while optimizing, on a utility queue, so a stuck main queue still gets a line.
     private func startHeartbeat() {
-        heartbeatTimer?.invalidate()
-        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            guard let self = self, self.isOptimizing else { return }
-            DebugLog.shared.record(.queue, self.runTally.heartbeat(mainLag: RunDiagnostics.shared.mainLag))
+        let tally = runTally
+        heartbeatPump.start { 
+            tally.heartbeat(
+                mainLag: LagReadout.shared.seconds(),
+                memory: SystemTelemetry.shared.latestMemoryPhrase()
+            )
         }
     }
 
     private func stopHeartbeat() {
-        heartbeatTimer?.invalidate()
-        heartbeatTimer = nil
+        heartbeatPump.stop()
+    }
+
+    private func noteTelemetryVolumes() {
+        let stamp = "\(folder?.path ?? "")|\(chosenFolderPath ?? "")|\(isOptimizing)|\(isScanning)"
+        if stamp == telemetryVolumeStamp { return }
+        telemetryVolumeStamp = stamp
+        SystemTelemetry.shared.setTrackedVolumes(currentTelemetryVolumes())
+    }
+
+    /// Folder volume, the chosen originals volume, and each volume in an active run.
+    private func currentTelemetryVolumes() -> [TelemetryVolumeRef] {
+        var refs: [TelemetryVolumeRef] = []
+        var seen = Set<String>()
+        func add(_ url: URL) {
+            let values = try? url.resourceValues(forKeys: [.volumeURLKey, .volumeNameKey])
+            let root = (values?.volume ?? url).standardizedFileURL
+            let path = root.path
+            if seen.contains(path) { return }
+            seen.insert(path)
+            let named = values?.volumeName ?? ""
+            let fallback = root.lastPathComponent
+            let name = named.isEmpty ? (fallback.isEmpty ? path : fallback) : named
+            refs.append(TelemetryVolumeRef(name: name, path: path))
+        }
+        if let folder { add(folder) }
+        if let chosen = chosenFolderURL { add(chosen) }
+        if isOptimizing {
+            for row in rows {
+                add(row.file.url)
+            }
+        }
+        return refs
     }
 
     /// One line for the clean-exit marker.

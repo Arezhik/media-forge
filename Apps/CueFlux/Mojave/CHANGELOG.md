@@ -1,5 +1,9 @@
 # CueFlux Mojave
 
+## 1.6.3 (13)
+
+Added: the debug log records memory, disk, sleep, and drive changes while CueFlux is running, including while the window is busy; failed files log their reason; hang lines show the real activity (#186)
+
 ## 1.6.2 (12)
 
 Fix: Optimize no longer fails when a file name or its folder contains accents, an en dash, or other non-ASCII characters (#162)

@@ -35,9 +35,14 @@ public enum BreadcrumbText {
     }
 
     /// `emitted` is counted on the worker queue, `applied` on the main queue.
-    public static func heartbeat(emitted: Int, applied: Int, refreshes: Int, sinceTick: Double?, mainLag: Double) -> String {
+    /// `memory` is the latest telemetry figure, when the caller has one.
+    public static func heartbeat(emitted: Int, applied: Int, refreshes: Int, sinceTick: Double?, mainLag: Double, memory: String? = nil) -> String {
         let tick = sinceTick == nil ? "none" : String(format: "%.1f s", sinceTick!)
-        return "Heartbeat: emitted \(emitted), applied \(applied), refreshes \(refreshes), since mkclean tick \(tick), main lag " + String(format: "%.2f s", mainLag)
+        var line = "Heartbeat: emitted \(emitted), applied \(applied), refreshes \(refreshes), since mkclean tick \(tick), main lag " + String(format: "%.2f s", mainLag)
+        if let memory {
+            line += ", memory \(memory)"
+        }
+        return line
     }
 
     /// Appends a line to a breadcrumb file, creating it when missing.
@@ -55,7 +60,7 @@ public enum BreadcrumbText {
 }
 
 /// Run counters shared by the worker queue and the main queue.
-public final class RunEventTally {
+public final class RunEventTally: @unchecked Sendable {
     private let lock = NSLock()
     private var counts = (emitted: 0, applied: 0, refreshes: 0)
     private var lastTick: Date?
@@ -88,10 +93,17 @@ public final class RunEventTally {
         lock.unlock()
     }
 
-    public func heartbeat(mainLag: Double, now: Date = Date()) -> String {
+    public func heartbeat(mainLag: Double, now: Date = Date(), memory: String? = nil) -> String {
         lock.lock()
         defer { lock.unlock() }
         let since = lastTick.map { now.timeIntervalSince($0) }
-        return BreadcrumbText.heartbeat(emitted: counts.emitted, applied: counts.applied, refreshes: counts.refreshes, sinceTick: since, mainLag: mainLag)
+        return BreadcrumbText.heartbeat(
+            emitted: counts.emitted,
+            applied: counts.applied,
+            refreshes: counts.refreshes,
+            sinceTick: since,
+            mainLag: mainLag,
+            memory: memory
+        )
     }
 }
