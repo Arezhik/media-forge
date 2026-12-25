@@ -76,6 +76,33 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_16.4.app
           xcodebuild -version
 
+      - name: Install XcodeGen 2.48.0
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 2 \
+            -o "$RUNNER_TEMP/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          ROOT="$RUNNER_TEMP/xcodegen-dist/xcodegen"
+          test -f "$ROOT/bin/xcodegen"
+          test -f "$ROOT/share/xcodegen/SettingPresets/base.yml"
+          test -f "$ROOT/share/xcodegen/SettingPresets/Configs/debug.yml"
+          test -f "$ROOT/share/xcodegen/SettingPresets/Configs/release.yml"
+          test -f "$ROOT/share/xcodegen/SettingPresets/Platforms/macOS.yml"
+          chmod +x "$ROOT/bin/xcodegen"
+          echo "$ROOT/bin" >> "$GITHUB_PATH"
+          "$ROOT/bin/xcodegen" --version | tee "$RUNNER_TEMP/xcodegen-version.txt"
+          grep -q '2.48.0' "$RUNNER_TEMP/xcodegen-version.txt"
+
+      - name: Regenerate Xcode project
+        run: |
+          set -euo pipefail
+          SPEC="$GITHUB_WORKSPACE/Apps/MP4ToMKV/App/project.yml"
+          (
+            cd "$(dirname "$SPEC")"
+            xcodegen generate --spec "$SPEC"
+          )
+
       - name: Resolve local package
         run: |
           set -euo pipefail
@@ -126,12 +153,41 @@ jobs:
           INFO="$APP/Contents/Info.plist"
           plutil -extract CFBundleIdentifier raw "$INFO" | grep -qx com.arezhik.MP4ToMKV
           plutil -extract LSMinimumSystemVersion raw "$INFO" | grep -q '^10.14'
+          TOOLS="$APP/Contents/Resources/Tools"
+          for tool in ffmpeg ffprobe; do
+            TOOL="$TOOLS/$tool"
+            test -x "$TOOL"
+            test "$(lipo -archs "$TOOL")" = "x86_64"
+            "$TOOL" -version | grep -Eq "^$tool version n?9\\.1"
+            "$TOOL" -L 2>&1 | grep -q "GNU Lesser General Public"
+            "$TOOL" -L 2>&1 | grep -q "version 2.1 of the License"
+            MINOS="$(vtool -show-build "$TOOL" | awk '/minos/{print $2; exit}')"
+            [ -n "$MINOS" ] || MINOS="$(otool -l "$TOOL" | awk '/LC_VERSION_MIN_MACOSX/{f=1} f && /version/{print $2; exit}')"
+            case "$MINOS" in 10.14*) ;; *) echo "Expected $tool minos 10.14, got $MINOS"; exit 1 ;; esac
+          done
+          "$TOOLS/ffmpeg" -decoders 2>&1 | grep -q "cc_dec"
+          "$TOOLS/ffmpeg" -encoders 2>&1 | grep -q "srt"
+          "$TOOLS/ffprobe" -demuxers 2>&1 | grep -q "mov,mp4"
+          "$TOOLS/ffmpeg" -protocols 2>&1 | grep -q "^  file$"
+          test -s "$APP/Contents/Resources/Licenses/COPYING.LGPLv2.1"
+          test -s "$APP/Contents/Resources/Licenses/FFmpeg-BUILD-INFO.txt"
+          ls -lh "$TOOLS/ffmpeg" "$TOOLS/ffprobe"
           cd "$GITHUB_WORKSPACE/Apps/MP4ToMKV"
           VERSION="$(grep -m1 'MARKETING_VERSION' App/project.yml | sed -E 's/.*"([^"]+)".*/\1/')"
           ZIP="$PWD/MP4ToMKV-${VERSION}-intel.zip"
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
           ditto -c -k --keepParent "$APP" "$ZIP"
           test -s "$ZIP"
+          ZIP_CHECK="$(mktemp -d "$RUNNER_TEMP/mp4tomkv-zip.XXXXXX")"
+          unzip -q "$ZIP" -d "$ZIP_CHECK"
+          PACKAGED_APP="$ZIP_CHECK/MP4ToMKV.app"
+          for tool in ffmpeg ffprobe; do
+            TOOL="$PACKAGED_APP/Contents/Resources/Tools/$tool"
+            test -x "$TOOL"
+            test "$(lipo -archs "$TOOL")" = "x86_64"
+          done
+          test -s "$PACKAGED_APP/Contents/Resources/Licenses/COPYING.LGPLv2.1"
+          rm -rf "$ZIP_CHECK"
 
       - name: Check deployment target is 10.14
         run: |

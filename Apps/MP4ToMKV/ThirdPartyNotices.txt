@@ -1,0 +1,9 @@
+MP4ToMKV bundles FFmpeg 9.1 tools (ffmpeg and ffprobe).
+
+The tools are built from the FFmpeg Project source at
+https://github.com/FFmpeg/FFmpeg, tag n9.1, commit
+74e4393595cf2b5857f0da925c4e0dd74ea306e5. The build is configured without
+GPL or nonfree components and is licensed under LGPL version 2.1 or later.
+The complete license text and build details are in
+Contents/Resources/Licenses/COPYING.LGPLv2.1 and
+Contents/Resources/Licenses/FFmpeg-BUILD-INFO.txt.

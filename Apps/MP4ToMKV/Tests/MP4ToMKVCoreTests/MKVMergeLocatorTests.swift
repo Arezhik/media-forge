@@ -42,4 +42,65 @@ final class MKVMergeLocatorTests: XCTestCase {
         )
         XCTAssertNil(found)
     }
+
+    func testFFmpegToolsSearchHomebrewThenApplicationThenPath() {
+        var seen: [String] = []
+        let found = MKVMergeLocator.FFmpegToolLocator.locate(
+            "ffprobe",
+            executableExists: { path in
+                seen.append(path)
+                return path == "/usr/bin/ffprobe"
+            },
+            applications: ["Other.app", "FFmpeg.app"],
+            searchPath: "/usr/bin"
+        )
+        XCTAssertEqual(found, "/usr/bin/ffprobe")
+        XCTAssertEqual(
+            seen,
+            [
+                "/opt/homebrew/bin/ffprobe",
+                "/usr/local/bin/ffprobe",
+                "/Applications/FFmpeg.app/Contents/MacOS/ffprobe",
+                "/usr/bin/ffprobe"
+            ]
+        )
+    }
+
+    func testBundledFFmpegToolIsPreferredOverInstalledCopy() {
+        var installedLookupCalled = false
+        let found = MKVMergeLocator.FFmpegToolLocator.locate(
+            "ffmpeg",
+            bundledToolsDirectory: "/Bundle/Contents/Resources/Tools",
+            executableExists: { $0 == "/Bundle/Contents/Resources/Tools/ffmpeg" },
+            installedExecutable: {
+                installedLookupCalled = true
+                return "/usr/local/bin/ffmpeg"
+            }
+        )
+
+        XCTAssertEqual(found, "/Bundle/Contents/Resources/Tools/ffmpeg")
+        XCTAssertFalse(installedLookupCalled)
+    }
+
+    func testInstalledFFmpegToolIsFallbackWhenBundledCopyIsMissing() {
+        let found = MKVMergeLocator.FFmpegToolLocator.locate(
+            "ffprobe",
+            bundledToolsDirectory: "/Bundle/Contents/Resources/Tools",
+            executableExists: { _ in false },
+            installedExecutable: { "/opt/homebrew/bin/ffprobe" }
+        )
+
+        XCTAssertEqual(found, "/opt/homebrew/bin/ffprobe")
+    }
+
+    func testMissingBundledAndInstalledFFmpegToolsReturnsNil() {
+        let found = MKVMergeLocator.FFmpegToolLocator.locate(
+            "ffprobe",
+            bundledToolsDirectory: "/Bundle/Contents/Resources/Tools",
+            executableExists: { _ in false },
+            installedExecutable: { nil }
+        )
+
+        XCTAssertNil(found)
+    }
 }

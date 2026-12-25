@@ -20,6 +20,7 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
     private var backupFolder: URL?
     private var rows: [FileRow] = []
     private var running = false
+    private var cancellation: ConversionCancellation?
     private let workQueue = DispatchQueue(label: "mp4tomkv.convert")
 
     init() {
@@ -75,7 +76,10 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
     }
 
     func startConversion(_ sender: Any?) {
-        guard !running else { return }
+        if running {
+            cancelConversion(sender)
+            return
+        }
         guard let sourceFolder, let backupFolder else {
             setStatus("Choose a source folder and a backup folder.")
             return
@@ -93,7 +97,11 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
             return
         }
         running = true
+        let cancellation = ConversionCancellation()
+        self.cancellation = cancellation
+        startButton.title = "Cancel"
         setButtonsEnabled(false)
+        startButton.isEnabled = true
         let files = rows.map(\.url)
         for index in rows.indices {
             rows[index].status = "Waiting"
@@ -114,7 +122,8 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
                     file: file,
                     sourceRoot: sourceFolder,
                     backupRoot: backupFolder,
-                    mkvmergePath: tool
+                    mkvmergePath: tool,
+                    cancellation: cancellation
                 )
                 let label: String
                 switch status {
@@ -124,20 +133,41 @@ final class MainWindowController: NSWindowController, NSTableViewDataSource, NST
                 case .failed:
                     failed += 1
                     label = "Failed"
+                case .cancelled:
+                    label = "Cancelled"
                 }
                 DispatchQueue.main.async {
                     guard let self, self.rows.indices.contains(index) else { return }
                     self.rows[index].status = label
                     self.tableView.reloadData()
                 }
+                if cancellation.isCancelled { break }
             }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.running = false
+                self.cancellation = nil
+                self.startButton.title = "Start"
                 self.setButtonsEnabled(true)
-                self.setStatus("Finished. \(converted) converted, \(failed) failed.")
+                if cancellation.isCancelled {
+                    self.setStatus("Cancelled. \(converted) converted, \(failed) failed.")
+                    for index in self.rows.indices where self.rows[index].status == "Waiting" {
+                        self.rows[index].status = "Cancelled"
+                    }
+                    self.tableView.reloadData()
+                } else {
+                    self.setStatus("Finished. \(converted) converted, \(failed) failed.")
+                }
             }
         }
+    }
+
+    func cancelConversion(_ sender: Any?) {
+        guard running else { return }
+        cancellation?.cancel()
+        startButton.title = "Cancelling…"
+        startButton.isEnabled = false
+        setStatus("Cancelling conversion…")
     }
 
     private func scan(_ folder: URL) {

@@ -9,11 +9,44 @@ final class RemuxCommandTests: XCTestCase {
         XCTAssertEqual(arguments, ["-o", "/tmp/Movie.mkv", "/tmp/Movie.mp4"])
     }
 
+    func testSubtitleInputsIncludeTheirMetadata() throws {
+        let arguments = try RemuxCommand.arguments(
+            output: "/tmp/Movie.mkv",
+            input: "/tmp/Movie.mp4",
+            subtitleInputs: [
+                RemuxSubtitleInput(
+                    url: URL(fileURLWithPath: "/tmp/Movie.eng.srt"),
+                    language: "eng"
+                ),
+                RemuxSubtitleInput(
+                    url: URL(fileURLWithPath: "/tmp/closed-captions.srt"),
+                    language: "spa",
+                    title: "Spanish CC"
+                )
+            ]
+        )
+        XCTAssertEqual(
+            arguments,
+            [
+                "-o", "/tmp/Movie.mkv", "/tmp/Movie.mp4",
+                "--language", "0:eng", "/tmp/Movie.eng.srt",
+                "--language", "0:spa", "--track-name", "0:Spanish CC", "/tmp/closed-captions.srt"
+            ]
+        )
+    }
+
     func testRelativePathIsRejected() {
         XCTAssertThrowsError(try RemuxCommand.arguments(output: "Movie.mkv", input: "/tmp/Movie.mp4")) { error in
             XCTAssertEqual(error as? RemuxCommandError, .relativePath("Movie.mkv"))
         }
         XCTAssertThrowsError(try RemuxCommand.arguments(output: "/tmp/Movie.mkv", input: "Movie.mp4"))
+        XCTAssertThrowsError(
+            try RemuxCommand.arguments(
+                output: "/tmp/Movie.mkv",
+                input: "/tmp/Movie.mp4",
+                subtitleInputs: [RemuxSubtitleInput(url: URL(string: "Movie.srt")!)]
+            )
+        )
     }
 
     func testValidationAcceptsExitZeroOrOneWhenTheFileIsNotEmpty() {

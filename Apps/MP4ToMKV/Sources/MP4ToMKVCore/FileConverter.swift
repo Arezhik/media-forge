@@ -3,6 +3,7 @@ import Foundation
 public enum ConversionStatus: Equatable, Sendable {
     case converted(output: URL, backup: URL)
     case failed(String)
+    case cancelled
 }
 
 public struct BatchFileResult: Equatable, Sendable {
@@ -37,6 +38,29 @@ public enum ConversionPlacement {
         return final.deletingLastPathComponent().appendingPathComponent(name)
     }
 
+    public static func temporarySubtitleURL(near final: URL) -> URL {
+        let name = ".\(UUID().uuidString).mp4tomkv-c608.srt"
+        return final.deletingLastPathComponent().appendingPathComponent(name)
+    }
+
+    public static func matchingSRTSidecars(for source: URL, manager: FileManager = .default) throws -> [URL] {
+        let names = try manager.contentsOfDirectory(atPath: source.deletingLastPathComponent().path)
+        let stem = source.deletingPathExtension().lastPathComponent.lowercased()
+        return names
+            .filter { name in
+                let lowercased = name.lowercased()
+                guard lowercased.hasSuffix(".srt") else { return false }
+                let sidecarStem = String(lowercased.dropLast(4))
+                return sidecarStem == stem || sidecarStem.hasPrefix(stem + ".")
+            }
+            .sorted()
+            .map { source.deletingLastPathComponent().appendingPathComponent($0) }
+            .filter { url in
+                var isDirectory: ObjCBool = false
+                return manager.fileExists(atPath: url.path, isDirectory: &isDirectory) && !isDirectory.boolValue
+            }
+    }
+
     /// Path of `file` relative to `root`, including the file name. Nil when `file` is outside `root`.
     public static func relativePath(of file: URL, under root: URL) -> String? {
         let rootPath = root.standardizedFileURL.path
@@ -61,16 +85,30 @@ public enum ConversionPlacement {
 public struct FileConverter {
     public var run: (String, [String]) throws -> ToolCommandResult
     private let manager: FileManager
+    private let locateTool: (String) -> String?
+    private let usesDefaultRunner: Bool
 
     public init(
-        run: @escaping (String, [String]) throws -> ToolCommandResult = ToolCommand.run,
-        manager: FileManager = .default
+        run: ((String, [String]) throws -> ToolCommandResult)? = nil,
+        manager: FileManager = .default,
+        locateTool: @escaping (String) -> String? = { MKVMergeLocator.FFmpegToolLocator.locateBundledOrInstalled($0) }
     ) {
-        self.run = run
+        self.run = run ?? { executable, arguments in
+            try ToolCommand.run(executable: executable, arguments: arguments)
+        }
         self.manager = manager
+        self.locateTool = locateTool
+        self.usesDefaultRunner = run == nil
     }
 
-    public func convert(file: URL, sourceRoot: URL, backupRoot: URL, mkvmergePath: String) -> ConversionStatus {
+    public func convert(
+        file: URL,
+        sourceRoot: URL,
+        backupRoot: URL,
+        mkvmergePath: String,
+        cancellation: ConversionCancellation? = nil
+    ) -> ConversionStatus {
+        if cancellation?.isCancelled == true { return .cancelled }
         let ext = file.pathExtension
         let isMovie = ext.compare("mp4", options: [.caseInsensitive]) == .orderedSame
             || ext.compare("m4v", options: [.caseInsensitive]) == .orderedSame
@@ -80,21 +118,102 @@ public struct FileConverter {
 
         let finalURL = ConversionPlacement.outputURL(for: file, fileExists: { manager.fileExists(atPath: $0) })
         let tempURL = ConversionPlacement.temporaryURL(near: finalURL)
+        let subtitleSidecars: [URL]
+        do {
+            subtitleSidecars = try ConversionPlacement.matchingSRTSidecars(for: file, manager: manager)
+        } catch {
+            return .failed("Matching SRT sidecars could not be checked.")
+        }
+
+        let tracks: [C608SubtitleTrack]
+        if let ffprobePath = locateTool("ffprobe") {
+            do {
+                let result = try runTool(
+                    ffprobePath,
+                    C608SubtitleProbe.arguments(inputPath: file.path),
+                    cancellation: cancellation
+                )
+                if cancellation?.isCancelled == true { return .cancelled }
+                guard result.status == 0 else {
+                    return .failed("ffprobe exited with status \(result.status).")
+                }
+                tracks = try C608SubtitleProbe.tracks(from: result.standardOutput)
+            } catch {
+                if cancellation?.isCancelled == true { return .cancelled }
+                return .failed("ffprobe could not inspect the file's subtitle tracks.")
+            }
+        } else {
+            return .failed(MKVMergeLocator.missingFFprobeMessage)
+        }
+
+        let ffmpegPath: String?
+        if tracks.isEmpty {
+            ffmpegPath = nil
+        } else {
+            guard let path = locateTool("ffmpeg") else {
+                return .failed(MKVMergeLocator.missingFFmpegMessage)
+            }
+            ffmpegPath = path
+        }
+
+        var temporarySubtitles: [URL] = []
+        defer { temporarySubtitles.forEach(remove) }
+        if let ffmpegPath {
+            for track in tracks {
+                let subtitleURL = ConversionPlacement.temporarySubtitleURL(near: finalURL)
+                temporarySubtitles.append(subtitleURL)
+                let extraction: ToolCommandResult
+                do {
+                    extraction = try runTool(
+                        ffmpegPath,
+                        C608SubtitleExtraction.arguments(
+                            inputPath: file.path,
+                            track: track,
+                            outputPath: subtitleURL.path
+                        ),
+                        cancellation: cancellation
+                    )
+                } catch {
+                    if cancellation?.isCancelled == true { return .cancelled }
+                    return .failed("ffmpeg could not be started for c608 extraction.")
+                }
+                if cancellation?.isCancelled == true { return .cancelled }
+                guard extraction.status == 0, (byteCount(subtitleURL) ?? 0) > 0 else {
+                    return .failed("ffmpeg could not extract a c608 subtitle track.")
+                }
+            }
+        }
+
+        let extractedSubtitles = zip(temporarySubtitles, tracks).map { url, track in
+            RemuxSubtitleInput(url: url, language: track.language, title: track.title)
+        }
+        let sidecarSubtitles = subtitleSidecars.map { url in
+            RemuxSubtitleInput(url: url, language: sidecarLanguage(for: url, source: file))
+        }
         let arguments: [String]
         do {
-            arguments = try RemuxCommand.arguments(output: tempURL, input: file)
+            arguments = try RemuxCommand.arguments(
+                output: tempURL,
+                input: file,
+                subtitleInputs: sidecarSubtitles + extractedSubtitles
+            )
         } catch {
-            return .failed("mkvmerge needs an absolute path.")
+            return .failed("mkvmerge needs absolute paths.")
         }
 
         let result: ToolCommandResult
         do {
-            result = try run(mkvmergePath, arguments)
+            result = try runTool(mkvmergePath, arguments, cancellation: cancellation)
         } catch {
             remove(tempURL)
+            if cancellation?.isCancelled == true { return .cancelled }
             return .failed("mkvmerge could not be started.")
         }
 
+        if cancellation?.isCancelled == true {
+            remove(tempURL)
+            return .cancelled
+        }
         let size = byteCount(tempURL)
         if !RemuxValidation.isAccepted(exitStatus: result.status, outputByteCount: size) {
             remove(tempURL)
@@ -120,6 +239,12 @@ public struct FileConverter {
             return .failed("The original could not be moved to the backup folder.")
         }
 
+        if cancellation?.isCancelled == true {
+            try? manager.moveItem(at: backupURL, to: file)
+            remove(tempURL)
+            return .cancelled
+        }
+
         do {
             try manager.moveItem(at: tempURL, to: finalURL)
         } catch {
@@ -135,10 +260,12 @@ public struct FileConverter {
         files: [URL],
         sourceRoot: URL,
         backupRoot: URL,
-        mkvmergePath: String
+        mkvmergePath: String,
+        cancellation: ConversionCancellation? = nil
     ) -> [BatchFileResult] {
         var results: [BatchFileResult] = []
         for file in files {
+            if cancellation?.isCancelled == true { break }
             results.append(
                 BatchFileResult(
                     file: file,
@@ -146,7 +273,8 @@ public struct FileConverter {
                         file: file,
                         sourceRoot: sourceRoot,
                         backupRoot: backupRoot,
-                        mkvmergePath: mkvmergePath
+                        mkvmergePath: mkvmergePath,
+                        cancellation: cancellation
                     )
                 )
             )
@@ -163,5 +291,30 @@ public struct FileConverter {
     private func remove(_ url: URL) {
         guard manager.fileExists(atPath: url.path) else { return }
         try? manager.removeItem(at: url)
+    }
+
+    private func runTool(
+        _ executable: String,
+        _ arguments: [String],
+        cancellation: ConversionCancellation?
+    ) throws -> ToolCommandResult {
+        if usesDefaultRunner {
+            return try ToolCommand.run(executable: executable, arguments: arguments, cancellation: cancellation)
+        }
+        return try run(executable, arguments)
+    }
+
+    private func sidecarLanguage(for sidecar: URL, source: URL) -> String? {
+        let sourceStem = source.deletingPathExtension().lastPathComponent.lowercased()
+        let sidecarStem = sidecar.deletingPathExtension().lastPathComponent.lowercased()
+        guard sidecarStem.hasPrefix(sourceStem + ".") else { return nil }
+        let suffix = String(sidecarStem.dropFirst(sourceStem.count + 1)).split(separator: ".").first
+        guard let suffix else { return nil }
+        let language = String(suffix)
+        guard language.count == 2 || language.count == 3,
+              language.allSatisfy(\.isLetter) else {
+            return nil
+        }
+        return language
     }
 }

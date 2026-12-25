@@ -6,6 +6,10 @@ Every merged PR that changes the app bumps the version with `scripts/bump-versio
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24 (build 2)
+### Added
+- Bundle LGPL FFmpeg 9.1 `ffmpeg` and `ffprobe` tools for c608 extraction and detection; include matching sibling SRT sidecars and allow stopping an active conversion batch (#190).
+
 ## [1.0.0] - 2026-12-22 (build 1)
 ### Added
 - Convert `.mp4` and `.m4v` files in a folder, including child folders, to `.mkv` with the installed mkvmerge. Originals move into a backup folder and keep their subfolder path. An existing `.mkv` is left in place (#179).
