@@ -34,6 +34,7 @@ public struct ToolCommandResult: Equatable, Sendable {
 
 public enum ToolCommandError: Error, Equatable {
     case couldNotStart
+    case cancelled
 }
 
 public final class ConversionCancellation: @unchecked Sendable {
@@ -86,7 +87,7 @@ public enum ToolCommand {
         cancellation: ConversionCancellation? = nil
     ) throws -> ToolCommandResult {
         if cancellation?.isCancelled == true {
-            throw CancellationError()
+            throw ToolCommandError.cancelled
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -98,7 +99,7 @@ public enum ToolCommand {
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
         guard cancellation?.adopt(process) ?? true else {
-            throw CancellationError()
+            throw ToolCommandError.cancelled
         }
         do {
             try process.run()
@@ -130,7 +131,7 @@ public enum ToolCommand {
         stderrDone.wait()
         cancellation?.clearProcess()
         if cancellation?.isCancelled == true {
-            throw CancellationError()
+            throw ToolCommandError.cancelled
         }
         return ToolCommandResult(
             status: process.terminationStatus,

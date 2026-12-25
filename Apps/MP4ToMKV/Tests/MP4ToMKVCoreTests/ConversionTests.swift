@@ -190,7 +190,7 @@ final class ConversionTests: XCTestCase {
         XCTAssertThrowsError(
             try ToolCommand.run(executable: "/bin/sleep", arguments: ["10"], cancellation: cancellation)
         ) { error in
-            XCTAssertTrue(error is CancellationError)
+            XCTAssertEqual(error as? ToolCommandError, .cancelled)
         }
     }
 
