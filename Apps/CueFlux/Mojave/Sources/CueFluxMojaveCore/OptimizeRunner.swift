@@ -195,9 +195,6 @@ public struct OptimizeRunner: Sendable {
                 }
             }
             for job in jobs {
-                sink.emit(.update(path: job.url.path, activity: .waiting))
-            }
-            for job in jobs {
                 if stop.isRequested() {
                     terminalSent = true
                     sink.emit(.stopped(optimized: optimized, total: jobs.count))

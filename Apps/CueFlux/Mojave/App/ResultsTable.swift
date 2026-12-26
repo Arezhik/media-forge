@@ -42,6 +42,24 @@ final class ResultsTableController: NSObject, NSTableViewDataSource, NSTableView
         header.apply(model: model)
     }
 
+    /// Repaints only the visible rows whose activity changed. Progress ticks skip the header recount.
+    func reloadActivityRows(pathKeys: Set<String>, recountHeader: Bool) {
+        guard let model, !pathKeys.isEmpty else { return }
+        var indexes = IndexSet()
+        for (index, row) in model.visibleRows.enumerated() {
+            if pathKeys.contains(row.file.pathKey) || pathKeys.contains(row.file.url.path) {
+                indexes.insert(index)
+            }
+        }
+        guard !indexes.isEmpty else { return }
+        // `reloadData(forRowIndexes:columnIndexes:)` and `numberOfColumns` are AppKit on macOS 10.6+.
+        let columns = IndexSet(integersIn: 0..<tableView.numberOfColumns)
+        tableView.reloadData(forRowIndexes: indexes, columnIndexes: columns)
+        if recountHeader {
+            header.apply(model: model)
+        }
+    }
+
     func numberOfRows(in tableView: NSTableView) -> Int {
         model?.visibleRows.count ?? 0
     }

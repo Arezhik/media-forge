@@ -502,8 +502,9 @@ public enum OptimizeSheetBuilder {
 
         var groups: [String: (snapshot: DriveSnapshot, files: [ScannedFile])] = [:]
         var order: [String] = []
+        var driveByVolume: [String: DriveSnapshot] = [:]
         for file in checked {
-            let snapshot = drive(file.url)
+            let snapshot = OptimizeDriveGrouping.snapshot(for: file.url, cache: &driveByVolume, drive: drive)
             if groups[snapshot.key] == nil {
                 order.append(snapshot.key)
                 groups[snapshot.key] = (snapshot, [])

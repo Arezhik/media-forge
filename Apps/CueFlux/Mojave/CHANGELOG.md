@@ -1,5 +1,9 @@
 # CueFlux Mojave
 
+## 1.6.4 (14)
+
+Fix: Optimize stays responsive with thousands of files. The confirm sheet checks each drive once, and the results list updates the changed row on a short timer instead of redrawing the whole table for every file (#187)
+
 ## 1.6.3 (13)
 
 Added: the debug log records memory, disk, sleep, and drive changes while CueFlux is running, including while the window is busy; failed files log their reason; hang lines show the real activity (#186)
