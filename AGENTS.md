@@ -9,7 +9,7 @@ Tool-use limits: Execution & Turn Efficiency (below).
 - No blind exploration: never run `ls`, `find`, `tree`, `list_dir`, or broad repo searches. Use the repo map and the pre-packed files that run-issue.sh puts at the start of the prompt (sections "Repo map", "Pre-packed files", "Anchors"). If no map was given, run ONE `rg --files <scope>` once, not several.
 - Hard read cap: Read at most 3 files beyond the pre-packed ones before your first edit, batched in ONE turn. Only files named in the task or listed in Anchors. Do not trace every downstream dependency when the interfaces are clear from the pre-packed code. Never re-read a file you already have; a pre-packed file is already in your prompt.
 - Batch all reads: never read one file per turn. Read extras together in one command, for example `nl -ba A.swift B.swift`, or several read_file calls in the same turn.
-- Edit early, verify via the compiler: start writing code by turn 2 or 3. Start editing by turn 3. Rely on `swift build`, `swift test`, and `scripts/grok/verify.sh` errors instead of reading the codebase preemptively. Fix what the compiler reports; do not pre-read to avoid errors.
+- Edit early, test first: by turn 3, start writing or updating the failing test in `<pkg>/Tests/`. Record Red with `./scripts/tdd-step.sh <package-path> <filter>`, then edit `<pkg>/Sources/`. Do not edit that package's Sources before the Red record. A recorded Green for the same package, with tests unchanged, unlocks a refactor of its Sources. During the inner loop (any package still Red) do not run `./scripts/verify-linux.sh all`. Docs (`docs/**`, `*.md`), CI (`.github/**`), and `scripts/bump-version.sh` are outside the gate.
 - Stay in scope: edit only the app and target the task names (for CueFlux Mojave: `Apps/CueFlux/Mojave/**`). Main-app files named in a task are reference only and are listed as "Mentioned but out of scope".
 - If the task says to commit, push, or open a PR, do it. Otherwise leave git alone (the orchestrator script handles closeout).
 
@@ -64,7 +64,29 @@ swift test --package-path Packages/MediaForge -Xswiftc -strict-concurrency=compl
 swift build --package-path Packages/MediaForge -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 ```
 
-When `swift` is on PATH, `./scripts/verify-linux.sh` (or `./scripts/verify-linux.sh all`) runs the MediaForge `swift test` and `swift build` commands above, then the root umbrella `swift test`, with the same strict flags, then each app (XcodeGen when a binary is available, that app's non-Swift checks, then `swift test` and `swift build` from the app directory). `./scripts/verify-linux.sh package` stops after MediaForge and the umbrella. `./scripts/verify-linux.sh mkvforge` (or `mp4subrip`, `pgs2srt`, `cueflux`, `mediaforgecatalog`, `recast`, or `mkvtemper`) runs only that app. On a Linux machine with no Swift toolchain, the package portion prints that GitHub Actions will run those commands and does not fail; each app portion still runs its non-Swift checks, prints the app `swift` commands, and does not fail. Missing `xcodegen` is not a failure.
+Inner-loop runs go through `./scripts/tdd-step.sh <package-path> <filter>`, not a broad `./scripts/verify-linux.sh all`. The guard keys `.grok/tdd-state.json` by package root. A passing filtered run with exit 0 records Green for that package only. A failing run records Red. Zero matched tests record neither. A compile error under `<pkg>/Tests/` is Red. A compile error under `<pkg>/Sources/` or in `Package.swift` does not advance state. `./scripts/tdd-step.sh` rejects `Apps/MP4ToMKV`. On Linux it prepends `/tmp/ncurses-lib` and `/workspace/macos-dev-test/tmp/lib` to `LD_LIBRARY_PATH` only when those directories exist, and it exits non-zero when `swift` is missing. Modern packages pass `-strict-concurrency=complete` and `-warnings-as-errors`. `Apps/CueFlux/Mojave` omits `-strict-concurrency=complete`.
+
+```bash
+./scripts/tdd-step.sh Packages/MediaForge MediaCoreTests
+./scripts/tdd-step.sh Apps/MKVForge MKVForgeCoreTests
+./scripts/tdd-step.sh Apps/MP4SubRip MP4SubRipCoreTests
+./scripts/tdd-step.sh Apps/PGS2SRT PGSCoreTests
+./scripts/tdd-step.sh Apps/CueFlux CueFluxCoreTests
+./scripts/tdd-step.sh Apps/CueFlux/Mojave CueFluxMojaveCoreTests
+./scripts/tdd-step.sh Apps/Recast RecastCoreTests
+./scripts/tdd-step.sh Apps/MKVTemper MKVTemperCoreTests
+./scripts/tdd-step.sh Apps/MediaForgeCatalog MediaForgeCatalogCoreTests
+```
+
+`Apps/PGS2SRT` also filters as `PGSGenTests` or `ReviewDelegateProxyTests`. `Apps/CueFlux/Mojave` also filters as `CueFluxMojaveOriginalsTests`. Do not point `tdd-step.sh` at `Apps/MP4ToMKV`.
+
+MKVTemper's app is macOS 15 and arm64-only. `MKVTemperCore` stays source-compatible with macOS 10.14 (`Apps/MKVTemper/scripts/check-10.14-apis.sh`). `tdd-step.sh` still passes strict concurrency for `Apps/MKVTemper` because that package builds as a modern Swift package. Do not add AppKit or a newer API to `MKVTemperCore`.
+
+`scripts/bump-version.sh <app>` is the only version edit. Docs-only, CI-only, and test-only changes do not bump. A production source or accessibility-identifier change bumps with `./scripts/bump-version.sh <app> patch` and must pass `./scripts/bump-version.sh <app> --check`. The TDD gate does not block `scripts/bump-version.sh`.
+
+`scripts/swift-outline.py <file>` prints `start_line-end_line | kind | declaration` for a Swift file or directory. Use it instead of reading a whole source file when you only need the shape.
+
+When `swift` is on PATH, `./scripts/verify-linux.sh` (or `./scripts/verify-linux.sh all`) runs the MediaForge `swift test` and `swift build` commands above, then the root umbrella `swift test`, with the same strict flags, then each app (XcodeGen when a binary is available, that app's non-Swift checks, then `swift test` and `swift build` from the app directory). `./scripts/verify-linux.sh package` stops after MediaForge and the umbrella. `./scripts/verify-linux.sh mkvforge` (or `mp4subrip`, `pgs2srt`, `cueflux`, `mediaforgecatalog`, `recast`, or `mkvtemper`) runs only that app. On a Linux machine with no Swift toolchain, the package portion prints that GitHub Actions will run those commands and does not fail; each app portion still runs its non-Swift checks, prints the app `swift` commands, and does not fail. Missing `xcodegen` is not a failure. The same Linux library-path shim as `tdd-step.sh` runs first, and it changes nothing when those directories are absent.
 
 ## Where you run
 

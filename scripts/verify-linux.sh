@@ -28,6 +28,28 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 
+# Prepend host-only Swift runtime libs when those directories exist. CI images
+# do not have them, so LD_LIBRARY_PATH stays untouched there.
+prepend_linux_runtime_libs() {
+  if [ "$(uname -s)" != "Linux" ]; then
+    return 0
+  fi
+  local extra="" dir
+  for dir in /tmp/ncurses-lib /workspace/macos-dev-test/tmp/lib; do
+    if [ -d "$dir" ]; then
+      extra="${extra:+$extra:}$dir"
+    fi
+  done
+  if [ -n "$extra" ]; then
+    if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+      export LD_LIBRARY_PATH="${extra}:${LD_LIBRARY_PATH}"
+    else
+      export LD_LIBRARY_PATH="${extra}"
+    fi
+  fi
+}
+prepend_linux_runtime_libs
+
 show_help() {
   awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
 }
