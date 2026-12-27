@@ -342,3 +342,8 @@ case "$TARGET" in
     verify_app "$TARGET"
     ;;
 esac
+
+# Optional TDD retrospective (only on full verification closeouts)
+if { [ "$TARGET" = "all" ] || [ "$TARGET" = "package" ]; } && [ -x "$REPO/scripts/run-tdd-retro.sh" ]; then
+  "$REPO/scripts/run-tdd-retro.sh" || true
+fi
