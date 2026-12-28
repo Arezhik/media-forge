@@ -5,7 +5,7 @@
 #   scripts/verify-linux.sh                 MediaForge, the root umbrella, then all apps
 #   scripts/verify-linux.sh all             same as no arguments
 #   scripts/verify-linux.sh package         MediaForge and the root umbrella only
-#   scripts/verify-linux.sh <app>           one app: mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, mkvtemper, or mp4tomkv
+#   scripts/verify-linux.sh <app>           one app: mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, mediaforge, recast, mkvtemper, or mp4tomkv
 #
 # Apps/<App>/scripts/verify-linux.sh is a wrapper that selects that app and
 # forwards every argument here.
@@ -66,9 +66,9 @@ if [ "$#" -gt 1 ]; then
 fi
 
 case "$TARGET" in
-  all|package|mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog|recast|mkvtemper|mp4tomkv) ;;
+  all|package|mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog|mediaforge|recast|mkvtemper|mp4tomkv) ;;
   *)
-    echo "verify-linux: unknown target '$TARGET' (use all, package, mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, mkvtemper, or mp4tomkv)" >&2
+    echo "verify-linux: unknown target '$TARGET' (use all, package, mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, mediaforge, recast, mkvtemper, or mp4tomkv)" >&2
     exit 1
     ;;
 esac
@@ -80,6 +80,7 @@ app_root_for() {
     pgs2srt) printf '%s\n' "$REPO/Apps/PGS2SRT" ;;
     cueflux) printf '%s\n' "$REPO/Apps/CueFlux" ;;
     mediaforgecatalog) printf '%s\n' "$REPO/Apps/MediaForgeCatalog" ;;
+    mediaforge) printf '%s\n' "$REPO/Apps/MediaForge" ;;
     recast) printf '%s\n' "$REPO/Apps/Recast" ;;
     mkvtemper) printf '%s\n' "$REPO/Apps/MKVTemper" ;;
     mp4tomkv) printf '%s\n' "$REPO/Apps/MP4ToMKV" ;;
@@ -345,6 +346,7 @@ case "$TARGET" in
     verify_app cueflux
     verify_cueflux_mojave
     verify_app mediaforgecatalog
+    verify_app mediaforge
     verify_app recast
     verify_mkvtemper
     verify_mp4tomkv
@@ -360,7 +362,7 @@ case "$TARGET" in
   mp4tomkv)
     verify_mp4tomkv
     ;;
-  mkvforge|mp4subrip|pgs2srt|mediaforgecatalog|recast)
+  mkvforge|mp4subrip|pgs2srt|mediaforgecatalog|mediaforge|recast)
     verify_app "$TARGET"
     ;;
 esac
