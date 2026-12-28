@@ -84,6 +84,47 @@ final class MKVForgeUIConcurrencyContractTests: XCTestCase {
         )
     }
 
+    func testWindowShouldCloseIsMainActorWithoutAHop() throws {
+        let source = try Self.uiSource("WindowEvents.swift")
+        XCTAssertFalse(
+            source.contains("nonisolated func windowShouldClose"),
+            "NSWindowDelegate.windowShouldClose is main-actor isolated, so the override must not stay nonisolated"
+        )
+        XCTAssertTrue(
+            source.contains("@MainActor\n    func windowShouldClose(_ sender: NSWindow) -> Bool"),
+            "windowShouldClose must be a main-actor override, same as windowWillClose"
+        )
+        let marker = "func windowShouldClose(_ sender: NSWindow) -> Bool"
+        guard let start = source.range(of: marker) else {
+            XCTFail("missing windowShouldClose")
+            return
+        }
+        let rest = source[start.upperBound...]
+        guard let bodyEnd = rest.range(of: "\n    }\n") else {
+            XCTFail("missing windowShouldClose body")
+            return
+        }
+        let body = String(rest[..<bodyEnd.lowerBound])
+        XCTAssertFalse(
+            body.contains("MainActor.assumeIsolated"),
+            "windowShouldClose must not hop through MainActor.assumeIsolated"
+        )
+        XCTAssertFalse(
+            body.contains("nonisolated(unsafe)"),
+            "windowShouldClose must not suppress isolation"
+        )
+        guard let allowCheck = body.range(of: "if allowClose"),
+              let reset = body.range(of: "allowClose = false"),
+              let allowReturn = body.range(of: "return true"),
+              let ask = body.range(of: "return shouldClose(sender)") else {
+            XCTFail("windowShouldClose must keep the allowClose bypass, then shouldClose(sender)")
+            return
+        }
+        XCTAssertLessThan(allowCheck.lowerBound, reset.lowerBound, "allowClose is checked before it is cleared")
+        XCTAssertLessThan(reset.lowerBound, allowReturn.lowerBound, "a bypass close returns true after clearing allowClose")
+        XCTAssertLessThan(allowReturn.lowerBound, ask.lowerBound, "shouldClose(sender) runs only when allowClose is false")
+    }
+
     func testKeyMonitorsAreRemovedOnTheMainActor() throws {
         let source = try Self.uiSource("AppModel.swift")
         XCTAssertFalse(
