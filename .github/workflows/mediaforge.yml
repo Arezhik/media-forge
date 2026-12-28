@@ -2,8 +2,10 @@
 # Three jobs: Linux tests (what cloud agents can also run), macOS tests,
 # and the macOS universal app.
 # Swift 6.2.4 is pinned here (container image swift:6.2.4).
-# $GITHUB_WORKSPACE is the monorepo root. Run steps use Apps/MediaForge as the
-# working directory. Build directories, the zip, and upload-artifact paths
+# $GITHUB_WORKSPACE is the monorepo root. Version checks use Apps/MediaForge
+# (scripts/bump-version.sh). swift test and swift build use
+# Apps/MediaForge/MediaForgeHostKit. The Xcode project stays under
+# Apps/MediaForge/App. Build directories, the zip, and upload-artifact paths
 # include Apps/MediaForge so they stay inside the checkout.
 # Phase 1 has no UITests target, so this workflow does not build a UI-test scheme.
 name: MediaForge CI
@@ -40,10 +42,14 @@ jobs:
         run: bash scripts/bump-version.sh --check
 
       - name: Test
-        run: swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+        run: |
+          cd MediaForgeHostKit
+          swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 
       - name: Build
-        run: swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+        run: |
+          cd MediaForgeHostKit
+          swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 
   macos-tests:
     name: MediaForge macOS tests
@@ -56,7 +62,9 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Test
-        run: swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+        run: |
+          cd MediaForgeHostKit
+          swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 
   macos:
     name: MediaForge macOS universal app

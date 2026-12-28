@@ -16,7 +16,9 @@
 #
 # An app run regenerates that app's Xcode project with XcodeGen when a binary
 # is available (missing xcodegen is not a failure), runs the app's non-Swift
-# checks from the app directory, then swift test and swift build. Non-Swift
+# checks from the app directory, then swift test and swift build. The MediaForge
+# host runs those swift commands in Apps/MediaForge/MediaForgeHostKit. XcodeGen
+# and the version check stay in Apps/MediaForge. Non-Swift
 # checks are Apps/MKVForge/scripts/check-project.sh for MKV Forge, and
 # scripts/bump-version.sh <app> --check for every app, including mkvtemper.
 # mkvtemper runs Apps/MKVTemper/scripts/check-10.14-apis.sh, regenerates
@@ -316,15 +318,26 @@ verify_app() {
     echo "verify-linux: running scripts/bump-version.sh $app --check"
     "$REPO/scripts/bump-version.sh" "$app" --check
 
+    # The MediaForge host app stays in Apps/MediaForge. Its Swift package
+    # lives in MediaForgeHostKit so Xcode does not identify it by the app
+    # folder name (that name collides with Packages/MediaForge).
+    SWIFT_ROOT="$ROOT"
+    if [ "$app" = "mediaforge" ]; then
+      SWIFT_ROOT="$ROOT/MediaForgeHostKit"
+    fi
+
     if command -v swift >/dev/null 2>&1; then
-      echo "verify-linux: running swift test"
-      swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
-      echo "verify-linux: running swift build"
-      swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+      echo "verify-linux: running swift test --package-path ${SWIFT_ROOT#"$REPO"/}"
+      (
+        cd "$SWIFT_ROOT"
+        swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+        echo "verify-linux: running swift build"
+        swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+      )
     else
-      cat <<'EOF'
+      cat <<EOF
 verify-linux: swift is not on PATH.
-GitHub Actions will run these commands from this app directory:
+GitHub Actions will run these commands from ${SWIFT_ROOT#"$REPO"/}:
   swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
   swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 EOF

@@ -24,7 +24,7 @@ from pathlib import Path
 PACKAGE_ROOTS = (
     "Apps/CueFlux/Mojave",
     "Apps/MediaForgeCatalog",
-    "Apps/MediaForge",
+    "Apps/MediaForge/MediaForgeHostKit",
     "Apps/MP4SubRip",
     "Apps/MP4ToMKV",
     "Packages/MediaForge",

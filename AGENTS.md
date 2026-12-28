@@ -23,7 +23,7 @@ Tool-use limits: Execution & Turn Efficiency (below).
 - `Apps/Recast` — Recast (macOS 15), with its own package, version, and tags `recast-vX.Y.Z`. Workflow: `.github/workflows/recast.yml`. Version 1.0.0 (build 1). Sandbox is off.
 - `Apps/MKVTemper` — MKVTemper (macOS 15 app; MKVTemperCore stays macOS 10.14), with its own package, version, and tags `mkvtemper-vX.Y.Z`. Workflow: `.github/workflows/mkvtemper.yml`. Version 1.0.0 (build 1). Sandbox is off. The shipped app is arm64-only.
 - `Apps/MediaForgeCatalog` — MediaForgeCatalog (macOS 15). Internal developer catalog for MediaUI and MediaTesting. Not shipped and not released. Version 0.1.0 (build 1). Workflow: `.github/workflows/mediaforgecatalog.yml`.
-- `Apps/MediaForge` — MediaForge host (macOS 15). Phase 1 shell. Package name MediaForgeHostKit. Version 0.1.0 (build 1). Workflow: `.github/workflows/mediaforge.yml`. Sandbox is off.
+- `Apps/MediaForge` — MediaForge host (macOS 15). Phase 1 shell. The Swift package is `Apps/MediaForge/MediaForgeHostKit` (package name MediaForgeHostKit, product MediaForgeHostCore). The app and Xcode project stay in `Apps/MediaForge/App`. Version 0.1.0 (build 1). Workflow: `.github/workflows/mediaforge.yml`. Sandbox is off.
 - `scripts/` — shared local checks. `scripts/bump-version.sh <app>` checks or bumps one app (`mkvforge`, `mp4subrip`, `pgs2srt`, `cueflux`, `mediaforgecatalog`, `recast`, or `mkvtemper`) and tags `<app>-vX.Y.Z`. The catalog is not released. `scripts/verify-linux.sh` runs MediaForge and the root umbrella, then the apps, when given `all` or no arguments. `package` is MediaForge and the umbrella only. An app name runs that app. `Apps/<App>/scripts/bump-version.sh` and `verify-linux.sh` forward to these. `Apps/MKVForge/scripts/check-project.sh` stays an app script.
 - `.github/workflows/ci.yml` — Linux and macOS `swift test` / `swift build` for MediaForge and the umbrella.
 - `.github/workflows/mkvforge.yml` — MKVForge Linux tests, macOS tests, and the universal app.
@@ -42,7 +42,7 @@ Sources live only in `Packages/MediaForge`. Do not duplicate them in the root ma
 the canonical package with the command below. CI also runs a thin root
 `swift test` so the umbrella manifest stays valid. That run does not replace
 the canonical tests. `Apps/MKVForge/Package.swift`, `Apps/MP4SubRip/Package.swift`,
-`Apps/PGS2SRT/Package.swift`, `Apps/CueFlux/Package.swift`, `Apps/Recast/Package.swift`, `Apps/MKVTemper/Package.swift`, and `Apps/MediaForgeCatalog/Package.swift` are separate packages and are not root dependencies,
+`Apps/PGS2SRT/Package.swift`, `Apps/CueFlux/Package.swift`, `Apps/Recast/Package.swift`, `Apps/MKVTemper/Package.swift`, `Apps/MediaForgeCatalog/Package.swift`, and `Apps/MediaForge/MediaForgeHostKit/Package.swift` are separate packages and are not root dependencies,
 so `.github/workflows/ci.yml` keeps testing MediaForge and the umbrella.
 
 ## Locked rules
@@ -77,6 +77,7 @@ Inner-loop runs go through `./scripts/tdd-step.sh <package-path> <filter>`, not 
 ./scripts/tdd-step.sh Apps/Recast RecastCoreTests
 ./scripts/tdd-step.sh Apps/MKVTemper MKVTemperCoreTests
 ./scripts/tdd-step.sh Apps/MediaForgeCatalog MediaForgeCatalogCoreTests
+./scripts/tdd-step.sh Apps/MediaForge/MediaForgeHostKit HostModuleTests
 ```
 
 `Apps/PGS2SRT` also filters as `PGSGenTests` or `ReviewDelegateProxyTests`. `Apps/CueFlux/Mojave` also filters as `CueFluxMojaveOriginalsTests`. Do not point `tdd-step.sh` at `Apps/MP4ToMKV`.
@@ -87,7 +88,7 @@ MKVTemper's app is macOS 15 and arm64-only. `MKVTemperCore` stays source-compati
 
 `scripts/swift-outline.py <file>` prints `start_line-end_line | kind | declaration` for a Swift file or directory. Use it instead of reading a whole source file when you only need the shape.
 
-When `swift` is on PATH, `./scripts/verify-linux.sh` (or `./scripts/verify-linux.sh all`) runs the MediaForge `swift test` and `swift build` commands above, then the root umbrella `swift test`, with the same strict flags, then each app (XcodeGen when a binary is available, that app's non-Swift checks, then `swift test` and `swift build` from the app directory). `./scripts/verify-linux.sh package` stops after MediaForge and the umbrella. `./scripts/verify-linux.sh mkvforge` (or `mp4subrip`, `pgs2srt`, `cueflux`, `mediaforgecatalog`, `recast`, or `mkvtemper`) runs only that app. On a Linux machine with no Swift toolchain, the package portion prints that GitHub Actions will run those commands and does not fail; each app portion still runs its non-Swift checks, prints the app `swift` commands, and does not fail. Missing `xcodegen` is not a failure. The same Linux library-path shim as `tdd-step.sh` runs first, and it changes nothing when those directories are absent.
+When `swift` is on PATH, `./scripts/verify-linux.sh` (or `./scripts/verify-linux.sh all`) runs the MediaForge `swift test` and `swift build` commands above, then the root umbrella `swift test`, with the same strict flags, then each app (XcodeGen when a binary is available, that app's non-Swift checks, then `swift test` and `swift build` from the app directory). The MediaForge host runs `swift test` and `swift build` in `Apps/MediaForge/MediaForgeHostKit`; XcodeGen and the version check stay in `Apps/MediaForge`. `./scripts/verify-linux.sh package` stops after MediaForge and the umbrella. `./scripts/verify-linux.sh mkvforge` (or `mp4subrip`, `pgs2srt`, `cueflux`, `mediaforgecatalog`, `mediaforge`, `recast`, or `mkvtemper`) runs only that app. On a Linux machine with no Swift toolchain, the package portion prints that GitHub Actions will run those commands and does not fail; each app portion still runs its non-Swift checks, prints the app `swift` commands, and does not fail. Missing `xcodegen` is not a failure. The same Linux library-path shim as `tdd-step.sh` runs first, and it changes nothing when those directories are absent.
 
 ## Where you run
 

@@ -269,6 +269,8 @@ jobs:
               bash scripts/bump-version.sh --check
               echo "::endgroup::"
               run_build_number "Apps/MediaForge/CHANGELOG.md" "Apps/MediaForge"
+              # Package.swift lives in MediaForgeHostKit, not the app folder.
+              cd "$ROOT/Apps/MediaForge/MediaForgeHostKit"
               run_strict
               ;;
             recast)

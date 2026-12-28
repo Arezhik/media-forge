@@ -1,6 +1,6 @@
 # MediaForge host
 
-Phase 1 shell for the unified MediaForge app. The Xcode project is `MediaForge`. The Swift package is `MediaForgeHostKit` (not `MediaForge`, which is `Packages/MediaForge`). Product: `MediaForgeHostCore`.
+Phase 1 shell for the unified MediaForge app. The Xcode project is `MediaForge` under `App/`. The Swift package lives in `MediaForgeHostKit/` (`Package.swift`, `Sources/`, `Tests/`). The package name is `MediaForgeHostKit` (not `MediaForge`, which is `Packages/MediaForge`). Product: `MediaForgeHostCore`.
 
 `HostState` owns the selected module and one store per module. Detail views are placeholders. Do not embed the existing app views in this phase.
 

@@ -32,7 +32,7 @@ settings:
       ONLY_ACTIVE_ARCH: NO
 packages:
   CorePackage:
-    path: ..
+    path: ../MediaForgeHostKit
   MediaForge:
     path: ../../../Packages/MediaForge
 targets:

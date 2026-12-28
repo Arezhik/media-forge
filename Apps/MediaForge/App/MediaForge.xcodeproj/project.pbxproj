@@ -23,10 +23,10 @@
 		2F03F66C4BD4C350E04AEA4E /* MediaForgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaForgeApp.swift; sourceTree = "<group>"; };
 		325F2000342DA67091374C12 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		542CE55B2CB31F08D5C0EA1B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
-		6642189B509D64B04A569177 /* MediaForge */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaForge; path = ../../../Packages/MediaForge; sourceTree = SOURCE_ROOT; };
 		9415175D56C5D10530E3737C /* PlaceholderDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderDetailView.swift; sourceTree = "<group>"; };
-		98455C15854E8EB61E15FC08 /* MediaForge */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaForge; path = ..; sourceTree = SOURCE_ROOT; };
+		98455C15854E8EB61E15FC08 /* MediaForge */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaForge; path = ../../../Packages/MediaForge; sourceTree = SOURCE_ROOT; };
 		9B4C9E9D8AEDA8C92EFFF4C8 /* MediaForge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MediaForge.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F035DD8DE10416B169D7352E /* MediaForgeHostKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaForgeHostKit; path = ../MediaForgeHostKit; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,7 +78,7 @@
 			isa = PBXGroup;
 			children = (
 				98455C15854E8EB61E15FC08 /* MediaForge */,
-				6642189B509D64B04A569177 /* MediaForge */,
+				F035DD8DE10416B169D7352E /* MediaForgeHostKit */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -132,7 +132,7 @@
 			mainGroup = 31F720C85F85DDDD25445ADD;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				EBB6E585F969F2E9D6D7A129 /* XCLocalSwiftPackageReference ".." */,
+				D5206DDFAC8C3FE8C8539D04 /* XCLocalSwiftPackageReference "../MediaForgeHostKit" */,
 				12E28B5AB93F0C543C8FE3F6 /* XCLocalSwiftPackageReference "../../../Packages/MediaForge" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -395,9 +395,9 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../../Packages/MediaForge;
 		};
-		EBB6E585F969F2E9D6D7A129 /* XCLocalSwiftPackageReference ".." */ = {
+		D5206DDFAC8C3FE8C8539D04 /* XCLocalSwiftPackageReference "../MediaForgeHostKit" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ..;
+			relativePath = ../MediaForgeHostKit;
 		};
 /* End XCLocalSwiftPackageReference section */
 
