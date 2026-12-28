@@ -115,8 +115,12 @@ final class MainWindowAccessorView: NSView {
 
 /// Install with `proxy.install(on: window)` from an NSView's viewDidMoveToWindow.
 /// Keep the proxy alive (store it on that view); NSWindow.delegate is weak.
+@MainActor
 final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
-    weak var forward: NSWindowDelegate?
+    /// `forwardingTarget(for:)` is a nonisolated `NSObject` override and must return this
+    /// delegate. `MainActor.assumeIsolated` cannot: its result has to be `Sendable`.
+    /// AppKit calls the proxy on the main thread.
+    nonisolated(unsafe) weak var forward: NSWindowDelegate?
     var allowClose = false
     /// Return false to keep the window open, then call `closeNow(_:)` when ready.
     var shouldClose: (NSWindow) -> Bool = { _ in true }
@@ -134,33 +138,37 @@ final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
         window.close()
     }
 
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if allowClose {
-            allowClose = false
-            return true
+    nonisolated func windowShouldClose(_ sender: NSWindow) -> Bool {
+        MainActor.assumeIsolated {
+            if allowClose {
+                allowClose = false
+                return true
+            }
+            return shouldClose(sender)
         }
-        return shouldClose(sender)
     }
 
-    func windowWillClose(_ notification: Notification) {
-        onClose()
-        forward?.windowWillClose?(notification)
+    nonisolated func windowWillClose(_ notification: Notification) {
+        MainActor.assumeIsolated {
+            onClose()
+            forward?.windowWillClose?(notification)
+        }
     }
 
     /// Selectors this object actually implements. Add to this set whenever you add a
     /// delegate method above. Everything else goes to SwiftUI's own delegate.
-    private static let implemented: Set<Selector> = [
+    nonisolated private static let implemented: Set<Selector> = [
         #selector(windowShouldClose(_:)),
         #selector(windowWillClose(_:))
     ]
 
-    override func responds(to aSelector: Selector!) -> Bool {
+    nonisolated override func responds(to aSelector: Selector!) -> Bool {
         guard let aSelector else { return false }
         if Self.implemented.contains(aSelector) { return true }
         return forward?.responds(to: aSelector) ?? false
     }
 
-    override func forwardingTarget(for aSelector: Selector!) -> Any? {
+    nonisolated override func forwardingTarget(for aSelector: Selector!) -> Any? {
         guard let aSelector, !Self.implemented.contains(aSelector) else { return nil }
         return forward
     }

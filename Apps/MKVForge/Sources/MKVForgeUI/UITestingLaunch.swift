@@ -21,7 +21,16 @@ public enum UITestingLaunch {
     }
 
     /// Isolated suite while testing, otherwise the ordinary app defaults.
-    public static let defaults: UserDefaults = makeDefaults()
+    /// Computed so `UserDefaults` is not a shared stored static. The testing suite
+    /// is still cleared once per process, on the first read.
+    public static var defaults: UserDefaults {
+        _ = resetTestingSuite
+        guard isActive else { return .standard }
+        guard let store = UserDefaults(suiteName: suiteName) else {
+            preconditionFailure("Could not create the UI testing defaults suite \(suiteName)")
+        }
+        return store
+    }
 
     static func prepare() {
         _ = defaults
@@ -52,12 +61,9 @@ public enum UITestingLaunch {
         return seed
     }
 
-    private static func makeDefaults() -> UserDefaults {
-        guard isActive else { return .standard }
+    /// `Void` is Sendable, so this one-time reset is a concurrency-safe stored static.
+    private static let resetTestingSuite: Void = {
+        guard isActive else { return }
         UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
-        guard let store = UserDefaults(suiteName: suiteName) else {
-            preconditionFailure("Could not create the UI testing defaults suite \(suiteName)")
-        }
-        return store
-    }
+    }()
 }
