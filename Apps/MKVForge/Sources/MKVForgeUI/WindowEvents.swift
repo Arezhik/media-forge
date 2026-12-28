@@ -118,7 +118,9 @@ final class MainWindowAccessorView: NSView {
 /// The class is not `@MainActor`: `forwardingTarget(for:)` is a nonisolated
 /// `NSObject` override and must return `forward`. AppKit calls the proxy on the
 /// main thread. `install` and `closeNow` are `@MainActor` because they use
-/// `NSWindow.delegate` and `close()`.
+/// `NSWindow.delegate` and `close()`. `windowWillClose` is `@MainActor` because
+/// the SDK method is main-actor isolated; it calls `onClose` and forwards the
+/// same notification with no hop.
 final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
     weak var forward: NSWindowDelegate?
     @MainActor var allowClose = false
@@ -150,10 +152,9 @@ final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
         }
     }
 
-    nonisolated func windowWillClose(_ notification: Notification) {
-        MainActor.assumeIsolated {
-            onClose()
-        }
+    @MainActor
+    func windowWillClose(_ notification: Notification) {
+        onClose()
         forward?.windowWillClose?(notification)
     }
 

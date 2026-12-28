@@ -49,25 +49,38 @@ final class MKVForgeUIConcurrencyContractTests: XCTestCase {
 
     func testWindowWillCloseDoesNotSendTheNotification() throws {
         let source = try Self.uiSource("WindowEvents.swift")
+        XCTAssertTrue(
+            source.contains("@MainActor\n    func windowWillClose(_ notification: Notification)"),
+            "NSWindowDelegate.windowWillClose is main-actor isolated, so the override must be too"
+        )
         let marker = "func windowWillClose(_ notification: Notification)"
         guard let start = source.range(of: marker) else {
             XCTFail("missing windowWillClose")
             return
         }
         let rest = source[start.upperBound...]
-        guard let open = rest.range(of: "MainActor.assumeIsolated {"),
-              let close = rest.range(of: "\n        }", range: open.upperBound..<rest.endIndex) else {
-            XCTFail("missing assumeIsolated in windowWillClose")
+        guard let bodyEnd = rest.range(of: "\n    }\n") else {
+            XCTFail("missing windowWillClose body")
             return
         }
-        let closure = rest[open.upperBound..<close.lowerBound]
+        let body = String(rest[..<bodyEnd.lowerBound])
         XCTAssertFalse(
-            String(closure).contains("notification"),
-            "windowWillClose must not capture Notification inside MainActor.assumeIsolated"
+            body.contains("MainActor.assumeIsolated"),
+            "windowWillClose must not hop, so Notification never crosses into assumeIsolated"
         )
-        XCTAssertTrue(
-            rest.contains("forward?.windowWillClose?(notification)"),
-            "the previous delegate still receives windowWillClose"
+        XCTAssertFalse(
+            body.contains("nonisolated(unsafe)"),
+            "windowWillClose must not suppress isolation"
+        )
+        guard let onClose = body.range(of: "onClose()"),
+              let forward = body.range(of: "forward?.windowWillClose?(notification)") else {
+            XCTFail("windowWillClose must call onClose() and forward the same notification")
+            return
+        }
+        XCTAssertLessThan(
+            onClose.lowerBound,
+            forward.lowerBound,
+            "onClose runs before the previous delegate, same order as before"
         )
     }
 
