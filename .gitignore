@@ -17,3 +17,6 @@ xcuserdata/
 
 # Debug symbols
 *.dSYM
+
+# TDD guard state (per machine, not source)
+.grok/tdd-state.json

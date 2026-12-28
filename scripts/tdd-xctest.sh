@@ -20,7 +20,7 @@ swift test --package-path Packages/MediaForge \
   -Xswiftc -warnings-as-errors "$@" 2>&1 | tee "$log"
 code="${PIPESTATUS[0]}"
 set -e
-python3 "$root/scripts/tdd_guard.py" record --log "$log" --exit "$code" --full-suite "$full"
+python3 "$root/scripts/tdd_guard.py" record --log "$log" --exit "$code" --package Packages/MediaForge --full-suite "$full"
 
 # Optional TDD retrospective (only on full-suite closeouts)
 if [ "$full" -eq 1 ] && [ -x "$root/scripts/run-tdd-retro.sh" ]; then
