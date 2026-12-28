@@ -38,7 +38,7 @@ ONLY="$2"
 REF="${3:-HEAD}"
 
 case "$APP" in
-  MKVForge|MP4SubRip|PGS2SRT|CueFlux|Recast|MKVTemper|MediaForgeCatalog) ;;
+  MKVForge|MP4SubRip|PGS2SRT|CueFlux|Recast|MKVTemper|MediaForgeCatalog|MediaForge) ;;
   MP4ToMKV|CueFluxMojave)
     echo "verify-macos-worktree: $APP stays on GitHub-hosted macOS CI" >&2
     exit 1

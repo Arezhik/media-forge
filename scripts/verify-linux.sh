@@ -5,7 +5,7 @@
 #   scripts/verify-linux.sh                 MediaForge, the root umbrella, then all apps
 #   scripts/verify-linux.sh all             same as no arguments
 #   scripts/verify-linux.sh package         MediaForge and the root umbrella only
-#   scripts/verify-linux.sh <app>           one app: mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, mkvtemper, or mp4tomkv
+#   scripts/verify-linux.sh <app>           one app: mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, mediaforge, recast, mkvtemper, or mp4tomkv
 #
 # Apps/<App>/scripts/verify-linux.sh is a wrapper that selects that app and
 # forwards every argument here.
@@ -16,7 +16,9 @@
 #
 # An app run regenerates that app's Xcode project with XcodeGen when a binary
 # is available (missing xcodegen is not a failure), runs the app's non-Swift
-# checks from the app directory, then swift test and swift build. Non-Swift
+# checks from the app directory, then swift test and swift build. The MediaForge
+# host runs those swift commands in Apps/MediaForge/MediaForgeHostKit. XcodeGen
+# and the version check stay in Apps/MediaForge. Non-Swift
 # checks are Apps/MKVForge/scripts/check-project.sh for MKV Forge, and
 # scripts/bump-version.sh <app> --check for every app, including mkvtemper.
 # mkvtemper runs Apps/MKVTemper/scripts/check-10.14-apis.sh, regenerates
@@ -66,9 +68,9 @@ if [ "$#" -gt 1 ]; then
 fi
 
 case "$TARGET" in
-  all|package|mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog|recast|mkvtemper|mp4tomkv) ;;
+  all|package|mkvforge|mp4subrip|pgs2srt|cueflux|mediaforgecatalog|mediaforge|recast|mkvtemper|mp4tomkv) ;;
   *)
-    echo "verify-linux: unknown target '$TARGET' (use all, package, mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, recast, mkvtemper, or mp4tomkv)" >&2
+    echo "verify-linux: unknown target '$TARGET' (use all, package, mkvforge, mp4subrip, pgs2srt, cueflux, mediaforgecatalog, mediaforge, recast, mkvtemper, or mp4tomkv)" >&2
     exit 1
     ;;
 esac
@@ -80,6 +82,7 @@ app_root_for() {
     pgs2srt) printf '%s\n' "$REPO/Apps/PGS2SRT" ;;
     cueflux) printf '%s\n' "$REPO/Apps/CueFlux" ;;
     mediaforgecatalog) printf '%s\n' "$REPO/Apps/MediaForgeCatalog" ;;
+    mediaforge) printf '%s\n' "$REPO/Apps/MediaForge" ;;
     recast) printf '%s\n' "$REPO/Apps/Recast" ;;
     mkvtemper) printf '%s\n' "$REPO/Apps/MKVTemper" ;;
     mp4tomkv) printf '%s\n' "$REPO/Apps/MP4ToMKV" ;;
@@ -315,15 +318,26 @@ verify_app() {
     echo "verify-linux: running scripts/bump-version.sh $app --check"
     "$REPO/scripts/bump-version.sh" "$app" --check
 
+    # The MediaForge host app stays in Apps/MediaForge. Its Swift package
+    # lives in MediaForgeHostKit so Xcode does not identify it by the app
+    # folder name (that name collides with Packages/MediaForge).
+    SWIFT_ROOT="$ROOT"
+    if [ "$app" = "mediaforge" ]; then
+      SWIFT_ROOT="$ROOT/MediaForgeHostKit"
+    fi
+
     if command -v swift >/dev/null 2>&1; then
-      echo "verify-linux: running swift test"
-      swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
-      echo "verify-linux: running swift build"
-      swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+      echo "verify-linux: running swift test --package-path ${SWIFT_ROOT#"$REPO"/}"
+      (
+        cd "$SWIFT_ROOT"
+        swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+        echo "verify-linux: running swift build"
+        swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+      )
     else
-      cat <<'EOF'
+      cat <<EOF
 verify-linux: swift is not on PATH.
-GitHub Actions will run these commands from this app directory:
+GitHub Actions will run these commands from ${SWIFT_ROOT#"$REPO"/}:
   swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
   swift build -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 EOF
@@ -345,6 +359,7 @@ case "$TARGET" in
     verify_app cueflux
     verify_cueflux_mojave
     verify_app mediaforgecatalog
+    verify_app mediaforge
     verify_app recast
     verify_mkvtemper
     verify_mp4tomkv
@@ -360,7 +375,7 @@ case "$TARGET" in
   mp4tomkv)
     verify_mp4tomkv
     ;;
-  mkvforge|mp4subrip|pgs2srt|mediaforgecatalog|recast)
+  mkvforge|mp4subrip|pgs2srt|mediaforgecatalog|mediaforge|recast)
     verify_app "$TARGET"
     ;;
 esac

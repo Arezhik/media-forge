@@ -4,7 +4,7 @@
 # Path rule: an app-only change runs that app's workflow plus this root CI.
 # Packages/MediaForge/** or the root Package.swift does not start app workflows.
 # The detect job below then runs those apps' Linux test and build steps:
-# CueFlux, MKVForge, MP4SubRip, PGS2SRT, MediaForgeCatalog, and Recast.
+# CueFlux, MKVForge, MP4SubRip, PGS2SRT, MediaForgeCatalog, MediaForge, and Recast.
 # scripts/** fans out the same Linux steps for every app, including MP4ToMKV
 # and MKVTemper. Anything else selects no apps.
 # macOS universal-app builds stay on each app workflow (not duplicated here).
@@ -84,9 +84,9 @@ jobs:
           # scripts/** selects every app, which already includes the shared-package set.
           apps=()
           if [ "$scripts_changed" -eq 1 ]; then
-            apps=(cueflux mkvforge mp4subrip pgs2srt mediaforgecatalog recast mp4tomkv mkvtemper)
+            apps=(cueflux mkvforge mp4subrip pgs2srt mediaforgecatalog mediaforge recast mp4tomkv mkvtemper)
           elif [ "$shared" -eq 1 ]; then
-            apps=(cueflux mkvforge mp4subrip pgs2srt mediaforgecatalog recast)
+            apps=(cueflux mkvforge mp4subrip pgs2srt mediaforgecatalog mediaforge recast)
           fi
           json="["
           sep=""
@@ -140,7 +140,7 @@ jobs:
     needs: detect
     if: needs.detect.outputs.apps != '[]' && needs.detect.outputs.apps != ''
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ (matrix.app == 'mkvtemper' && 20) || (matrix.app == 'cueflux' && 15) || (matrix.app == 'mp4tomkv' && 15) || (matrix.app == 'mkvforge' && 15) || (matrix.app == 'mp4subrip' && 15) || (matrix.app == 'pgs2srt' && 15) || (matrix.app == 'mediaforgecatalog' && 15) || (matrix.app == 'recast' && 15) || 15 }}
+    timeout-minutes: ${{ (matrix.app == 'mkvtemper' && 20) || (matrix.app == 'cueflux' && 15) || (matrix.app == 'mp4tomkv' && 15) || (matrix.app == 'mkvforge' && 15) || (matrix.app == 'mp4subrip' && 15) || (matrix.app == 'pgs2srt' && 15) || (matrix.app == 'mediaforgecatalog' && 15) || (matrix.app == 'mediaforge' && 15) || (matrix.app == 'recast' && 15) || 15 }}
     container:
       image: swift:6.2.4
     strategy:
@@ -261,6 +261,16 @@ jobs:
               bash scripts/bump-version.sh --check
               echo "::endgroup::"
               run_build_number "Apps/MediaForgeCatalog/CHANGELOG.md" "Apps/MediaForgeCatalog"
+              run_strict
+              ;;
+            mediaforge)
+              cd "$ROOT/Apps/MediaForge"
+              echo "::group::Version is in sync"
+              bash scripts/bump-version.sh --check
+              echo "::endgroup::"
+              run_build_number "Apps/MediaForge/CHANGELOG.md" "Apps/MediaForge"
+              # Package.swift lives in MediaForgeHostKit, not the app folder.
+              cd "$ROOT/Apps/MediaForge/MediaForgeHostKit"
               run_strict
               ;;
             recast)
