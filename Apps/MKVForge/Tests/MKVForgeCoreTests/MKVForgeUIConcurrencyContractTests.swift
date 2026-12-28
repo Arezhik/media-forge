@@ -30,8 +30,81 @@ final class MKVForgeUIConcurrencyContractTests: XCTestCase {
     func testSafeWindowDelegateProxyIsMainActorIsolated() throws {
         let source = try Self.uiSource("WindowEvents.swift")
         XCTAssertTrue(
-            source.contains("@MainActor\nfinal class SafeWindowDelegateProxy"),
-            "SafeWindowDelegateProxy must install the delegate and close the window on the main actor"
+            source.contains("@MainActor\n    func install(on window: NSWindow)"),
+            "install must set NSWindow.delegate on the main actor"
+        )
+        XCTAssertTrue(
+            source.contains("@MainActor\n    func closeNow(_ window: NSWindow)"),
+            "closeNow must close the window on the main actor"
+        )
+        XCTAssertTrue(
+            source.contains("weak var forward: NSWindowDelegate?"),
+            "the previous delegate stays on the proxy and is forwarded"
+        )
+        XCTAssertFalse(
+            source.contains("nonisolated(unsafe)"),
+            "forwardingTarget(for:) must return the previous delegate without nonisolated(unsafe)"
+        )
+    }
+
+    func testWindowWillCloseDoesNotSendTheNotification() throws {
+        let source = try Self.uiSource("WindowEvents.swift")
+        let marker = "func windowWillClose(_ notification: Notification)"
+        guard let start = source.range(of: marker) else {
+            XCTFail("missing windowWillClose")
+            return
+        }
+        let rest = source[start.upperBound...]
+        guard let open = rest.range(of: "MainActor.assumeIsolated {"),
+              let close = rest.range(of: "\n        }", range: open.upperBound..<rest.endIndex) else {
+            XCTFail("missing assumeIsolated in windowWillClose")
+            return
+        }
+        let closure = rest[open.upperBound..<close.lowerBound]
+        XCTAssertFalse(
+            String(closure).contains("notification"),
+            "windowWillClose must not capture Notification inside MainActor.assumeIsolated"
+        )
+        XCTAssertTrue(
+            rest.contains("forward?.windowWillClose?(notification)"),
+            "the previous delegate still receives windowWillClose"
+        )
+    }
+
+    func testKeyMonitorsAreRemovedOnTheMainActor() throws {
+        let source = try Self.uiSource("AppModel.swift")
+        XCTAssertFalse(
+            source.contains("\n    deinit {"),
+            "a nonisolated deinit must not read the event monitors"
+        )
+        XCTAssertTrue(
+            source.contains("isolated deinit"),
+            "monitor cleanup runs in an isolated deinit on the main actor"
+        )
+        XCTAssertTrue(
+            source.contains("func removeKeyMonitors()"),
+            "Esc and Option monitors share one main-actor cleanup"
+        )
+        guard let term = source.range(of: "func willTerminate()") else {
+            XCTFail("missing willTerminate")
+            return
+        }
+        let after = source[term.upperBound...]
+        let body: String
+        if let end = after.range(of: "\n    // MARK:") {
+            body = String(after[..<end.lowerBound])
+        } else {
+            body = String(after.prefix(600))
+        }
+        XCTAssertTrue(body.contains("removeKeyMonitors()"), "termination removes both monitors")
+        XCTAssertFalse(
+            body.contains("removeMonitor"),
+            "willTerminate must not remove one monitor on its own"
+        )
+        XCTAssertEqual(
+            source.components(separatedBy: "NSEvent.removeMonitor").count - 1,
+            2,
+            "each monitor is removed once, inside removeKeyMonitors"
         )
     }
 

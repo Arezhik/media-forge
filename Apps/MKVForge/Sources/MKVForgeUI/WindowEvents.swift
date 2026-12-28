@@ -115,17 +115,18 @@ final class MainWindowAccessorView: NSView {
 
 /// Install with `proxy.install(on: window)` from an NSView's viewDidMoveToWindow.
 /// Keep the proxy alive (store it on that view); NSWindow.delegate is weak.
-@MainActor
+/// The class is not `@MainActor`: `forwardingTarget(for:)` is a nonisolated
+/// `NSObject` override and must return `forward`. AppKit calls the proxy on the
+/// main thread. `install` and `closeNow` are `@MainActor` because they use
+/// `NSWindow.delegate` and `close()`.
 final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
-    /// `forwardingTarget(for:)` is a nonisolated `NSObject` override and must return this
-    /// delegate. `MainActor.assumeIsolated` cannot: its result has to be `Sendable`.
-    /// AppKit calls the proxy on the main thread.
-    nonisolated(unsafe) weak var forward: NSWindowDelegate?
-    var allowClose = false
+    weak var forward: NSWindowDelegate?
+    @MainActor var allowClose = false
     /// Return false to keep the window open, then call `closeNow(_:)` when ready.
-    var shouldClose: (NSWindow) -> Bool = { _ in true }
-    var onClose: () -> Void = {}
+    @MainActor var shouldClose: (NSWindow) -> Bool = { _ in true }
+    @MainActor var onClose: () -> Void = {}
 
+    @MainActor
     func install(on window: NSWindow) {
         if window.delegate !== self {
             forward = window.delegate
@@ -133,6 +134,7 @@ final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
         }
     }
 
+    @MainActor
     func closeNow(_ window: NSWindow) {
         allowClose = true
         window.close()
@@ -151,8 +153,8 @@ final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
     nonisolated func windowWillClose(_ notification: Notification) {
         MainActor.assumeIsolated {
             onClose()
-            forward?.windowWillClose?(notification)
         }
+        forward?.windowWillClose?(notification)
     }
 
     /// Selectors this object actually implements. Add to this set whenever you add a

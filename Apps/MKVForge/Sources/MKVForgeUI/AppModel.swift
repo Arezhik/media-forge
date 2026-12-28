@@ -116,9 +116,9 @@ public final class AppModel: ObservableObject {
         applyUITestingFolders()
     }
 
-    deinit {
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        if let optionMonitor { NSEvent.removeMonitor(optionMonitor) }
+    /// Main-actor cleanup. A nonisolated `deinit` cannot read these non-Sendable tokens.
+    isolated deinit {
+        removeKeyMonitors()
     }
 
     // MARK: Derived state
@@ -772,8 +772,16 @@ public final class AppModel: ObservableObject {
 
     // MARK: Esc and Option (v2 §11, v2.1 §2.3, issue #57)
 
+    /// Both monitors. Termination and `isolated deinit` share this so neither token leaks.
+    private func removeKeyMonitors() {
+        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+        if let optionMonitor { NSEvent.removeMonitor(optionMonitor) }
+        escapeMonitor = nil
+        optionMonitor = nil
+    }
+
     /// Local monitors. Esc and ⌥⌘. need the main window key. Option relabels Cancel
-    /// wherever focus is, including Settings. Removed in `deinit`.
+    /// wherever focus is, including Settings. Removed on the main actor.
     private func installKeyMonitors() {
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated { self?.handleKeyDown(event) ?? false }
@@ -983,8 +991,7 @@ public final class AppModel: ObservableObject {
     public func willTerminate() {
         scanTask?.cancel()
         runTask?.cancel()
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        escapeMonitor = nil
+        removeKeyMonitors()
     }
 
     // MARK: Debug log
