@@ -2,7 +2,7 @@
 
 Shared XCUITest helpers live in `Packages/MediaForge/Sources/MediaTesting/UITest`. They compile only for `#if canImport(XCTest) && os(macOS)`, so Linux `swift test` does not see them. Each app keeps the pages, components, copy, and assertions that belong to that app. The tables below are the map. Tests still check what they checked before the move.
 
-Launch stays `--uitesting` only. Do not pass `-ApplePersistenceIgnoreState YES`. `applicationSupportsSecureRestorableState` does not disable restoration. Under `--uitesting` each main scene uses `restorationBehavior(.disabled)` and `defaultLaunchBehavior(.presented)`. A normal launch still restores. The window id comes from `.uiTestWindowID` (`mkvforge.main`, `pgs2srt.queue`, `com.arezhik.MP4SubRip.queue`, `mediaforgecatalog.main`). Each app's `BaseUITest` overrides `mainWindowIdentifier` with that id. After `launch()` the shared base waits for the foreground, calls `activate()`, then waits for `app.windows[mainWindowIdentifier]`. Tests subclass the app's `BaseUITest`, seed files in `prepareFixtures()`, and do not call `app.launch()`. If a window still does not appear after upgrading, delete `~/Library/Saved Application State/<bundle-id>.savedState` once.
+Launch stays `--uitesting` only. Do not pass `-ApplePersistenceIgnoreState YES`. `applicationSupportsSecureRestorableState` does not disable restoration. Under `--uitesting` each main scene uses `restorationBehavior(.disabled)` and `defaultLaunchBehavior(.presented)`. A normal launch still restores. The window id comes from `.uiTestWindowID` (`mkvforge.main`, `pgs2srt.queue`, `com.arezhik.MP4SubRip.queue`, `mediaforgecatalog.main`, `com.arezhik.CueFlux.main`, `recast.main`, `mkvtemper.window`). Each app's `BaseUITest` overrides `mainWindowIdentifier` with that id. After `launch()` the shared base waits for the foreground, calls `activate()`, then waits for `app.windows[mainWindowIdentifier]`. Tests subclass the app's `BaseUITest`, seed files in `prepareFixtures()`, and do not call `app.launch()`. If a window still does not appear after upgrading, delete `~/Library/Saved Application State/<bundle-id>.savedState` once.
 
 ## Shared in MediaTesting
 
@@ -105,3 +105,25 @@ Left, because they are not exact copies:
 `.github/workflows/release.yml` publishes to this repo's single Releases page. It runs on a push to `main` when `Apps/<app>/**`, `Packages/MediaForge/**`, or the workflow file changes, and from Actions → Run workflow (`app`: `all`, `mkvforge`, `mp4subrip`, or `pgs2srt`). It does not run on pull requests.
 
 For each affected app it reads the version with `bash scripts/bump-version.sh <app> --current`. It skips the app when the tag `<app>-v<version>` already exists (`mkvforge-v0.8.5`, `mp4subrip-v0.9.2`, `pgs2srt-v0.4.1`). Otherwise a `macos-latest` job builds the unsigned universal Release app, zips `<App>-<version>-universal.zip`, and creates that tag with `gh release create`. The title is `<App> <version>`. The notes are that version's CHANGELOG section. PGS2SRT has no CHANGELOG, so the note is the app name and version. A version bump that lands on `main` is what cuts a new release. Docs-only and CI-only changes do not bump, so they do not create a new tag.
+
+## CueFlux, Recast, MKVTemper, and MediaForgeCatalog
+
+`Apps/MP4ToMKV` is not in this inventory. The four apps below already subclass `MediaTesting.BaseUITest`. Launch is still `--uitesting` only. None of them copies `UITestFixtureBuilder`. Shared page chrome stays in MediaTesting. App pages and copy stay in the app.
+
+Switching GitHub-hosted macOS jobs from `build-for-testing` to `test` stays in #70. `scripts/**` path-filter cleanup stays in #181. Run a single smoke test on the Mac with `scripts/verify-macos-worktree.sh` (see `docs/macos-worktree-runner.md`). That script is not a self-hosted runner.
+
+| | CueFlux | Recast | MKVTemper | MediaForgeCatalog |
+| --- | --- | --- | --- | --- |
+| UI test target | `CueFluxUITests` (`App/CueFluxUITests`) | `RecastUITests` (`App/RecastUITests`) | `MKVTemperUITests` (`App/MKVTemperUITests`) | `MediaForgeCatalogUITests` (`App/CatalogUITests`) |
+| App `BaseUITest` | `com.arezhik.CueFlux.main` | `recast.main` | `mkvtemper.window` | `mediaforgecatalog.main` |
+| `UITEST_*` | `UITEST_INPUT_DIR` is read by `UITestingLaunch` when a test sets it. The smoke test's `launchEnvironment` is empty, so no folder is chosen. | `UITEST_SOURCE_DIR` = fixture `input`, `UITEST_TARGET_DIR` = fixture `output`. | None. Canned rows use launch arguments, not environment keys. | None. The catalog does not read `UITEST_*`. |
+| Extra launch | none | none | `BaseUITest.extraLaunchArguments` relaunches with `--uitesting` plus the extra. Smoke uses none. | none |
+| Smoke | `MainWindowSmokeUITests.testEmptyWindowOffersChooseFolderAndDisablesScan` | `RecastSmokeUITests.testPreviewShowsPairsAndRenameEnabled` | `LaunchSmokeUITests.testLaunchSmoke` | `CatalogSmokeUITests` (overview, sidebar selection, nonsense search) |
+| Other UI tests | `SettingsOriginalsUITests` | none yet | `CannedScanUITests` (`--uitest-canned-scan`), `PostScanHandoffUITests`, `WarningsOnlyPostScanUITests` (`--uitest-canned-warnings-only`), `CannedFixModeUITests` (`--uitest-canned-fix`) | covered by the three methods on `CatalogSmokeUITests` |
+| Fixture setup | smoke creates nothing | `prepareFixtures()` writes two `.srt` files and two `.mov` files through `UITestFixtureBuilder.createDummyFile` | canned scans do not write media | none |
+| Worktree command | `scripts/verify-macos-worktree.sh CueFlux CueFluxUITests/MainWindowSmokeUITests <ref>` | `scripts/verify-macos-worktree.sh Recast RecastUITests/RecastSmokeUITests <ref>` | `scripts/verify-macos-worktree.sh MKVTemper MKVTemperUITests/LaunchSmokeUITests <ref>` | `scripts/verify-macos-worktree.sh MediaForgeCatalog MediaForgeCatalogUITests/CatalogSmokeUITests <ref>` |
+
+`MKVTemperCore` stays macOS 10.14-compatible. The UI tests are in the macOS 15 app target, not in that core package.
+
+No production source or accessibility identifier changed with this inventory update, so `scripts/bump-version.sh` does not run.
+
