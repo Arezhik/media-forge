@@ -13,7 +13,9 @@ import SwiftUI
 // All of the main window is in this file until the Mac-side project regeneration
 // (docs/LESSONS.md L19): Linux agents can't add files to the Xcode project.
 
-struct ContentView: View {
+public struct ContentView: View {
+    public init() {}
+
     // The only reader of the environment in the main window. Every subview gets `model`
     // from its parent: on macOS, Table cells, context menus and toolbar items are hosted in
     // separate AppKit views that don't reliably inherit it (docs/LESSONS.md L31).
@@ -24,7 +26,7 @@ struct ContentView: View {
     /// Not stored in AppSettings. It only filters the table.
     @State private var showReady = false
 
-    var body: some View {
+    public var body: some View {
         VStack(spacing: 0) {
             if model.toolStatus.showsBanner {
                 ToolBanner(model: model)

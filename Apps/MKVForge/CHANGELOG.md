@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-27 (build 21)
+### Fixed
+- The main window, settings, and menus now come from the macOS-only MKVForgeUI library. Standalone MKVForge looks and works the same. (#212)
+
 ## [1.4.0] - 2026-12-05 (build 20)
 ### Added
 - Hard drives and network volumes are read one file at a time, so a parallel batch does not thrash a slow disk. (#14)

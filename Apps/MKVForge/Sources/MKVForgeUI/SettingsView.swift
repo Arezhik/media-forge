@@ -13,12 +13,14 @@ import MKVForgeCore
 ///   MKVForge's notifications, an inline note offers Open System Settings….
 /// - Experimental (last): Two files at a time, off by default (issue #75). Locked while
 ///   a scan or a batch is running. The one-ahead precheck stays on either way.
-struct SettingsView: View {
+public struct SettingsView: View {
+    public init() {}
+
     @EnvironmentObject private var model: AppModel
 
     private static let downloadPage = URL(string: StatusLines.downloadURL) ?? URL(fileURLWithPath: "/")
 
-    var body: some View {
+    public var body: some View {
         Form {
             Section {
                 LabeledContent("mkvmerge") {

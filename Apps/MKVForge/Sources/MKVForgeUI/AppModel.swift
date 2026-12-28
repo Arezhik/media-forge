@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import SwiftUI
 import UserNotifications
@@ -48,8 +49,11 @@ private enum MatchPickCodec {
 
 /// What the menus read. Published only when a value changes (L9).
 @MainActor
-final class CommandState: ObservableObject {
-    @Published private(set) var flags = CommandFlags()
+public final class CommandState: ObservableObject {
+    /// Public so the app target can observe menu flags across the module boundary.
+    public nonisolated let objectWillChange = ObservableObjectPublisher()
+
+    @Published public private(set) var flags = CommandFlags()
 
     func update(_ new: CommandFlags) {
         if new != flags { flags = new }
@@ -57,7 +61,10 @@ final class CommandState: ObservableObject {
 }
 
 @MainActor
-final class AppModel: ObservableObject {
+public final class AppModel: ObservableObject {
+    /// Public so the app target can place the model in the SwiftUI environment.
+    public nonisolated let objectWillChange = ObservableObjectPublisher()
+
     @Published private(set) var toolStatus: ToolStatus = .checking { didSet { refreshCommands() } }
     @Published private(set) var activeMode: ScanMode = .split { didSet { refreshCommands() } }
     /// Counts mode switches. Not published: it only changes together with `activeMode`. The
@@ -74,7 +81,7 @@ final class AppModel: ObservableObject {
     /// True when notifications are off or unavailable for MKVForge (Settings shows a note).
     @Published private(set) var notificationsBlocked = false
 
-    let commands = CommandState()
+    public let commands = CommandState()
     private(set) weak var mainWindow: NSWindow?
     private let defaults: UserDefaults
 
@@ -94,7 +101,7 @@ final class AppModel: ObservableObject {
     /// Undo target for Choose Match / Unmatch. The window's undo manager retains it.
     private let matchUndo = MatchUndoHub()
 
-    init(defaults: UserDefaults = UITestingLaunch.defaults) {
+    public init(defaults: UserDefaults = UITestingLaunch.defaults) {
         self.defaults = defaults
         matchUndo.model = self
         DebugLog.shared.configure(
@@ -187,7 +194,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Mode and folders
 
-    func selectMode(_ mode: ScanMode) {
+    public func selectMode(_ mode: ScanMode) {
         guard mode != activeMode, enablement.modeSwitch else { return }
         modeSwitchCount += 1
         activeMode = mode
@@ -241,7 +248,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Scan (G2)
 
-    func scan() {
+    public func scan() {
         let mode = activeMode
         let modeState = state(for: mode)
         guard let tool = toolStatus.executable, workflow.enablement(modeState, toolUsable: true).scan else { return }
@@ -292,7 +299,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Esc or Stop Scan: the old rows come back exactly as they were.
-    func stopScan() {
+    public func stopScan() {
         guard workflow.activity.isScanning else { return }
         DebugLog.shared.record(.queue, "Scan stop requested")
         scanTask?.cancel()
@@ -334,12 +341,12 @@ final class AppModel: ObservableObject {
         mutate(activeMode) { $0.toggle(ids) }
     }
 
-    func selectAllReady() {
+    public func selectAllReady() {
         guard enablement.selectAll else { return }
         mutate(activeMode) { $0.selectAllReady() }
     }
 
-    func deselectAll() {
+    public func deselectAll() {
         guard enablement.selectAll else { return }
         mutate(activeMode) { $0.deselectAll() }
     }
@@ -355,7 +362,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func startRun() {
+    public func startRun() {
         let mode = activeMode
         let modeState = state(for: mode)
         guard let tool = toolStatus.executable, workflow.enablement(modeState, toolUsable: true).primary, !workflow.activity.isBusy else { return }
@@ -384,7 +391,7 @@ final class AppModel: ObservableObject {
     /// Cancel. The Settings switch and Option choose finish-current or an immediate stop.
     /// A second click while a cancel is already in progress does nothing.
     @discardableResult
-    func cancelBatch(optionHeld explicit: Bool? = nil) -> Bool {
+    public func cancelBatch(optionHeld explicit: Bool? = nil) -> Bool {
         let held = explicit ?? (optionHeld || NSEvent.modifierFlags.contains(.option))
         let intent = CancelIntent.resolve(cancelStopsImmediately: settings.cancelStopsImmediately, optionHeld: held)
         let immediate = intent.behavior == .immediate
@@ -504,7 +511,7 @@ final class AppModel: ObservableObject {
 
     /// Looks for mkvmerge off the main thread. Runs at launch, when the app becomes
     /// active, and after a Settings change.
-    func detectTool() {
+    public func detectTool() {
         toolCheck += 1
         let check = toolCheck
         let chosen = settings.chosenToolPath
@@ -674,7 +681,7 @@ final class AppModel: ObservableObject {
         Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
     }
 
-    func refreshNotificationStatus() {
+    public func refreshNotificationStatus() {
         guard let center = notificationCenter else {
             notificationsBlocked = true
             return
@@ -838,7 +845,7 @@ final class AppModel: ObservableObject {
     }
 
     /// ⌘Q, the Dock's Quit, logout and shutdown.
-    func shouldTerminate() -> NSApplication.TerminateReply {
+    public func shouldTerminate() -> NSApplication.TerminateReply {
         if terminating { return .terminateNow }
         switch QuitFlow.decide(workflow) {
         case .quitNow:
@@ -964,7 +971,7 @@ final class AppModel: ObservableObject {
         NSApp.reply(toApplicationShouldTerminate: quit)
     }
 
-    func willTerminate() {
+    public func willTerminate() {
         scanTask?.cancel()
         runTask?.cancel()
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
@@ -974,7 +981,7 @@ final class AppModel: ObservableObject {
     // MARK: Debug log
 
     /// Help menu. The file lands on the Desktop, with a save panel if that fails.
-    func exportDebugLog() {
+    public func exportDebugLog() {
         let summary = settings.summary
         let status = toolStatus
         Task {
