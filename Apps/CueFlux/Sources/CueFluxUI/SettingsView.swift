@@ -5,7 +5,7 @@ import SwiftUI
 
 /// One General pane. Scanning, Originals, and Cancel.
 /// Originals is `originalsMode` (`folder`, `trash`, or `replace`). Cancel uses `cancelFinishesCurrentFile`.
-struct SettingsView: View {
+public struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(AppModel.cancelFinishesCurrentFileKey, store: UITestingLaunch.defaults)
     private var cancelFinishesCurrentFile = false
@@ -14,7 +14,9 @@ struct SettingsView: View {
     /// Kept alive until the sheet closes. The alert callback only holds it weakly.
     @State private var replaceConfirmation: ReplaceConfirmation?
 
-    var body: some View {
+    public init() {}
+
+    public var body: some View {
         Form {
             scanningSection
             optimizingSection
@@ -371,7 +373,7 @@ private final class ReplaceConfirmation {
         alert.buttons[1].setAccessibilityIdentifier("cueflux.settings.replaceAlert.cancel")
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
-            MainActor.assumeIsolated {
+            Task { @MainActor in
                 self?.apply()
             }
         }

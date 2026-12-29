@@ -1,5 +1,6 @@
 import AppKit
 import CueFluxCore
+import CueFluxUI
 import MediaCore
 import MediaUI
 import SwiftUI
@@ -14,6 +15,7 @@ struct CueFluxApp: App {
         Window("CueFlux", id: "main") {
             ContentView()
                 .environmentObject(appDelegate.model)
+                .background { MainWindowGate(model: appDelegate.model) }
                 .defaultAppStorage(UITestingLaunch.defaults)
         }
         .defaultSize(width: 900, height: 600)
@@ -180,6 +182,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var model = AppModel()
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        RelaunchPrompts.make = { diagnosis, window, debugLog, onResolved in
+            RelaunchPromptController(
+                diagnosis: diagnosis,
+                window: window,
+                debugLog: debugLog,
+                onResolved: onResolved
+            )
+        }
         UITestingLaunch.prepare()
         UITestingWindowPresenter.prepareForLaunch()
         DebugLog.shared.configure(
@@ -252,12 +262,7 @@ final class MainWindowGateView: NSView {
     func installIfNeeded() {
         guard let window, let model else { return }
         model.attachMainWindow(window)
-        proxy.shouldClose = { [weak model] _ in
-            MainActor.assumeIsolated { model?.mainWindowShouldClose() ?? true }
-        }
-        proxy.onClose = { [weak model] in
-            MainActor.assumeIsolated { model?.mainWindowWillClose() }
-        }
+        proxy.model = model
         proxy.install(on: window)
     }
 }
@@ -266,8 +271,7 @@ final class MainWindowGateView: NSView {
 final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
     weak var forward: NSWindowDelegate?
     var allowClose = false
-    var shouldClose: (NSWindow) -> Bool = { _ in true }
-    var onClose: () -> Void = {}
+    weak var model: AppModel?
 
     func install(on window: NSWindow) {
         if window.delegate !== self {
@@ -276,16 +280,20 @@ final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
         }
     }
 
+    /// Close decisions touch main-actor model state. The method itself is main-actor isolated.
+    @MainActor
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if allowClose {
             allowClose = false
             return true
         }
-        return shouldClose(sender)
+        return model?.mainWindowShouldClose() ?? true
     }
 
+    /// Close cleanup touches main-actor model state. The method itself is main-actor isolated.
+    @MainActor
     func windowWillClose(_ notification: Notification) {
-        onClose()
+        model?.mainWindowWillClose()
         forward?.windowWillClose?(notification)
     }
 

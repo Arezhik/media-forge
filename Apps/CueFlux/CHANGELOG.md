@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.6.3] - 2026-12-28 (build 14)
+### Fixed
+- Extract CueFlux UI into the macOS-only CueFluxUI library product; standalone app behavior is unchanged. (#212)
+
 ## [1.6.2] - 2026-12-21 (build 13)
 ### Fixed
 - Optimize finishes files whose names contain non-ASCII characters, instead of stopping with mkclean exit 254 (#162)

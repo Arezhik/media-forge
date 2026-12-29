@@ -1,13 +1,18 @@
 import Foundation
 
 /// Last five chosen folders, with security-scoped bookmark data when AppKit can make one.
-struct RecentFolder: Codable, Equatable, Identifiable, Sendable {
-    var path: String
-    var bookmark: Data?
+public struct RecentFolder: Codable, Equatable, Identifiable, Sendable {
+    public var path: String
+    public var bookmark: Data?
 
-    var id: String { path }
+    public init(path: String, bookmark: Data?) {
+        self.path = path
+        self.bookmark = bookmark
+    }
 
-    var name: String {
+    public var id: String { path }
+
+    public var name: String {
         URL(fileURLWithPath: path).lastPathComponent
     }
 }

@@ -4,8 +4,8 @@ Phase 1 scans a folder of Matroska files and flags Cues that are at the end, mis
 
 ## Layout
 
-- `Package.swift` — `CueFluxKit`, product `CueFluxCore`. Folder scan, EBML Cues inspection, and list wording. No AppKit, SwiftUI, or Vision, so Linux `swift test` covers it.
-- `App/` — SwiftUI app `CueFlux.xcodeproj`. Depends on `CueFluxCore`, MediaCore, and MediaUI.
+- `Package.swift` — `CueFluxKit`, product `CueFluxCore`. Folder scan, EBML Cues inspection, and list wording. No AppKit, SwiftUI, or Vision, so Linux `swift test` covers it. `CueFluxUI` (macOS-only) holds the UI; the standalone app target keeps `@main` and the app delegate.
+- `App/` — SwiftUI app `CueFlux.xcodeproj`. Depends on `CueFluxCore`, `CueFluxUI`, MediaCore, and MediaUI.
 - `App/CueFluxUITests` — one empty-window smoke. CI builds it (`build-for-testing`) and does not run it.
 - The warning color is `WarningOrange` in MediaUI. Do not add a second orange in this app.
 
