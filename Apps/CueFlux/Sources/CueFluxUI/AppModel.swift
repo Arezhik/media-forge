@@ -6,33 +6,67 @@ import MediaUI
 
 /// Menu enablement. Menus observe this, not the whole scan, so a streaming row does not rebuild them
 /// more than once per update.
-struct CommandFlags: Equatable {
-    var canChooseFolder = true
-    var canScan = false
-    var isScanning = false
-    var isOptimizing = false
-    var isStopping = false
-    var quitAlertVisible = false
-    var canOptimize = false
-    var canFilter = false
-    var canCopyPath = false
-    var canSelectAllOptimizable = false
-    var canDeselectAll = false
-    var canExportCSV = false
-    var checkedCount = 0
-    var optimizableOnly = false
-    var recents: [RecentFolder] = []
+public struct CommandFlags: Equatable {
+    public var canChooseFolder = true
+    public var canScan = false
+    public var isScanning = false
+    public var isOptimizing = false
+    public var isStopping = false
+    public var quitAlertVisible = false
+    public var canOptimize = false
+    public var canFilter = false
+    public var canCopyPath = false
+    public var canSelectAllOptimizable = false
+    public var canDeselectAll = false
+    public var canExportCSV = false
+    public var checkedCount = 0
+    public var optimizableOnly = false
+    public var recents: [RecentFolder] = []
+
+    public init(canChooseFolder: Bool = true,
+                canScan: Bool = false,
+                isScanning: Bool = false,
+                isOptimizing: Bool = false,
+                isStopping: Bool = false,
+                quitAlertVisible: Bool = false,
+                canOptimize: Bool = false,
+                canFilter: Bool = false,
+                canCopyPath: Bool = false,
+                canSelectAllOptimizable: Bool = false,
+                canDeselectAll: Bool = false,
+                canExportCSV: Bool = false,
+                checkedCount: Int = 0,
+                optimizableOnly: Bool = false,
+                recents: [RecentFolder] = []) {
+        self.canChooseFolder = canChooseFolder
+        self.canScan = canScan
+        self.isScanning = isScanning
+        self.isOptimizing = isOptimizing
+        self.isStopping = isStopping
+        self.quitAlertVisible = quitAlertVisible
+        self.canOptimize = canOptimize
+        self.canFilter = canFilter
+        self.canCopyPath = canCopyPath
+        self.canSelectAllOptimizable = canSelectAllOptimizable
+        self.canDeselectAll = canDeselectAll
+        self.canExportCSV = canExportCSV
+        self.checkedCount = checkedCount
+        self.optimizableOnly = optimizableOnly
+        self.recents = recents
+    }
 }
 
 @MainActor
-final class CommandState: ObservableObject {
-    @Published var flags = CommandFlags()
+public final class CommandState: ObservableObject {
+    @Published public var flags = CommandFlags()
+
+    public init() {}
 }
 
 /// Scan state for the one main window, plus the one-file optimize run.
 @MainActor
-final class AppModel: ObservableObject {
-    let commands = CommandState()
+public final class AppModel: ObservableObject {
+    public let commands = CommandState()
 
     @Published private(set) var folder: URL?
     @Published private(set) var folderAvailable = false
@@ -42,7 +76,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var currentFolder = ""
     /// Off at each launch. Stays as set across rescans and folder changes until quit.
     @Published private(set) var optimizableOnly = false { didSet { visibleCache.invalidate() } }
-    @Published var sortOrder: [KeyPathComparator<ScanRow>] { didSet { visibleCache.invalidate() } }
+    @Published var sortOrder: [ScanRowComparator] { didSet { visibleCache.invalidate() } }
     @Published var selectedIDs: Set<ScanRow.ID> = []
     @Published private(set) var scanChildFolders: Bool
     @Published private(set) var originalsMode: OriginalsMode
@@ -119,7 +153,7 @@ final class AppModel: ObservableObject {
         case results
     }
 
-    init(defaults: UserDefaults = UITestingLaunch.defaults, scanner: FolderScanner = FolderScanner(cache: ScanCache(fileURL: ScanCache.defaultFileURL()))) {
+    public init(defaults: UserDefaults = UITestingLaunch.defaults, scanner: FolderScanner = FolderScanner(cache: ScanCache(fileURL: ScanCache.defaultFileURL()))) {
         self.defaults = defaults
         self.scanner = scanner
         let storedChild = defaults.object(forKey: Keys.scanChildFolders) as? Bool
@@ -410,7 +444,7 @@ final class AppModel: ObservableObject {
         return "CueFlux will check .mkv files in this folder only. Hidden folders, packages, and folders named Originals are skipped."
     }
 
-    func setOptimizableOnly(_ on: Bool) {
+    public func setOptimizableOnly(_ on: Bool) {
         guard filterEnabled, on != optimizableOnly else { return }
         stickyOptimized = []
         optimizableOnly = on
@@ -467,14 +501,14 @@ final class AppModel: ObservableObject {
         publish()
     }
 
-    func selectAllOptimizable() {
+    public func selectAllOptimizable() {
         guard canSelectAllOptimizable else { return }
         checks.selectAllOptimizable(rows.map(\.file))
         publish()
         announceCheckedCount()
     }
 
-    func deselectAll() {
+    public func deselectAll() {
         guard canDeselectAll else { return }
         checks.deselectAll()
         publish()
@@ -493,7 +527,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func presentOptimizeSheet() {
+    public func presentOptimizeSheet() {
         guard canOptimize else { return }
         showsOptimizeSheet = true
     }
@@ -525,12 +559,12 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 
-    func showLicenses() {
+    public func showLicenses() {
         guard let url = Bundle.main.url(forResource: "ThirdPartyNotices", withExtension: "txt") else { return }
         NSWorkspace.shared.open(url)
     }
 
-    func persistSort(_ order: [KeyPathComparator<ScanRow>]) {
+    func persistSort(_ order: [ScanRowComparator]) {
         guard let (column, ascending) = ScanRow.column(in: order) else { return }
         defaults.set(column.rawValue, forKey: Keys.sortColumn)
         defaults.set(ascending, forKey: Keys.sortAscending)
@@ -541,7 +575,7 @@ final class AppModel: ObservableObject {
         publish()
     }
 
-    func chooseFolder() {
+    public func chooseFolder() {
         guard !isBusy else { return }
         let start = folder
         FilePanels.chooseFolder(
@@ -558,7 +592,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func openRecent(_ recent: RecentFolder) {
+    public func openRecent(_ recent: RecentFolder) {
         guard !isBusy else { return }
         if let data = recent.bookmark {
             var stale = false
@@ -576,13 +610,13 @@ final class AppModel: ObservableObject {
         adopt(URL(fileURLWithPath: recent.path), bookmark: recent.bookmark, recordRecent: true)
     }
 
-    func clearRecents() {
+    public func clearRecents() {
         recents = []
         RecentFolderStore.save([], to: defaults)
         publish()
     }
 
-    func scan() {
+    public func scan() {
         guard let folder, folderAvailable, !isBusy else { return }
         let known = Set(rows.map(\.id))
         let previous = checks.checkedPaths
@@ -671,7 +705,7 @@ final class AppModel: ObservableObject {
         scanTask?.cancel()
     }
 
-    func stopCurrent() {
+    public func stopCurrent() {
         if isOptimizing {
             stopOptimizing()
         } else {
@@ -698,7 +732,7 @@ final class AppModel: ObservableObject {
         mkcleanControl.cancel()
     }
 
-    func attachMainWindow(_ window: NSWindow) {
+    public func attachMainWindow(_ window: NSWindow) {
         attachedWindow = window
         // Let the window reach the screen first; the prompt shows once per launch.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
@@ -723,7 +757,7 @@ final class AppModel: ObservableObject {
     }
 
     /// False while optimizing, so the close button shows the quit alert instead of closing.
-    func mainWindowShouldClose() -> Bool {
+    public func mainWindowShouldClose() -> Bool {
         if terminating { return true }
         guard isOptimizing else { return true }
         _ = presentQuitAlert()
@@ -731,7 +765,7 @@ final class AppModel: ObservableObject {
     }
 
     /// A normal close quits. The optimizing path never reaches this until the run has ended.
-    func mainWindowWillClose() {
+    public func mainWindowWillClose() {
         guard !terminating else { return }
         terminating = true
         scanTask?.cancel()
@@ -742,7 +776,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func shouldTerminate() -> NSApplication.TerminateReply {
+    public func shouldTerminate() -> NSApplication.TerminateReply {
         if terminating { return .terminateNow }
         guard isOptimizing else {
             scanTask?.cancel()
@@ -791,7 +825,7 @@ final class AppModel: ObservableObject {
         )
     }
 
-    func willTerminate() {
+    public func willTerminate() {
         terminating = true
         removeQuitKeyMonitor()
         scanTask?.cancel()
@@ -825,7 +859,7 @@ final class AppModel: ObservableObject {
         CueFluxWorkFiles.removeStale(in: file.deletingLastPathComponent())
     }
 
-    func copySelectedPaths() {
+    public func copySelectedPaths() {
         let paths = rows.filter { selectedIDs.contains($0.id) }.map(\.file.url.path)
         guard !paths.isEmpty else { return }
         copyPath(paths.joined(separator: "\n"))
@@ -853,13 +887,13 @@ final class AppModel: ObservableObject {
         return ScanList.sorted(files, column: column, ascending: ascending)
     }
 
-    func exportCSV() {
+    public func exportCSV() {
         guard canExportCSV else { return }
         FlaggedCSVExporter.export(files: flaggedFilesInTableOrder, folderName: folder?.lastPathComponent ?? "")
         DebugLog.shared.record(.lifecycle, "Exported CSV")
     }
 
-    func exportDebugLog() {
+    public func exportDebugLog() {
         let summary = settingsSummary
         Task {
             let environment = await Task.detached(priority: .userInitiated) {
@@ -1037,7 +1071,7 @@ final class AppModel: ObservableObject {
     }
 
     /// One line for the clean-exit marker's run-state snapshot.
-    var diagnosticsState: String {
+    public var diagnosticsState: String {
         if isOptimizing {
             let current = min(max(optimizeIndex, 1), max(optimizeTotal, 1))
             return "optimizing \(current) of \(optimizeTotal)\(isStopping ? ", stopping" : "")"
@@ -1243,7 +1277,7 @@ final class AppModel: ObservableObject {
         installQuitPeriodMonitor()
         alert.beginSheetModal(for: window) { [weak self] response in
             let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-            MainActor.assumeIsolated {
+            Task { @MainActor in
                 self?.answerQuit(index)
             }
         }

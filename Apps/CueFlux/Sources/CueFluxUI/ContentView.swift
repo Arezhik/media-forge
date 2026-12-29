@@ -5,11 +5,13 @@ import MediaUI
 import SwiftUI
 
 /// Toolbar, banners, the file table or an empty state, and a 30 pt footer.
-struct ContentView: View {
+public struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @State private var selection: Set<ScanRow.ID> = []
 
-    var body: some View {
+    public init() {}
+
+    public var body: some View {
         ScanScreen(model: model, selection: $selection)
     }
 }
@@ -71,7 +73,6 @@ private struct ScanScreen: View {
             bannerSlot
             ScanCenter(model: model, selection: $selection)
         }
-        .background { MainWindowGate(model: model) }
         .sheet(isPresented: optimizeSheetPresented) {
             OptimizeSheet(model: model)
         }
@@ -517,29 +518,29 @@ private struct ResultsTable: View {
         model.visibleRows
     }
 
-    private var nameColumn: some TableColumnContent<ScanRow, KeyPathComparator<ScanRow>> {
-        TableColumn("Name", value: \ScanRow.nameKey) { (row: ScanRow) -> NameCell in
+    private var nameColumn: some TableColumnContent<ScanRow, ScanRowComparator> {
+        TableColumn("Name", sortUsing: ScanRowComparator(column: .name)) { (row: ScanRow) -> NameCell in
             NameCell(row: row, model: model)
         }
         .width(min: 200, ideal: 360)
     }
 
-    private var folderColumn: some TableColumnContent<ScanRow, KeyPathComparator<ScanRow>> {
-        TableColumn("Folder", value: \ScanRow.folderKey) { (row: ScanRow) -> FolderCell in
+    private var folderColumn: some TableColumnContent<ScanRow, ScanRowComparator> {
+        TableColumn("Folder", sortUsing: ScanRowComparator(column: .folder)) { (row: ScanRow) -> FolderCell in
             FolderCell(row: row)
         }
         .width(min: 140, ideal: 220, max: 360)
     }
 
-    private var sizeColumn: some TableColumnContent<ScanRow, KeyPathComparator<ScanRow>> {
-        TableColumn("Size", value: \ScanRow.sizeKey) { (row: ScanRow) -> SizeCell in
+    private var sizeColumn: some TableColumnContent<ScanRow, ScanRowComparator> {
+        TableColumn("Size", sortUsing: ScanRowComparator(column: .size)) { (row: ScanRow) -> SizeCell in
             SizeCell(row: row)
         }
         .width(min: 80, ideal: 90, max: 120)
     }
 
-    private var cuesColumn: some TableColumnContent<ScanRow, KeyPathComparator<ScanRow>> {
-        TableColumn("Cues", value: \ScanRow.cuesKey) { (row: ScanRow) -> CuesCell in
+    private var cuesColumn: some TableColumnContent<ScanRow, ScanRowComparator> {
+        TableColumn("Cues", sortUsing: ScanRowComparator(column: .cues)) { (row: ScanRow) -> CuesCell in
             CuesCell(
                 status: row.file.status,
                 activity: model.activities[row.id],

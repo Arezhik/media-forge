@@ -6,12 +6,13 @@ import MediaCore
 import MediaUI
 import OSLog
 import UniformTypeIdentifiers
+import os
 
 /// `os.Logger` categories for Console.app. Lines are already redacted.
-enum AppLog {
+public enum AppLog {
     private static let subsystem = "com.arezhik.CueFlux"
 
-    static func write(_ line: DebugLogLine) {
+    public static func write(_ line: DebugLogLine) {
         let logger = Logger(subsystem: subsystem, category: line.category.rawValue)
         let message = line.message
         if line.isError {
@@ -180,24 +181,12 @@ enum DebugLogExporter {
     }
 }
 
-/// Logs exceptions AppKit catches and reports without quitting. Set as NSPrincipalClass in Info.plist.
-final class CueFluxApplication: NSApplication {
-    override func reportException(_ exception: NSException) {
-        DebugLog.shared.record(
-            .error,
-            CrashBreadcrumb.reportedExceptionLine(name: exception.name.rawValue, reason: exception.reason),
-            isError: true
-        )
-        super.reportException(exception)
-    }
-}
-
 /// Uncaught exceptions: write name, reason and stack to the log and the crash breadcrumb.
 enum ExceptionCapture {
-    nonisolated(unsafe) static var breadcrumbURL: URL?
+    private static let breadcrumbURL = OSAllocatedUnfairLock<URL?>(initialState: nil)
 
     static func install(breadcrumbURL: URL) {
-        self.breadcrumbURL = breadcrumbURL
+        self.breadcrumbURL.withLock { $0 = breadcrumbURL }
         NSSetUncaughtExceptionHandler { exception in
             let text = CrashBreadcrumb.exceptionText(
                 name: exception.name.rawValue,
@@ -206,33 +195,60 @@ enum ExceptionCapture {
                 date: Date()
             )
             DebugLog.shared.record(.error, text, isError: true)
-            if let url = ExceptionCapture.breadcrumbURL {
+            let url = ExceptionCapture.breadcrumbURL.withLock { $0 }
+            if let url {
                 CrashBreadcrumb.append(text, to: url)
             }
         }
     }
 }
 
+/// The standalone app installs `RelaunchPromptController` here. The controller is an
+/// `NSObject` delegate, so it stays in the app target and cannot clash inside a host.
+@MainActor
+public protocol RelaunchPrompting: AnyObject {
+    var isShowing: Bool { get }
+    func start()
+}
+
+@MainActor
+public enum RelaunchPrompts {
+    public static var make: (
+        LaunchDiagnosis,
+        NSWindow?,
+        @escaping () async -> String,
+        @escaping (RelaunchResolution) -> Void
+    ) -> any RelaunchPrompting = { _, _, _, _ in
+        IdleRelaunchPrompt()
+    }
+}
+
+@MainActor
+private final class IdleRelaunchPrompt: RelaunchPrompting {
+    var isShowing: Bool { false }
+    func start() {}
+}
+
 /// Clean-exit marker, crash breadcrumbs and hang watchdog for this run. Started first at launch.
 @MainActor
-final class DiagnosticsCapture {
-    static let shared = DiagnosticsCapture()
+public final class DiagnosticsCapture {
+    public static let shared = DiagnosticsCapture()
 
     let marker = CleanExitMarker(directory: DebugLog.libraryLogsDirectory(appName: "CueFlux"))
     /// Set at launch when the previous run did not quit cleanly. The relaunch prompt reads this (later).
     private(set) var previousRun: LaunchDiagnosis?
     /// The model's state text for snapshots.
-    var currentState: () -> String = { "launching" }
+    public var currentState: () -> String = { "launching" }
     private var watchdog: HangWatchdog?
     private var snapshotTimer: Timer?
-    private var relaunchPrompt: RelaunchPromptController?
+    private var relaunchPrompt: (any RelaunchPrompting)?
     private var observers: [NSObjectProtocol] = []
     private let launchID = UUID().uuidString
     private let startedAt = Date()
 
     var mainQueueLag: TimeInterval { watchdog?.mainQueueLag ?? 0 }
 
-    func start() {
+    public func start() {
         previousRun = marker.collectPreviousRun()
         if let previousRun {
             DebugLog.shared.record(
@@ -266,7 +282,7 @@ final class DiagnosticsCapture {
     /// Shows the prompt once per launch when the last run ended abnormally. Call after the main window exists.
     func presentRelaunchPrompt(window: NSWindow?, debugLog: @escaping () async -> String) {
         guard relaunchPrompt == nil, let diagnosis = previousRun else { return }
-        let controller = RelaunchPromptController(diagnosis: diagnosis, window: window, debugLog: debugLog) { [weak self] resolution in
+        let controller = RelaunchPrompts.make(diagnosis, window, debugLog) { [weak self] resolution in
             if resolution.clearsMarkers { self?.marker.clearPreviousRun() }
         }
         relaunchPrompt = controller
@@ -274,7 +290,7 @@ final class DiagnosticsCapture {
     }
 
     /// Clean quit: stop timers and remove the marker.
-    func end() {
+    public func end() {
         // Quitting while the prompt is up counts as Not Now.
         if relaunchPrompt?.isShowing == true { marker.clearPreviousRun() }
         snapshotTimer?.invalidate()
@@ -314,233 +330,6 @@ final class DiagnosticsCapture {
     }
 }
 
-/// The prompt after an abnormal exit: an alert sheet on the main window (design contract v2).
-/// Email Log is the default (Return), Not Now is the cancel (Esc), Show macOS Crash Reports is a link.
-@MainActor
-final class RelaunchPromptController: NSObject, NSSharingServiceDelegate {
-    private static let crashReportsFailed = NSApplication.ModalResponse(rawValue: 9001)
 
-    private let diagnosis: LaunchDiagnosis
-    private weak var window: NSWindow?
-    private let debugLog: () async -> String
-    private let onResolved: (RelaunchResolution) -> Void
-    private var alert: NSAlert?
-    private var service: NSSharingService?
-    private var temporaryZip: URL?
-    private var pendingEntries: [ZipEntry] = []
-    private(set) var isShowing = false
 
-    init(
-        diagnosis: LaunchDiagnosis,
-        window: NSWindow?,
-        debugLog: @escaping () async -> String,
-        onResolved: @escaping (RelaunchResolution) -> Void
-    ) {
-        self.diagnosis = diagnosis
-        self.window = window
-        self.debugLog = debugLog
-        self.onResolved = onResolved
-        super.init()
-    }
 
-    func start() {
-        isShowing = true
-        Task { await present() }
-    }
-
-    private func present() async {
-        let log = await debugLog()
-        let entries = DiagnosticsBundle.entries(debugLog: log, previousRunFiles: diagnosis.files, date: Date())
-        show(entries: entries)
-    }
-
-    private func show(entries: [ZipEntry]) {
-        let available = !entries.isEmpty
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = RelaunchCopy.title(for: diagnosis.kind)
-        alert.informativeText = RelaunchCopy.informative(for: diagnosis.kind, filesAvailable: available)
-        let email = alert.addButton(withTitle: RelaunchCopy.emailTitle)
-        let export = alert.addButton(withTitle: RelaunchCopy.exportTitle)
-        let notNow = alert.addButton(withTitle: RelaunchCopy.notNowTitle)
-        notNow.keyEquivalent = "\u{1b}"
-        email.setAccessibilityIdentifier("cueflux.relaunchAlert.email")
-        export.setAccessibilityIdentifier("cueflux.relaunchAlert.export")
-        notNow.setAccessibilityIdentifier("cueflux.relaunchAlert.notNow")
-        if !available {
-            email.isEnabled = false
-            export.isEnabled = false
-            email.keyEquivalent = ""
-        }
-        alert.accessoryView = makeCrashReportsLink()
-        alert.window.setAccessibilityIdentifier("cueflux.relaunchAlert")
-        self.alert = alert
-        let handler: (NSApplication.ModalResponse) -> Void = { [weak self] response in
-            self?.handle(response, entries: entries)
-        }
-        if let window {
-            alert.beginSheetModal(for: window, completionHandler: handler)
-        } else {
-            handler(alert.runModal())
-        }
-    }
-
-    private func makeCrashReportsLink() -> NSButton {
-        let link = NSButton(title: "", target: self, action: #selector(showCrashReports(_:)))
-        link.isBordered = false
-        link.alignment = .left
-        link.attributedTitle = NSAttributedString(
-            string: RelaunchCopy.crashReportsTitle,
-            attributes: [
-                .foregroundColor: NSColor.linkColor,
-                .underlineStyle: NSUnderlineStyle.single.rawValue,
-                .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
-            ]
-        )
-        link.sizeToFit()
-        link.setAccessibilityIdentifier("cueflux.relaunchAlert.crashReports")
-        link.setAccessibilityRole(.link)
-        link.setAccessibilityLabel(RelaunchCopy.crashReportsTitle)
-        return link
-    }
-
-    /// Opens Finder on the macOS crash reports. The prompt stays open; on failure it closes, a failure alert shows, then it returns.
-    @objc private func showCrashReports(_ sender: Any?) {
-        let folder = URL(fileURLWithPath: RealHome.path(), isDirectory: true)
-            .appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
-        if NSWorkspace.shared.open(folder) { return }
-        guard let alert else { return }
-        if let window {
-            window.endSheet(alert.window, returnCode: Self.crashReportsFailed)
-        } else {
-            NSApp.stopModal(withCode: Self.crashReportsFailed)
-        }
-    }
-
-    private func handle(_ response: NSApplication.ModalResponse, entries: [ZipEntry]) {
-        switch response {
-        case .alertFirstButtonReturn:
-            DispatchQueue.main.async { self.sendEmail(entries) }
-        case .alertSecondButtonReturn:
-            DispatchQueue.main.async { self.exportZip(entries, message: RelaunchCopy.exportPanelMessage) }
-        case Self.crashReportsFailed:
-            DispatchQueue.main.async {
-                self.showFailure(
-                    title: RelaunchCopy.crashReportsFailedTitle,
-                    text: RelaunchCopy.crashReportsFailedText,
-                    identifier: "cueflux.relaunchAlert.crashReportsFailedAlert"
-                ) { self.show(entries: entries) }
-            }
-        default:
-            finish(.notNow)
-        }
-    }
-
-    private func writeTemporaryZip(_ entries: [ZipEntry]) -> URL? {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(RelaunchCopy.zipFileName(on: Date()))
-        do {
-            try ZipArchive.data(for: entries).write(to: url, options: .atomic)
-            temporaryZip = url
-            return url
-        } catch {
-            return nil
-        }
-    }
-
-    private func sendEmail(_ entries: [ZipEntry]) {
-        pendingEntries = entries
-        guard
-            let url = writeTemporaryZip(entries),
-            let service = NSSharingService(named: .composeEmail),
-            service.canPerform(withItems: [url])
-        else {
-            exportZip(entries, message: RelaunchCopy.mailFallbackMessage)
-            return
-        }
-        service.recipients = [RelaunchCopy.emailRecipient]
-        service.subject = RelaunchCopy.emailSubject
-        service.delegate = self
-        self.service = service
-        service.perform(withItems: [url])
-    }
-
-    func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
-        finish(.emailed)
-    }
-
-    func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
-        if (error as NSError).code == CocoaError.userCancelled.rawValue {
-            finish(.cancelled)
-        } else {
-            exportZip(pendingEntries, message: RelaunchCopy.mailFallbackMessage)
-        }
-    }
-
-    /// Export… and the Mail fallback: one save panel, one zip.
-    private func exportZip(_ entries: [ZipEntry], message: String) {
-        let panel = NSSavePanel()
-        panel.message = message
-        panel.prompt = "Export"
-        panel.allowedContentTypes = [.zip]
-        panel.canCreateDirectories = true
-        panel.nameFieldStringValue = RelaunchCopy.zipFileName(on: Date())
-        panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
-        panel.setAccessibilityIdentifier("cueflux.relaunchAlert.savePanel")
-        let done: (NSApplication.ModalResponse) -> Void = { [weak self] response in
-            guard let self else { return }
-            guard response == .OK, let url = panel.url else {
-                self.finish(.cancelled)
-                return
-            }
-            do {
-                try ZipArchive.data(for: entries).write(to: url, options: .atomic)
-                self.finish(.exported)
-            } catch {
-                self.showFailure(
-                    title: RelaunchCopy.exportFailedTitle,
-                    text: RelaunchCopy.exportFailedText(
-                        file: url.lastPathComponent,
-                        folder: url.deletingLastPathComponent().lastPathComponent,
-                        reason: error.localizedDescription
-                    ),
-                    identifier: "cueflux.relaunchAlert.exportFailedAlert"
-                ) { self.finish(.failed) }
-            }
-        }
-        if let window {
-            panel.beginSheetModal(for: window, completionHandler: done)
-        } else {
-            done(panel.runModal())
-        }
-    }
-
-    private func showFailure(title: String, text: String, identifier: String, then next: @escaping () -> Void) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = title
-        alert.informativeText = text
-        alert.addButton(withTitle: "OK").setAccessibilityIdentifier(identifier + ".ok")
-        alert.window.setAccessibilityIdentifier(identifier)
-        let done: (NSApplication.ModalResponse) -> Void = { _ in next() }
-        if let window {
-            alert.beginSheetModal(for: window, completionHandler: done)
-        } else {
-            done(alert.runModal())
-        }
-    }
-
-    /// Cancelled and failed passes bring the prompt back; the rest clear the leftovers.
-    private func finish(_ resolution: RelaunchResolution) {
-        if let temporaryZip {
-            try? FileManager.default.removeItem(at: temporaryZip)
-            self.temporaryZip = nil
-        }
-        service = nil
-        if resolution.showsPromptAgain {
-            Task { await present() }
-            return
-        }
-        isShowing = false
-        onResolved(resolution)
-    }
-}
