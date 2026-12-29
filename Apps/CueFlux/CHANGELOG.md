@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.6.4] - 2026-12-28 (build 15)
+### Fixed
+- Changed: CueFlux UI can run embedded in MediaForge's MKV Tools (#212)
+
 ## [1.6.3] - 2026-12-28 (build 14)
 ### Fixed
 - Extract CueFlux UI into the macOS-only CueFluxUI library product; standalone app behavior is unchanged. (#212)

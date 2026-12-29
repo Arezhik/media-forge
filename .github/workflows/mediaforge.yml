@@ -14,9 +14,9 @@ name: MediaForge CI
 on:
   push:
     branches: [main]
-    paths: ['Apps/MediaForge/**', '.github/workflows/mediaforge.yml']
+    paths: ['Apps/MediaForge/**', 'Apps/MKVForge/**', 'Apps/CueFlux/**', '.github/workflows/mediaforge.yml']
   pull_request:
-    paths: ['Apps/MediaForge/**', '.github/workflows/mediaforge.yml']
+    paths: ['Apps/MediaForge/**', 'Apps/MKVForge/**', 'Apps/CueFlux/**', '.github/workflows/mediaforge.yml']
 
 concurrency:
   group: mediaforge-${{ github.ref }}
@@ -160,6 +160,13 @@ jobs:
           echo "Architectures: $ARCHS"
           echo "$ARCHS" | grep -qw arm64
           echo "$ARCHS" | grep -qw x86_64
+          MKCLEAN="$APP/Contents/Helpers/mkclean"
+          test -f "$MKCLEAN"
+          lipo -info "$MKCLEAN"
+          MKCLEAN_ARCHS="$(lipo -archs "$MKCLEAN")"
+          echo "mkclean architectures: $MKCLEAN_ARCHS"
+          echo "$MKCLEAN_ARCHS" | grep -qw arm64
+          echo "$MKCLEAN_ARCHS" | grep -qw x86_64
           INFO="$APP/Contents/Info.plist"
           test -f "$INFO"
           plutil -extract CFBundleIdentifier raw "$INFO" | grep -qx com.arezhik.MediaForge

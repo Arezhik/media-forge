@@ -3,7 +3,7 @@
 **Date:** 2026-12-27  
 **Source:** Arezhik/media-forge @ main  
 **Purpose:** High-level design and implementation handoff for combining feature apps into a single native macOS app with a left sidebar and nested sub-modes.  
-**Status:** Design only. No code changes made.
+**Status:** Phase 2a embeds MKVForge and CueFlux in the MKV Tools module. MKVTemper stays deferred and is not part of this host. Standalone MKVForge and CueFlux apps are unchanged.
 
 ---
 
@@ -35,7 +35,7 @@ Consolidate the core media tools into one native SwiftUI macOS app (macOS 15+) s
 | Module       | Contained Apps                          | Sub-modes (if any)                          |
 |--------------|-----------------------------------------|---------------------------------------------|
 | **Subtitles**| MP4SubRip + PGS2SRT                    | Text / PGS                                  |
-| **MKV Tools**| MKVForge + CueFlux + MKVTemper         | Split/Remux / Cue Scan / Validate & Repair  |
+| **MKV Tools**| MKVForge + CueFlux (MKVTemper deferred) | MKVForge / CueFlux                          |
 | **Rename**   | Recast                                 | (single)                                    |
 
 These groupings reduce the sidebar to 3 top-level entries while keeping related functions together (leaving clean room to add Convert later if MP4ToMKV is ever folded in).

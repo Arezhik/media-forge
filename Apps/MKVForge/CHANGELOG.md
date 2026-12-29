@@ -6,6 +6,10 @@ Every merged PR that changes the shipped app bumps the version in the same PR wi
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-28 (build 22)
+### Fixed
+- Changed: MKVForge UI can run embedded in MediaForge's MKV Tools (#212)
+
 ## [1.4.1] - 2026-12-27 (build 21)
 ### Fixed
 - The main window, settings, and menus now come from the macOS-only MKVForgeUI library. Standalone MKVForge looks and works the same. (#212)

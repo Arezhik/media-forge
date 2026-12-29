@@ -14,7 +14,13 @@ import SwiftUI
 // (docs/LESSONS.md L19): Linux agents can't add files to the Xcode project.
 
 public struct ContentView: View {
-    public init() {}
+    private let isEmbedded: Bool
+
+    /// `isEmbedded` is false in the standalone app, which keeps its title and toolbar.
+    /// The MediaForge host passes true and draws the 52 pt tool header itself.
+    public init(isEmbedded: Bool = false) {
+        self.isEmbedded = isEmbedded
+    }
 
     // The only reader of the environment in the main window. Every subview gets `model`
     // from its parent: on macOS, Table cells, context menus and toolbar items are hosted in
@@ -27,6 +33,25 @@ public struct ContentView: View {
     @State private var showReady = false
 
     public var body: some View {
+        if isEmbedded {
+            base
+        } else {
+            base
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        MKVForgeModePicker(model: model)
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        MKVForgePrimaryAction(model: model)
+                    }
+                }
+                .navigationTitle("MKVForge")
+                .navigationSubtitle(model.embeddedHeaderSubtitle)
+                .uiTestWindowID(UITestingLaunch.mainWindowID)
+        }
+    }
+
+    private var base: some View {
         VStack(spacing: 0) {
             if model.toolStatus.showsBanner {
                 ToolBanner(model: model)
@@ -41,17 +66,6 @@ public struct ContentView: View {
             BottomBar(model: model, showReady: $showReady)
         }
         .frame(minWidth: 760, maxWidth: .infinity, minHeight: 480, maxHeight: .infinity)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                ModePicker(model: model)
-            }
-            ToolbarItem(placement: .primaryAction) {
-                PrimaryButton(model: model)
-            }
-        }
-        .navigationTitle("MKVForge")
-        .navigationSubtitle(StatusLines.subtitle(model.workflow, model.current, toolUsable: model.toolUsable))
-        .uiTestWindowID(UITestingLaunch.mainWindowID)
         .background {
             WindowEvents(name: "Main").allowsHitTesting(false)
             MainWindowAccessor(model: model).allowsHitTesting(false)
@@ -91,10 +105,14 @@ private struct TableSelection {
 
 // MARK: Toolbar (v2 §2, §6)
 
-private struct ModePicker: View {
+public struct MKVForgeModePicker: View {
     @ObservedObject var model: AppModel
 
-    var body: some View {
+    public init(model: AppModel) {
+        self.model = model
+    }
+
+    public var body: some View {
         Picker("Mode", selection: modeBinding) {
             Text("Split").tag(ScanMode.split)
             Text("Remux").tag(ScanMode.remux)
@@ -116,10 +134,14 @@ private struct ModePicker: View {
     }
 }
 
-private struct PrimaryButton: View {
+public struct MKVForgePrimaryAction: View {
     @ObservedObject var model: AppModel
 
-    var body: some View {
+    public init(model: AppModel) {
+        self.model = model
+    }
+
+    public var body: some View {
         let enablement = model.enablement
         let action = model.workflow.primaryAction(model.activeMode)
         let intent = model.cancelIntent

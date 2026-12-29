@@ -186,6 +186,9 @@ public final class AppModel: ObservableObject {
 
     var isBusy: Bool { isScanning || isOptimizing }
 
+    /// True while a scan or an optimize run is still going.
+    public var isJobRunning: Bool { isScanning || isOptimizing }
+
     var checkedCount: Int { checks.checkedCount }
 
     var checkedBytes: Int64 { checks.checkedBytes }
@@ -272,12 +275,7 @@ public final class AppModel: ObservableObject {
         var url = URL(fileURLWithPath: record.path)
         if let data = record.bookmark {
             var stale = false
-            if let resolved = try? URL(
-                resolvingBookmarkData: data,
-                options: [.withSecurityScope],
-                relativeTo: nil,
-                bookmarkDataIsStale: &stale
-            ) {
+            if let resolved = Self.url(resolvingBookmark: data, stale: &stale) {
                 url = resolved
                 if stale, let fresh = Self.bookmarkData(for: resolved) {
                     let updated = ChosenFolderRecord(path: resolved.path, bookmark: fresh)
@@ -596,12 +594,7 @@ public final class AppModel: ObservableObject {
         guard !isBusy else { return }
         if let data = recent.bookmark {
             var stale = false
-            if let url = try? URL(
-                resolvingBookmarkData: data,
-                options: [.withSecurityScope],
-                relativeTo: nil,
-                bookmarkDataIsStale: &stale
-            ) {
+            if let url = Self.url(resolvingBookmark: data, stale: &stale) {
                 let bookmark = stale ? Self.bookmarkData(for: url) : data
                 adopt(url, bookmark: bookmark, recordRecent: true)
                 return
@@ -1088,8 +1081,35 @@ public final class AppModel: ObservableObject {
         DebugLog.shared.record(.lifecycle, "Settings \(settingsSummary)")
     }
 
+    /// Security-scoped bookmark when the app is sandboxed. A plain bookmark when
+    /// `.withSecurityScope` fails, which is the unsandboxed MediaForge host.
     private static func bookmarkData(for url: URL) -> Data? {
-        try? url.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+        if let scoped = try? url.bookmarkData(
+            options: [.withSecurityScope],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        ) {
+            return scoped
+        }
+        return try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+    }
+
+    private static func url(resolvingBookmark data: Data, stale: inout Bool) -> URL? {
+        if let scoped = try? URL(
+            resolvingBookmarkData: data,
+            options: [.withSecurityScope],
+            relativeTo: nil,
+            bookmarkDataIsStale: &stale
+        ) {
+            return scoped
+        }
+        stale = false
+        return try? URL(
+            resolvingBookmarkData: data,
+            options: [],
+            relativeTo: nil,
+            bookmarkDataIsStale: &stale
+        )
     }
 
     private static func directoryExists(_ path: String) -> Bool {

@@ -125,6 +125,16 @@ public final class AppModel: ObservableObject {
 
     var current: ModeState { state(for: activeMode) }
     var toolUsable: Bool { toolStatus.isUsable }
+
+    /// True while a scan, split, or remux is still running.
+    public var isJobRunning: Bool {
+        workflow.activity.isScanning || workflow.activity.isBusy
+    }
+
+    /// State line under the app name in the host tool header.
+    public var embeddedHeaderSubtitle: String {
+        StatusLines.subtitle(workflow, current, toolUsable: toolUsable)
+    }
     var enablement: Enablement { workflow.enablement(current, toolUsable: toolUsable) }
 
     /// The Match on MKA Name switch is off while a Remux scan or Remux batch is in progress.
