@@ -7,21 +7,30 @@ import MediaCore
 /// every launch, and optional `UITEST_*` directories are applied as if the
 /// person had chosen those folders. The real `UserDefaults.standard` domain is
 /// never read or written in this mode.
-enum UITestingLaunch {
+public enum UITestingLaunch {
     static let argument = UITestLaunch.argument
     static let suiteName = "com.arezhik.MKVForge.uitesting"
-    static let mainWindowID = "mkvforge.main"
+    public static let mainWindowID = "mkvforge.main"
     static let sourceKey = UITestLaunch.Key.sourceDirectory
     static let outputKey = UITestLaunch.Key.outputDirectory
     static let videoKey = UITestLaunch.Key.videoDirectory
     static let audioKey = UITestLaunch.Key.audioDirectory
 
-    static var isActive: Bool {
+    public static var isActive: Bool {
         UITestLaunch.isActive
     }
 
     /// Isolated suite while testing, otherwise the ordinary app defaults.
-    static let defaults: UserDefaults = makeDefaults()
+    /// Computed so `UserDefaults` is not a shared stored static. The testing suite
+    /// is still cleared once per process, on the first read.
+    public static var defaults: UserDefaults {
+        _ = resetTestingSuite
+        guard isActive else { return .standard }
+        guard let store = UserDefaults(suiteName: suiteName) else {
+            preconditionFailure("Could not create the UI testing defaults suite \(suiteName)")
+        }
+        return store
+    }
 
     static func prepare() {
         _ = defaults
@@ -52,12 +61,9 @@ enum UITestingLaunch {
         return seed
     }
 
-    private static func makeDefaults() -> UserDefaults {
-        guard isActive else { return .standard }
+    /// `Void` is Sendable, so this one-time reset is a concurrency-safe stored static.
+    private static let resetTestingSuite: Void = {
+        guard isActive else { return }
         UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
-        guard let store = UserDefaults(suiteName: suiteName) else {
-            preconditionFailure("Could not create the UI testing defaults suite \(suiteName)")
-        }
-        return store
-    }
+    }()
 }

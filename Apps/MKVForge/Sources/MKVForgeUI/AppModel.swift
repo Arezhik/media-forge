@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import SwiftUI
 import UserNotifications
@@ -48,8 +49,8 @@ private enum MatchPickCodec {
 
 /// What the menus read. Published only when a value changes (L9).
 @MainActor
-final class CommandState: ObservableObject {
-    @Published private(set) var flags = CommandFlags()
+public final class CommandState: ObservableObject {
+    @Published public private(set) var flags = CommandFlags()
 
     func update(_ new: CommandFlags) {
         if new != flags { flags = new }
@@ -57,7 +58,7 @@ final class CommandState: ObservableObject {
 }
 
 @MainActor
-final class AppModel: ObservableObject {
+public final class AppModel: ObservableObject {
     @Published private(set) var toolStatus: ToolStatus = .checking { didSet { refreshCommands() } }
     @Published private(set) var activeMode: ScanMode = .split { didSet { refreshCommands() } }
     /// Counts mode switches. Not published: it only changes together with `activeMode`. The
@@ -74,7 +75,7 @@ final class AppModel: ObservableObject {
     /// True when notifications are off or unavailable for MKVForge (Settings shows a note).
     @Published private(set) var notificationsBlocked = false
 
-    let commands = CommandState()
+    public let commands = CommandState()
     private(set) weak var mainWindow: NSWindow?
     private let defaults: UserDefaults
 
@@ -94,7 +95,7 @@ final class AppModel: ObservableObject {
     /// Undo target for Choose Match / Unmatch. The window's undo manager retains it.
     private let matchUndo = MatchUndoHub()
 
-    init(defaults: UserDefaults = UITestingLaunch.defaults) {
+    public init(defaults: UserDefaults = UITestingLaunch.defaults) {
         self.defaults = defaults
         matchUndo.model = self
         DebugLog.shared.configure(
@@ -115,9 +116,9 @@ final class AppModel: ObservableObject {
         applyUITestingFolders()
     }
 
-    deinit {
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        if let optionMonitor { NSEvent.removeMonitor(optionMonitor) }
+    /// Main-actor cleanup. A nonisolated `deinit` cannot read these non-Sendable tokens.
+    isolated deinit {
+        removeKeyMonitors()
     }
 
     // MARK: Derived state
@@ -187,7 +188,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Mode and folders
 
-    func selectMode(_ mode: ScanMode) {
+    public func selectMode(_ mode: ScanMode) {
         guard mode != activeMode, enablement.modeSwitch else { return }
         modeSwitchCount += 1
         activeMode = mode
@@ -241,7 +242,7 @@ final class AppModel: ObservableObject {
 
     // MARK: Scan (G2)
 
-    func scan() {
+    public func scan() {
         let mode = activeMode
         let modeState = state(for: mode)
         guard let tool = toolStatus.executable, workflow.enablement(modeState, toolUsable: true).scan else { return }
@@ -292,7 +293,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Esc or Stop Scan: the old rows come back exactly as they were.
-    func stopScan() {
+    public func stopScan() {
         guard workflow.activity.isScanning else { return }
         DebugLog.shared.record(.queue, "Scan stop requested")
         scanTask?.cancel()
@@ -334,12 +335,12 @@ final class AppModel: ObservableObject {
         mutate(activeMode) { $0.toggle(ids) }
     }
 
-    func selectAllReady() {
+    public func selectAllReady() {
         guard enablement.selectAll else { return }
         mutate(activeMode) { $0.selectAllReady() }
     }
 
-    func deselectAll() {
+    public func deselectAll() {
         guard enablement.selectAll else { return }
         mutate(activeMode) { $0.deselectAll() }
     }
@@ -355,7 +356,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func startRun() {
+    public func startRun() {
         let mode = activeMode
         let modeState = state(for: mode)
         guard let tool = toolStatus.executable, workflow.enablement(modeState, toolUsable: true).primary, !workflow.activity.isBusy else { return }
@@ -384,7 +385,7 @@ final class AppModel: ObservableObject {
     /// Cancel. The Settings switch and Option choose finish-current or an immediate stop.
     /// A second click while a cancel is already in progress does nothing.
     @discardableResult
-    func cancelBatch(optionHeld explicit: Bool? = nil) -> Bool {
+    public func cancelBatch(optionHeld explicit: Bool? = nil) -> Bool {
         let held = explicit ?? (optionHeld || NSEvent.modifierFlags.contains(.option))
         let intent = CancelIntent.resolve(cancelStopsImmediately: settings.cancelStopsImmediately, optionHeld: held)
         let immediate = intent.behavior == .immediate
@@ -504,7 +505,7 @@ final class AppModel: ObservableObject {
 
     /// Looks for mkvmerge off the main thread. Runs at launch, when the app becomes
     /// active, and after a Settings change.
-    func detectTool() {
+    public func detectTool() {
         toolCheck += 1
         let check = toolCheck
         let chosen = settings.chosenToolPath
@@ -674,7 +675,7 @@ final class AppModel: ObservableObject {
         Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
     }
 
-    func refreshNotificationStatus() {
+    public func refreshNotificationStatus() {
         guard let center = notificationCenter else {
             notificationsBlocked = true
             return
@@ -689,21 +690,37 @@ final class AppModel: ObservableObject {
 
     /// Asked lazily, at the first batch start with the switch on (a person is there).
     private func requestNotificationAuthorizationIfNeeded() {
-        guard let center = notificationCenter else {
+        guard notificationCenter != nil else {
             DebugLog.shared.record(.lifecycle, "Notifications unavailable (no bundle identifier)", isWarning: true)
             notificationsBlocked = true
             return
         }
-        center.getNotificationSettings { [weak self] notificationSettings in
-            guard notificationSettings.authorizationStatus == .notDetermined else { return }
-            center.requestAuthorization(options: [.alert, .sound]) { granted, error in
-                let detail = error.map { " (\($0.localizedDescription))" } ?? ""
-                DebugLog.shared.record(.lifecycle, "Notification permission \(granted ? "granted" : "not granted")\(detail)", isWarning: !granted)
-                Task { @MainActor in
-                    self?.notificationsBlocked = !granted
-                }
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] notificationSettings in
+            let status = notificationSettings.authorizationStatus
+            Task { @MainActor in
+                guard status == .notDetermined else { return }
+                await self?.completeNotificationAuthorization()
             }
         }
+    }
+
+    /// Runs on the main actor so the non-Sendable notification center is not captured by a callback.
+    private func completeNotificationAuthorization() async {
+        let granted: Bool
+        do {
+            granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        } catch {
+            let detail = " (\(error.localizedDescription))"
+            DebugLog.shared.record(.lifecycle, "Notification permission not granted\(detail)", isWarning: true)
+            notificationsBlocked = true
+            return
+        }
+        DebugLog.shared.record(
+            .lifecycle,
+            "Notification permission \(granted ? "granted" : "not granted")",
+            isWarning: !granted
+        )
+        notificationsBlocked = !granted
     }
 
     private func deliver(_ feedback: BatchEndFeedback) {
@@ -712,31 +729,30 @@ final class AppModel: ObservableObject {
             DebugLog.shared.record(.lifecycle, "Dock bounce")
         }
         guard feedback.notify else { return }
-        guard let center = notificationCenter else {
+        guard notificationCenter != nil else {
             DebugLog.shared.record(.lifecycle, "Notification skipped: no bundle identifier", isWarning: true)
             notificationsBlocked = true
             return
         }
         let title = feedback.title
         let body = feedback.body
-        center.getNotificationSettings { [weak self] notificationSettings in
+        UNUserNotificationCenter.current().getNotificationSettings { [weak self] notificationSettings in
             let status = notificationSettings.authorizationStatus
-            guard status == .authorized || status == .provisional else {
-                DebugLog.shared.record(.lifecycle, "Notification skipped: not allowed for MKVForge", isWarning: true)
-                Task { @MainActor in
+            Task { @MainActor in
+                guard status == .authorized || status == .provisional else {
+                    DebugLog.shared.record(.lifecycle, "Notification skipped: not allowed for MKVForge", isWarning: true)
                     self?.notificationsBlocked = true
+                    return
                 }
-                return
-            }
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-            center.add(request) { error in
-                if let error {
-                    DebugLog.shared.record(.lifecycle, "Notification failed: \(error.localizedDescription)", isWarning: true)
-                } else {
+                let content = UNMutableNotificationContent()
+                content.title = title
+                content.body = body
+                let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+                do {
+                    try await UNUserNotificationCenter.current().add(request)
                     DebugLog.shared.record(.lifecycle, "Notification sent")
+                } catch {
+                    DebugLog.shared.record(.lifecycle, "Notification failed: \(error.localizedDescription)", isWarning: true)
                 }
             }
         }
@@ -756,8 +772,16 @@ final class AppModel: ObservableObject {
 
     // MARK: Esc and Option (v2 §11, v2.1 §2.3, issue #57)
 
+    /// Both monitors. Termination and `isolated deinit` share this so neither token leaks.
+    private func removeKeyMonitors() {
+        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+        if let optionMonitor { NSEvent.removeMonitor(optionMonitor) }
+        escapeMonitor = nil
+        optionMonitor = nil
+    }
+
     /// Local monitors. Esc and ⌥⌘. need the main window key. Option relabels Cancel
-    /// wherever focus is, including Settings. Removed in `deinit`.
+    /// wherever focus is, including Settings. Removed on the main actor.
     private func installKeyMonitors() {
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated { self?.handleKeyDown(event) ?? false }
@@ -838,7 +862,7 @@ final class AppModel: ObservableObject {
     }
 
     /// ⌘Q, the Dock's Quit, logout and shutdown.
-    func shouldTerminate() -> NSApplication.TerminateReply {
+    public func shouldTerminate() -> NSApplication.TerminateReply {
         if terminating { return .terminateNow }
         switch QuitFlow.decide(workflow) {
         case .quitNow:
@@ -964,17 +988,16 @@ final class AppModel: ObservableObject {
         NSApp.reply(toApplicationShouldTerminate: quit)
     }
 
-    func willTerminate() {
+    public func willTerminate() {
         scanTask?.cancel()
         runTask?.cancel()
-        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
-        escapeMonitor = nil
+        removeKeyMonitors()
     }
 
     // MARK: Debug log
 
     /// Help menu. The file lands on the Desktop, with a save panel if that fails.
-    func exportDebugLog() {
+    public func exportDebugLog() {
         let summary = settings.summary
         let status = toolStatus
         Task {

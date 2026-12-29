@@ -115,13 +115,21 @@ final class MainWindowAccessorView: NSView {
 
 /// Install with `proxy.install(on: window)` from an NSView's viewDidMoveToWindow.
 /// Keep the proxy alive (store it on that view); NSWindow.delegate is weak.
+/// The class is not `@MainActor`: `forwardingTarget(for:)` is a nonisolated
+/// `NSObject` override and must return `forward`. AppKit calls the proxy on the
+/// main thread. `install` and `closeNow` are `@MainActor` because they use
+/// `NSWindow.delegate` and `close()`. `windowShouldClose` and `windowWillClose`
+/// are `@MainActor` because those SDK methods are main-actor isolated.
+/// `windowShouldClose` returns the allow-close bypass or `shouldClose` with no hop.
+/// `windowWillClose` calls `onClose` and forwards the same notification with no hop.
 final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
     weak var forward: NSWindowDelegate?
-    var allowClose = false
+    @MainActor var allowClose = false
     /// Return false to keep the window open, then call `closeNow(_:)` when ready.
-    var shouldClose: (NSWindow) -> Bool = { _ in true }
-    var onClose: () -> Void = {}
+    @MainActor var shouldClose: (NSWindow) -> Bool = { _ in true }
+    @MainActor var onClose: () -> Void = {}
 
+    @MainActor
     func install(on window: NSWindow) {
         if window.delegate !== self {
             forward = window.delegate
@@ -129,11 +137,13 @@ final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
         }
     }
 
+    @MainActor
     func closeNow(_ window: NSWindow) {
         allowClose = true
         window.close()
     }
 
+    @MainActor
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if allowClose {
             allowClose = false
@@ -142,6 +152,7 @@ final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
         return shouldClose(sender)
     }
 
+    @MainActor
     func windowWillClose(_ notification: Notification) {
         onClose()
         forward?.windowWillClose?(notification)
@@ -149,18 +160,18 @@ final class SafeWindowDelegateProxy: NSObject, NSWindowDelegate {
 
     /// Selectors this object actually implements. Add to this set whenever you add a
     /// delegate method above. Everything else goes to SwiftUI's own delegate.
-    private static let implemented: Set<Selector> = [
+    nonisolated private static let implemented: Set<Selector> = [
         #selector(windowShouldClose(_:)),
         #selector(windowWillClose(_:))
     ]
 
-    override func responds(to aSelector: Selector!) -> Bool {
+    nonisolated override func responds(to aSelector: Selector!) -> Bool {
         guard let aSelector else { return false }
         if Self.implemented.contains(aSelector) { return true }
         return forward?.responds(to: aSelector) ?? false
     }
 
-    override func forwardingTarget(for aSelector: Selector!) -> Any? {
+    nonisolated override func forwardingTarget(for aSelector: Selector!) -> Any? {
         guard let aSelector, !Self.implemented.contains(aSelector) else { return nil }
         return forward
     }

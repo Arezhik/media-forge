@@ -4,6 +4,7 @@ Read this before the first change. The reasons behind each rule are in docs/LESS
 ## Where code goes
 - Native Swift/SwiftUI macOS app, universal (arm64 + x86_64), unsigned, not sandboxed (L14). Minimum macOS 15.0.
 - Hybrid layout: the Swift package `MKVForgeKit` in `Apps/MKVForge` holds the logic (module `MKVForgeCore`). The thin SwiftUI app is `Apps/MKVForge/App/MKVForge.xcodeproj`. Don't rename the package to the app's name, and don't move the `.xcodeproj` out of `App/` (L1).
+- `MKVForgeUI` (macOS-only) holds the UI. The standalone app target keeps `@main` and `AppDelegate`.
 - `MKVForgeCore` imports no AppKit, SwiftUI, Vision, or AVFoundation, so `swift test` runs on Linux. If core code needs an Apple-only framework, put it behind a protocol and implement it in the app layer, or wrap it in `#if canImport(...)` and keep a Linux-testable path (L23).
 - App layer only: AppDelegate, window notifications, views, panels, NSWorkspace. Keep it thin and move anything testable into the package.
 - Use only APIs that exist on macOS 15.0. Gate anything newer with `if #available` and keep a fallback (L22).

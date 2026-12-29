@@ -11,17 +11,13 @@
 		05916EBCA4C109B2D6941AED /* SplitChildFolderScanUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 268674C87FC4857B47F4A91E /* SplitChildFolderScanUITests.swift */; };
 		07F6C7498771333EFE2C7041 /* HelloWorldUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B571F909AA0951C9EB942F8 /* HelloWorldUITests.swift */; };
 		08DD1BF4CAEC03C372E76BF2 /* RemuxChooseMatchUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E82F4FFF71F2B06C94E19C4A /* RemuxChooseMatchUITests.swift */; };
-		0D729A31503EF71D91816755 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389CDAC04276C249F212248B /* ContentView.swift */; };
 		0FF692178EF37677938D4692 /* MKVForgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8576A8C62853B512A8BB65F /* MKVForgeApp.swift */; };
-		10B30F6AB5C1D2FE688677E4 /* MediaCore in Frameworks */ = {isa = PBXBuildFile; productRef = FEAC7AE68248BCC1815ED414 /* MediaCore */; };
+		10B30F6AB5C1D2FE688677E4 /* MKVForgeUI in Frameworks */ = {isa = PBXBuildFile; productRef = 3BA5063575BB99130F0B3787 /* MKVForgeUI */; };
 		11E8DC262FAEF81F34AFA26A /* RemuxMatchToggleUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39A032EF44382BDC6427F29A /* RemuxMatchToggleUITests.swift */; };
 		21116FDFD8001036C78F16CE /* RemuxMatchOnMKANameUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9E2FB71476CEB766DDC6A15 /* RemuxMatchOnMKANameUITests.swift */; };
 		25853F093D188643622B4CAA /* RemuxExistingOutputUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E310675747612E45C1DC6D3 /* RemuxExistingOutputUITests.swift */; };
 		2857DDF9BD14AADBAF5EC560 /* FolderFieldComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A49369CF543389517D68C045 /* FolderFieldComponent.swift */; };
-		2861D173FAB86B1C3FAD7581 /* WindowEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F447CFD14FB3908E89E386E9 /* WindowEvents.swift */; };
 		2E19C82D690C16DA9B143CF2 /* SplitPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B32A6192084A01D2DF2607 /* SplitPage.swift */; };
-		364FFB5C9E16978FCA1A9534 /* DebugLogSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D576B60D15BB3A9F84A8579 /* DebugLogSupport.swift */; };
-		5189B8FFD6B78C6F43970474 /* UITestingLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D491A04A8E2B6CCB670B83 /* UITestingLaunch.swift */; };
 		60365395663F1EFE95E79D0E /* RemuxVideoOnlyNoteUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5063002AC94E7B2FD8456218 /* RemuxVideoOnlyNoteUITests.swift */; };
 		61BE4562897AAC7D7FB61A9F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 732DB57213FB70CB4DBF41FC /* AppDelegate.swift */; };
 		634D3B639D2DED1AE28EF8C9 /* MediaTesting in Frameworks */ = {isa = PBXBuildFile; productRef = C46D263DBC7F751D64B2E7FA /* MediaTesting */; };
@@ -30,13 +26,11 @@
 		6753D013FA4C907A711E6668 /* MainWindowPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8158EA0016D4686F63028DC5 /* MainWindowPage.swift */; };
 		760254EA10E247BFCCB4D17B /* ForceCancelOptionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE9852366701448F35341130 /* ForceCancelOptionUITests.swift */; };
 		7A07E0E67D8DD4582CEB520F /* ShowReadyRemuxUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 739CA4BBDF8C07B0BE87091B /* ShowReadyRemuxUITests.swift */; };
-		870AD24CEFB4080AA016C1BF /* MediaUI in Frameworks */ = {isa = PBXBuildFile; productRef = A911D91A3F09F2E86C9F7E77 /* MediaUI */; };
+		870AD24CEFB4080AA016C1BF /* MediaCore in Frameworks */ = {isa = PBXBuildFile; productRef = FEAC7AE68248BCC1815ED414 /* MediaCore */; };
 		8A01A6D062C3D5F296809C63 /* MainWindowSmokeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8DF373DACD8A87D7E85CFEF /* MainWindowSmokeUITests.swift */; };
-		8DE5A9F0C3215EE3970AF053 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2696D2594905DBACDA07FB03 /* AppModel.swift */; };
 		8EC8C240AA38B4273A0C7326 /* QueueRowComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E28EA4CFE3B3345DB6747F48 /* QueueRowComponent.swift */; };
 		94D1A68194AC03D874219E93 /* SplitReadyUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD58BB5DA86B2B18484192FB /* SplitReadyUITests.swift */; };
 		9D2D2E165F871EB0AA8726F2 /* ModePickerComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C40FE7EE8CECD4D67EF349D /* ModePickerComponent.swift */; };
-		9D3EC5453A7A6E609E581A56 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27FDD737995B92AF6CF52518 /* SettingsView.swift */; };
 		A63CF4846C73C692287BC8A9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F8B031BB11CC580C1C724420 /* Assets.xcassets */; };
 		B61571C120B7790A010B3122 /* ToolMissingBannerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53007E21886D46130046324A /* ToolMissingBannerUITests.swift */; };
 		B934923595B4FC0F336BB031 /* SplitMissingChaptersUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F23C913BD3342BC3A51A616 /* SplitMissingChaptersUITests.swift */; };
@@ -45,6 +39,7 @@
 		DBA4E066D9581D6FF28CED4D /* SplitEmptyFileUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29EE229ABEFF5F05ABB443A7 /* SplitEmptyFileUITests.swift */; };
 		DBCA36A9ADEE30F5102A3729 /* ToolBannerComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDD91645221C410D7E4ABA8F /* ToolBannerComponent.swift */; };
 		DD5B5E1983A11F6141659BE5 /* BottomBarComponent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4482C5B30290F4AB246F357A /* BottomBarComponent.swift */; };
+		E20F404D4231567AFE419D02 /* MediaUI in Frameworks */ = {isa = PBXBuildFile; productRef = A911D91A3F09F2E86C9F7E77 /* MediaUI */; };
 		E7E9C3DDE0F8F168ACF6FB65 /* RemuxPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C0094AFE47DCA40222C32D6 /* RemuxPage.swift */; };
 		EFBC01C4967140D2D9ECFC08 /* BaseUITest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AE507E6FBC58A20CFF649DD /* BaseUITest.swift */; };
 		F3392EE3C32D5BF951D95EBE /* SettingsEssentialsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04A17AAAA8986EB8B5E5D3AA /* SettingsEssentialsUITests.swift */; };
@@ -65,17 +60,13 @@
 /* Begin PBXFileReference section */
 		04A17AAAA8986EB8B5E5D3AA /* SettingsEssentialsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsEssentialsUITests.swift; sourceTree = "<group>"; };
 		09273C4882CEA8D31E0A3095 /* MKVForge */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MKVForge; path = ..; sourceTree = SOURCE_ROOT; };
-		0D576B60D15BB3A9F84A8579 /* DebugLogSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLogSupport.swift; sourceTree = "<group>"; };
 		0E310675747612E45C1DC6D3 /* RemuxExistingOutputUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemuxExistingOutputUITests.swift; sourceTree = "<group>"; };
 		1496BB0D61ABEEFD71BF9129 /* MKVForge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MKVForge.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1AE507E6FBC58A20CFF649DD /* BaseUITest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaseUITest.swift; sourceTree = "<group>"; };
 		1C0094AFE47DCA40222C32D6 /* RemuxPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemuxPage.swift; sourceTree = "<group>"; };
 		268674C87FC4857B47F4A91E /* SplitChildFolderScanUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitChildFolderScanUITests.swift; sourceTree = "<group>"; };
-		2696D2594905DBACDA07FB03 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
-		27FDD737995B92AF6CF52518 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		29EE229ABEFF5F05ABB443A7 /* SplitEmptyFileUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitEmptyFileUITests.swift; sourceTree = "<group>"; };
 		2F23C913BD3342BC3A51A616 /* SplitMissingChaptersUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitMissingChaptersUITests.swift; sourceTree = "<group>"; };
-		389CDAC04276C249F212248B /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		39A032EF44382BDC6427F29A /* RemuxMatchToggleUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemuxMatchToggleUITests.swift; sourceTree = "<group>"; };
 		3C40FE7EE8CECD4D67EF349D /* ModePickerComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModePickerComponent.swift; sourceTree = "<group>"; };
 		40C3B8B16D0EFAC73549387C /* MKVForgeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MKVForgeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -97,11 +88,9 @@
 		AC2ECD6C097DCA7643D8B8BF /* SettingsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPage.swift; sourceTree = "<group>"; };
 		BB08216AEF3E32F3EDDFEDBD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BCCD941874875EEB52AD11CB /* ShowReadySplitUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShowReadySplitUITests.swift; sourceTree = "<group>"; };
-		C8D491A04A8E2B6CCB670B83 /* UITestingLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestingLaunch.swift; sourceTree = "<group>"; };
 		D8DF373DACD8A87D7E85CFEF /* MainWindowSmokeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowSmokeUITests.swift; sourceTree = "<group>"; };
 		E28EA4CFE3B3345DB6747F48 /* QueueRowComponent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueRowComponent.swift; sourceTree = "<group>"; };
 		E82F4FFF71F2B06C94E19C4A /* RemuxChooseMatchUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemuxChooseMatchUITests.swift; sourceTree = "<group>"; };
-		F447CFD14FB3908E89E386E9 /* WindowEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowEvents.swift; sourceTree = "<group>"; };
 		F8B031BB11CC580C1C724420 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F9E2FB71476CEB766DDC6A15 /* RemuxMatchOnMKANameUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemuxMatchOnMKANameUITests.swift; sourceTree = "<group>"; };
 		FD58BB5DA86B2B18484192FB /* SplitReadyUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitReadyUITests.swift; sourceTree = "<group>"; };
@@ -123,8 +112,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				C5B5C9AB62D0B5CFEFCCFF1C /* MKVForgeCore in Frameworks */,
-				10B30F6AB5C1D2FE688677E4 /* MediaCore in Frameworks */,
-				870AD24CEFB4080AA016C1BF /* MediaUI in Frameworks */,
+				10B30F6AB5C1D2FE688677E4 /* MKVForgeUI in Frameworks */,
+				870AD24CEFB4080AA016C1BF /* MediaCore in Frameworks */,
+				E20F404D4231567AFE419D02 /* MediaUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -209,15 +199,9 @@
 			isa = PBXGroup;
 			children = (
 				732DB57213FB70CB4DBF41FC /* AppDelegate.swift */,
-				2696D2594905DBACDA07FB03 /* AppModel.swift */,
 				F8B031BB11CC580C1C724420 /* Assets.xcassets */,
-				389CDAC04276C249F212248B /* ContentView.swift */,
-				0D576B60D15BB3A9F84A8579 /* DebugLogSupport.swift */,
 				BB08216AEF3E32F3EDDFEDBD /* Info.plist */,
 				A8576A8C62853B512A8BB65F /* MKVForgeApp.swift */,
-				27FDD737995B92AF6CF52518 /* SettingsView.swift */,
-				C8D491A04A8E2B6CCB670B83 /* UITestingLaunch.swift */,
-				F447CFD14FB3908E89E386E9 /* WindowEvents.swift */,
 			);
 			name = App;
 			path = .;
@@ -284,6 +268,7 @@
 			name = MKVForge;
 			packageProductDependencies = (
 				2D29AEF9CAE1EB452E43FA8F /* MKVForgeCore */,
+				3BA5063575BB99130F0B3787 /* MKVForgeUI */,
 				FEAC7AE68248BCC1815ED414 /* MediaCore */,
 				A911D91A3F09F2E86C9F7E77 /* MediaUI */,
 			);
@@ -387,13 +372,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				61BE4562897AAC7D7FB61A9F /* AppDelegate.swift in Sources */,
-				8DE5A9F0C3215EE3970AF053 /* AppModel.swift in Sources */,
-				0D729A31503EF71D91816755 /* ContentView.swift in Sources */,
-				364FFB5C9E16978FCA1A9534 /* DebugLogSupport.swift in Sources */,
 				0FF692178EF37677938D4692 /* MKVForgeApp.swift in Sources */,
-				9D3EC5453A7A6E609E581A56 /* SettingsView.swift in Sources */,
-				5189B8FFD6B78C6F43970474 /* UITestingLaunch.swift in Sources */,
-				2861D173FAB86B1C3FAD7581 /* WindowEvents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -421,7 +400,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -433,7 +412,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.4.1;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.MKVForge;
 				PRODUCT_NAME = MKVForge;
@@ -511,7 +490,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 20;
+				CURRENT_PROJECT_VERSION = 21;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -523,7 +502,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 1.4.0;
+				MARKETING_VERSION = 1.4.1;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.MKVForge;
 				PRODUCT_NAME = MKVForge;
@@ -685,6 +664,10 @@
 		2D29AEF9CAE1EB452E43FA8F /* MKVForgeCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MKVForgeCore;
+		};
+		3BA5063575BB99130F0B3787 /* MKVForgeUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MKVForgeUI;
 		};
 		A911D91A3F09F2E86C9F7E77 /* MediaUI */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -1,5 +1,6 @@
 import MediaUI
 import MKVForgeCore
+import MKVForgeUI
 import SwiftUI
 
 // One `Window` scene, a Settings scene, and the menus (docs/design/v1-layout-contract_v2.md
