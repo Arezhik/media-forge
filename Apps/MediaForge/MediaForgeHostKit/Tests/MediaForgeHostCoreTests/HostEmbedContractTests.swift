@@ -91,6 +91,93 @@ struct HostEmbedContractTests {
         #expect(sources.components(separatedBy: "isEmbedded: true").count - 1 >= 2)
     }
 
+    /// Xcode rejects `var name { ... }` in the host app target. Linux never compiles those files.
+    @Test func hostAppComputedPropertiesHaveExplicitTypes() throws {
+        let appDir = Self.root.appendingPathComponent("Apps/MediaForge/App")
+        let files = try FileManager.default.contentsOfDirectory(
+            at: appDir,
+            includingPropertiesForKeys: nil
+        )
+        .filter { $0.pathExtension == "swift" }
+        .sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+        var missing: [String] = []
+        for file in files {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            for name in try Self.untypedComputedPropertyNames(in: source) {
+                missing.append("\(file.lastPathComponent).\(name)")
+            }
+        }
+        if missing.isEmpty == false {
+            Issue.record(
+                "Host app computed properties need an explicit type: \(missing.joined(separator: ", "))"
+            )
+        }
+        #expect(missing.isEmpty)
+    }
+
+    /// Names of computed properties written as `var name {` with no `: Type` before `{`.
+    private static func untypedComputedPropertyNames(in source: String) throws -> [String] {
+        let code = stripComments(source)
+        let pattern = #"\bvar\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{"#
+        let regex = try NSRegularExpression(pattern: pattern)
+        let range = NSRange(code.startIndex..<code.endIndex, in: code)
+        var names: [String] = []
+        regex.enumerateMatches(in: code, options: [], range: range) { match, _, _ in
+            guard let match, match.numberOfRanges > 1,
+                  let nameRange = Range(match.range(at: 1), in: code) else {
+                return
+            }
+            names.append(String(code[nameRange]))
+        }
+        return names
+    }
+
+    private static func stripComments(_ source: String) -> String {
+        var result = ""
+        var index = source.startIndex
+        var inBlock = false
+        var inLine = false
+        while index < source.endIndex {
+            let next = source.index(after: index)
+            let two: String? = next < source.endIndex ? String(source[index...next]) : nil
+            if inLine {
+                if source[index] == "\n" {
+                    inLine = false
+                    result.append("\n")
+                }
+                index = next
+                continue
+            }
+            if inBlock {
+                if two == "*/" {
+                    inBlock = false
+                    result.append(" ")
+                    index = source.index(after: next)
+                    continue
+                }
+                if source[index] == "\n" {
+                    result.append("\n")
+                }
+                index = next
+                continue
+            }
+            if two == "//" {
+                inLine = true
+                index = source.index(after: next)
+                continue
+            }
+            if two == "/*" {
+                inBlock = true
+                index = source.index(after: next)
+                continue
+            }
+            result.append(source[index])
+            index = next
+        }
+        return result
+    }
+
     private func text(_ relative: String) throws -> String {
         try String(contentsOf: Self.root.appendingPathComponent(relative), encoding: .utf8)
     }

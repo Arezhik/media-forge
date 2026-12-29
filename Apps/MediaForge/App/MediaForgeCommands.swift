@@ -10,7 +10,7 @@ struct MKVForgeHostCommands: Commands {
     let model: MKVForgeUI.AppModel
     @ObservedObject var commands: MKVForgeUI.CommandState
 
-    private var flags { commands.flags }
+    private var flags: MKVForgeCore.CommandFlags { commands.flags }
 
     var body: some Commands {
         CommandGroup(before: .toolbar) {
