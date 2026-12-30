@@ -73,6 +73,9 @@ jobs:
       - name: Test
         run: swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 
+      - name: Build MP4SubRipUI
+        run: swift build --target MP4SubRipUI -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+
   macos:
     name: MP4SubRip macOS universal app
     # PGS2SRT runs this job on a runner labeled "xcode-27" so the build matches the

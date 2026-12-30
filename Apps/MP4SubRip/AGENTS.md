@@ -38,6 +38,7 @@
 ## This project
 - Repo `Arezhik/media-forge`, app path `Apps/MP4SubRip`. App MP4SubRip, bundle ID `com.arezhik.MP4SubRip`, macOS 15.0+. Tags `mp4subrip-vX.Y.Z`. Workflow `.github/workflows/mp4subrip.yml`.
 - Package `MP4SubRipKit` (module `MP4SubRipCore`, tests `MP4SubRipCoreTests`). Xcode project `Apps/MP4SubRip/App/MP4SubRip.xcodeproj`, scheme `MP4SubRip`.
+- `MP4SubRipUI` (macOS-only) holds the SwiftUI and AppKit UI. The standalone app target keeps `@main`, `AppDelegate`, and `SafeWindowDelegateProxy`.
 - Version: `scripts/bump-version.sh mp4subrip --current` from the repo root, or `scripts/bump-version.sh --current` from `Apps/MP4SubRip` (started at 0.1.0, build 1). History: CHANGELOG.md. Decision log: notes.md.
 - Scope: SPEC.md. Test sheet template: docs/PR_TEST_CHECKLIST.md. Tester guide: TESTERS.md. CI artifact: `MP4SubRip-universal.zip`.
 
