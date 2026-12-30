@@ -1,5 +1,9 @@
 import Foundation
+import MediaForgeHostCore
 import Testing
+#if canImport(AppKit)
+import AppKit
+#endif
 
 /// Source contract for embedding MKVForge and CueFlux in the MediaForge host.
 /// Reads the app project, assets, workflow, and host Swift files. No AppKit.
@@ -80,8 +84,6 @@ struct HostEmbedContractTests {
             "MKVToolsChrome.selectorSegmentWidth",
             "MKVToolsChrome.mkvForgeHeaderIcon",
             "MKVToolsChrome.cueFluxHeaderIcon",
-            "MKVToolsChrome.mkvForgeToolbarIcon",
-            "MKVToolsChrome.cueFluxToolbarIcon",
         ]
         for snippet in required {
             if sources.contains(snippet) == false {
@@ -115,6 +117,133 @@ struct HostEmbedContractTests {
         }
         #expect(missing.isEmpty)
     }
+
+    @Test func selectorSegmentSpecsAreOneIconAndOneTitleInOrder() {
+        let segments = MKVToolsSelectorSpec.segments
+        #expect(segments.count == MKVToolsSubmode.allCases.count)
+        #expect(segments.map(\.mode) == Array(MKVToolsSubmode.allCases))
+        #expect(segments.map(\.title) == MKVToolsSubmode.allCases.map(\.title))
+        #expect(segments.map(\.iconName) == [
+            MKVToolsChrome.mkvForgeToolbarIcon,
+            MKVToolsChrome.cueFluxToolbarIcon,
+        ])
+        var seenTitles: Set<String> = []
+        var seenIcons: Set<String> = []
+        for segment in segments {
+            #expect(segment.title.isEmpty == false)
+            #expect(segment.iconName.isEmpty == false)
+            #expect(seenTitles.insert(segment.title).inserted)
+            #expect(seenIcons.insert(segment.iconName).inserted)
+        }
+    }
+
+    /// Segmented controls flatten an HStack of icon plus title into extra segments.
+    /// Each mode must be one Label: one image, one title, tagged with that mode.
+    @Test func mkvToolsSelectorUsesOneLabelPerSegment() throws {
+        let source = try text("Apps/MediaForge/App/MKVToolsDetailView.swift")
+        let selector = try Self.typeBody(named: "MKVToolsSelector", in: source)
+
+        if selector.contains("HStack") || selector.contains("SectionIcon") {
+            Issue.record(
+                "MKVToolsSelector still builds a segment from separate icon and title views. macOS shows those as extra segments."
+            )
+        }
+        #expect(selector.contains("HStack") == false)
+        #expect(selector.contains("SectionIcon") == false)
+        #expect(selector.contains("ForEach(MKVToolsSubmode.allCases)"))
+        #expect(selector.contains("Label {"))
+        #expect(selector.contains("Text(mode.title)"))
+        #expect(selector.contains("Image(nsImage:"))
+        #expect(selector.contains("MKVToolsToolbarIcon"))
+        #expect(selector.contains("MKVToolsSelectorSpec"))
+        #expect(selector.contains(".tag(mode)"))
+        #expect(selector.contains(".pickerStyle(.segmented)"))
+        #expect(selector.contains(".labelsHidden()"))
+        #expect(selector.contains(".accessibilityLabel(\"MKV Tools\")"))
+        #expect(selector.contains(".frame(width: MKVToolsChrome.selectorSegmentWidth * 2)"))
+
+        guard let labelRange = selector.range(of: "Label {"),
+              let imageRange = selector.range(of: "Image(nsImage:"),
+              let titleRange = selector.range(of: "Text(mode.title)"),
+              let tagRange = selector.range(of: ".tag(mode)") else {
+            Issue.record("MKVToolsSelector is missing a single Label, its image, its title, or .tag(mode)")
+            #expect(Bool(false))
+            return
+        }
+        #expect(labelRange.lowerBound < titleRange.lowerBound)
+        #expect(titleRange.lowerBound < imageRange.lowerBound)
+        #expect(imageRange.lowerBound < tagRange.lowerBound)
+        #expect(selector.components(separatedBy: "Label {").count - 1 == 1)
+        #expect(selector.components(separatedBy: "Image(nsImage:").count - 1 == 1)
+        #expect(selector.components(separatedBy: "Text(mode.title)").count - 1 == 1)
+
+        let detail = try Self.typeBody(named: "MKVToolsDetailView", in: source)
+        #expect(detail.contains("SectionIcon("))
+        let icon = try Self.typeBody(named: "SectionIcon", in: source)
+        #expect(icon.contains("Image(name)"))
+        #expect(icon.contains(".resizable()"))
+        #expect(icon.contains(".interpolation(.high)"))
+        #expect(icon.contains(".clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))"))
+        #expect(icon.contains(".accessibilityHidden(true)"))
+
+        let hostRoot = Self.root.appendingPathComponent(
+            "Apps/MediaForge/MediaForgeHostKit/Sources/MediaForgeHostCore"
+        )
+        let host = try swiftSources(under: hostRoot)
+        #expect(host.contains("struct MKVToolsSelectorSegment"))
+        #expect(host.contains("enum MKVToolsSelectorSpec"))
+        #expect(host.contains("static var segments: [MKVToolsSelectorSegment]"))
+        #expect(host.contains("func iconName(for mode: MKVToolsSubmode) -> String"))
+        #expect(host.contains("MKVToolsChrome.mkvForgeToolbarIcon"))
+        #expect(host.contains("MKVToolsChrome.cueFluxToolbarIcon"))
+        #expect(host.contains("#if canImport(AppKit)"))
+        #expect(host.contains("enum MKVToolsToolbarIcon"))
+        #expect(host.contains("NSImage(size:"))
+        #expect(host.contains("isTemplate = false"))
+    }
+
+#if canImport(AppKit)
+    /// Rounded toolbar art is a bitmap at the requested point size, not a template.
+    @Test
+    @MainActor
+    func roundedToolbarIconUsesRequestedPointSize() {
+        let source = NSImage(size: NSSize(width: 64, height: 40), flipped: false) { rect in
+            NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).setFill()
+            rect.fill()
+            return true
+        }
+        let rendered = MKVToolsToolbarIcon.roundedImage(
+            source,
+            pointSize: MKVToolsChrome.toolbarIconPointSize,
+            cornerRadius: MKVToolsChrome.toolbarIconCornerRadius
+        )
+        #expect(Double(rendered.size.width) == MKVToolsChrome.toolbarIconPointSize)
+        #expect(Double(rendered.size.height) == MKVToolsChrome.toolbarIconPointSize)
+        #expect(rendered.isTemplate == false)
+
+        guard let tiff = rendered.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff) else {
+            Issue.record("Rounded toolbar icon did not draw a bitmap")
+            return
+        }
+        let width = rep.pixelsWide
+        let height = rep.pixelsHigh
+        #expect(width > 0)
+        #expect(height > 0)
+        let center = rep.colorAt(x: width / 2, y: height / 2)?.usingColorSpace(.sRGB)
+        let corner = rep.colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB)
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        center?.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        #expect(Double(red) > 0.9)
+        #expect(Double(alpha) > 0.9)
+        var cornerAlpha: CGFloat = 1
+        corner?.getRed(nil, green: nil, blue: nil, alpha: &cornerAlpha)
+        #expect(Double(cornerAlpha) < 0.1)
+    }
+#endif
 
     /// Names of computed properties written as `var name {` with no `: Type` before `{`.
     private static func untypedComputedPropertyNames(in source: String) throws -> [String] {
@@ -176,6 +305,38 @@ struct HostEmbedContractTests {
             index = next
         }
         return result
+    }
+
+    /// Brace-matched body of `struct Name`, including the declaration line.
+    private static func typeBody(named name: String, in source: String) throws -> String {
+        let marker = "struct \(name)"
+        guard let start = source.range(of: marker),
+              let open = source[start.upperBound...].firstIndex(of: "{") else {
+            throw MissingType(name: name)
+        }
+        var depth = 0
+        var index = open
+        while index < source.endIndex {
+            let character = source[index]
+            if character == "{" {
+                depth += 1
+            } else if character == "}" {
+                depth -= 1
+                if depth == 0 {
+                    return String(source[start.lowerBound...index])
+                }
+            }
+            index = source.index(after: index)
+        }
+        throw MissingType(name: name)
+    }
+
+    private struct MissingType: Error, CustomStringConvertible {
+        var name: String
+
+        var description: String {
+            "Missing struct \(name)"
+        }
     }
 
     private func text(_ relative: String) throws -> String {

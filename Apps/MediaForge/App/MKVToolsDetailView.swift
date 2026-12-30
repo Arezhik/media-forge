@@ -1,3 +1,4 @@
+import AppKit
 import CueFluxUI
 import MediaForgeHostCore
 import MKVForgeUI
@@ -91,14 +92,20 @@ struct MKVToolsDetailView: View {
     }
 }
 
-/// Window-toolbar selector. Each segment is the section icon plus the app name.
+/// Window-toolbar selector. Each segment is one label: a rounded icon and the app name.
 struct MKVToolsSelector: View {
     @Binding var selection: MKVToolsSubmode
 
     var body: some View {
         Picker("MKV Tools", selection: $selection) {
             ForEach(MKVToolsSubmode.allCases) { mode in
-                segment(mode).tag(mode)
+                Label {
+                    Text(mode.title)
+                } icon: {
+                    Image(nsImage: toolbarIcon(for: mode))
+                        .accessibilityHidden(true)
+                }
+                .tag(mode)
             }
         }
         .pickerStyle(.segmented)
@@ -107,22 +114,12 @@ struct MKVToolsSelector: View {
         .frame(width: MKVToolsChrome.selectorSegmentWidth * 2)
     }
 
-    private func segment(_ mode: MKVToolsSubmode) -> some View {
-        HStack(spacing: MKVToolsChrome.toolbarIconTitleGap) {
-            SectionIcon(
-                name: toolbarIconName(mode),
-                pointSize: MKVToolsChrome.toolbarIconPointSize,
-                cornerRadius: MKVToolsChrome.toolbarIconCornerRadius
-            )
-            Text(mode.title)
-        }
-    }
-
-    private func toolbarIconName(_ mode: MKVToolsSubmode) -> String {
-        switch mode {
-        case .mkvForge: MKVToolsChrome.mkvForgeToolbarIcon
-        case .cueFlux: MKVToolsChrome.cueFluxToolbarIcon
-        }
+    private func toolbarIcon(for mode: MKVToolsSubmode) -> NSImage {
+        MKVToolsToolbarIcon.roundedImage(
+            named: MKVToolsSelectorSpec.iconName(for: mode),
+            pointSize: MKVToolsChrome.toolbarIconPointSize,
+            cornerRadius: MKVToolsChrome.toolbarIconCornerRadius
+        )
     }
 }
 

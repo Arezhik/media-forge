@@ -105,3 +105,38 @@ public enum HostMenuShortcutPolicy {
         return true
     }
 }
+
+/// One toolbar segment: a single icon and a single title, in sub-mode order.
+public struct MKVToolsSelectorSegment: Equatable, Sendable {
+    public var mode: MKVToolsSubmode
+    public var title: String
+    public var iconName: String
+
+    public init(mode: MKVToolsSubmode, title: String, iconName: String) {
+        self.mode = mode
+        self.title = title
+        self.iconName = iconName
+    }
+}
+
+/// Segment content for the MKV Tools toolbar picker.
+public enum MKVToolsSelectorSpec {
+    public static var segments: [MKVToolsSelectorSegment] {
+        MKVToolsSubmode.allCases.map { mode in
+            MKVToolsSelectorSegment(
+                mode: mode,
+                title: mode.title,
+                iconName: iconName(for: mode)
+            )
+        }
+    }
+
+    public static func iconName(for mode: MKVToolsSubmode) -> String {
+        switch mode {
+        case .mkvForge:
+            MKVToolsChrome.mkvForgeToolbarIcon
+        case .cueFlux:
+            MKVToolsChrome.cueFluxToolbarIcon
+        }
+    }
+}
