@@ -1,5 +1,6 @@
 import MediaUI
 import MP4SubRipCore
+import MP4SubRipUI
 import SwiftUI
 
 // Structure copied from PGS2SRT (App/PGS2SRTApp.swift): one queue WindowGroup that
@@ -10,7 +11,10 @@ struct MP4SubRipApp: App {
     // App that observes the model re-runs this body, and its menus, on every queue
     // change. That is the likely cause of PGS2SRT #35 (menus flicker while
     // converting). Views still observe the model through .environmentObject.
-    @State private var model = AppModel()
+    @State private var model = AppModel(
+        deliverFiles: { AppDelegate.setDeliver($0) },
+        logInstalledToolsIfReady: AppDelegate.isFinishedLaunching
+    )
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
@@ -38,18 +42,6 @@ struct MP4SubRipApp: App {
                     UITestOpenWindowCapture(sceneID: "queue")
                 }
         }
-    }
-}
-
-/// The queue window publishes this. Settings does not, so its menus stay disabled.
-private struct QueueCommandFocusKey: FocusedValueKey {
-    typealias Value = CommandState
-}
-
-extension FocusedValues {
-    var queueCommands: CommandState? {
-        get { self[QueueCommandFocusKey.self] }
-        set { self[QueueCommandFocusKey.self] = newValue }
     }
 }
 

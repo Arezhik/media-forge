@@ -7,7 +7,9 @@ import MediaUI
 /// The single queue window: a drop screen when empty, the queue otherwise.
 /// The deployment target is macOS 15, so the queue is a SwiftUI `Table`.
 /// Column show/hide is left out; it is optional for 0.7.0.
-struct ContentView: View {
+public struct ContentView: View {
+    public init() {}
+
     @EnvironmentObject private var model: AppModel
     @State private var targeted = false
     @State private var selection = Set<QueueItem.ID>()
@@ -15,7 +17,7 @@ struct ContentView: View {
     @State private var optionHeld = false
     @State private var modeSelection = ExtractionMode.oneAtATime
 
-    var body: some View {
+    public var body: some View {
         VStack(spacing: 0) {
             if !model.banners.isEmpty {
                 bannerList
@@ -440,8 +442,8 @@ private struct TracksCell: View {
     let item: QueueItem
 
     var body: some View {
-        let chips = TrackChips.chips(tracks: item.tracks, languageName: Self.languageName)
-        let help = TrackChips.columnHelp(tracks: item.tracks, languageName: Self.languageName)
+        let chips = TrackChips.chips(tracks: item.tracks, languageName: { Self.languageName($0) })
+        let help = TrackChips.columnHelp(tracks: item.tracks, languageName: { Self.languageName($0) })
         Group {
             if item.status == .probing {
                 Color.clear.frame(height: 18)
@@ -476,7 +478,7 @@ private struct TracksCell: View {
         }
     }
 
-    private static func languageName(_ code: String) -> String? {
+    nonisolated private static func languageName(_ code: String) -> String? {
         Locale.current.localizedString(forLanguageCode: code)
     }
 }
@@ -534,7 +536,7 @@ private struct StatusCell: View {
 
     var body: some View {
         let text = QueueRowText.summary(item.status, runIsActive: runIsActive)
-        let help = QueueRowText.help(for: item, languageName: Self.languageName) ?? ""
+        let help = QueueRowText.help(for: item, languageName: { Self.languageName($0) }) ?? ""
         HStack(spacing: 6) {
             statusIcon
             statusLabel(text)
@@ -611,7 +613,7 @@ private struct StatusCell: View {
         }
     }
 
-    private static func languageName(_ code: String) -> String? {
+    nonisolated private static func languageName(_ code: String) -> String? {
         Locale.current.localizedString(forLanguageCode: code)
     }
 }
@@ -781,24 +783,29 @@ private final class QueueKeyView: NSView {
             let handled = self.onCommand(command)
             return handled ? nil : event
         }
+        // The observer block is @Sendable, not main-actor isolated. NSView is.
         editingObservers.append(NotificationCenter.default.addObserver(
             forName: NSText.didBeginEditingNotification,
             object: nil,
             queue: .main
-        ) { [weak self] note in
-            guard let view = note.object as? NSView else { return }
-            guard view.window?.identifier == QueueWindow.marker else { return }
-            self?.publishEditing(true)
+        ) { [weak self] _ in
+            Task { @MainActor in
+                // Begin/end editing is posted for the field editor in the key window.
+                guard NSApp.keyWindow?.identifier == QueueWindow.marker else { return }
+                self?.publishEditing(true)
+            }
         })
         editingObservers.append(NotificationCenter.default.addObserver(
             forName: NSText.didEndEditingNotification,
             object: nil,
             queue: .main
-        ) { [weak self] note in
-            guard let view = note.object as? NSView else { return }
-            guard view.window?.identifier == QueueWindow.marker else { return }
-            DispatchQueue.main.async { [weak self] in
-                self?.publishEditing(self?.window?.firstResponder is NSTextView)
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard NSApp.keyWindow?.identifier == QueueWindow.marker else { return }
+                // The field can still be first responder until this turn ends.
+                DispatchQueue.main.async { [weak self] in
+                    self?.publishEditing(self?.window?.firstResponder is NSTextView)
+                }
             }
         })
         let held = NSEvent.modifierFlags.contains(.option)
@@ -859,7 +866,7 @@ private final class QueueKeyView: NSView {
         }
     }
 
-    deinit {
+    isolated deinit {
         if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         for observer in editingObservers {

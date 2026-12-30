@@ -10,12 +10,12 @@ import MP4SubRipCore
 /// because `@Published` notifies on every assignment, even an equal one.
 /// Menus observe this object, not the queue rows or `runPresentation`.
 @MainActor
-final class CommandState: ObservableObject {
-    @Published private(set) var flags = CommandFlags()
+public final class CommandState: ObservableObject {
+    @Published public private(set) var flags: CommandFlags = CommandFlags()
     /// Rows exist. Select All uses this. It is not a progress value.
-    @Published private(set) var hasRows = false
+    @Published public private(set) var hasRows = false
     /// A text field in the queue window is editing. Delete and Select All stay with the field.
-    @Published private(set) var textFieldFocused = false
+    @Published public private(set) var textFieldFocused = false
     private weak var model: AppModel?
 
     func attach(_ model: AppModel) {
@@ -39,7 +39,7 @@ final class CommandState: ObservableObject {
     }
 
     /// Menu click. A focused text field keeps Delete, Select All, and Space.
-    func perform(_ command: MenuCommand) {
+    public func perform(_ command: MenuCommand) {
         guard MenuCommandCatalog.performsQueueAction(command, textFieldFocused: textFieldFocused) else { return }
         model?.applyMenuCommand(command)
     }
@@ -66,16 +66,17 @@ struct OutputChoice: Equatable {
 /// The real work (the engine) belongs in the MP4SubRipCore package so it can be tested
 /// with `swift test` on Linux; this class only feeds it and shows its progress.
 @MainActor
-final class AppModel: ObservableObject {
+public final class AppModel: ObservableObject {
     @Published private(set) var items: [QueueItem] = []
     @Published private(set) var banners: [String] = []
     @Published private(set) var outputChoice = OutputChoice.load(UITestingLaunch.defaults)
-    let commands = CommandState()
+    public let commands = CommandState()
     /// `commands` is not `@Published`. Forward its changes so the toolbar redraws
     /// when only the flags change, such as Extract enabling after Stop's cleanup.
     private var commandForwarding: AnyCancellable?
-    static weak var shared: AppModel?
+    public static weak var shared: AppModel?
     private let defaults: UserDefaults
+    var settingsDefaults: UserDefaults { defaults }
 
     private var throttles: [UUID: ProgressThrottle] = [:]
     /// Extraction tasks only. Probe tasks stay in `probeTasks` so a probe does not
@@ -121,10 +122,15 @@ final class AppModel: ObservableObject {
     private var joiningProbeIDs: Set<UUID> = []
     private var didLogRunEnd = false
 
-    init(defaults: UserDefaults = UITestingLaunch.defaults) {
+    public init(
+        defaults: UserDefaults = UITestingLaunch.defaults,
+        deliverFiles: ((@escaping ([URL]) -> Void) -> [URL])? = nil,
+        logInstalledToolsIfReady: Bool = false
+    ) {
         self.defaults = defaults
         commands.attach(self)
         UITestingLaunch.prepare()
+        FFmpegSettings.defaultsStore = defaults
         extractionMode = ExtractionMode.load(defaults)
         parallelConcurrency = ParallelConcurrency.load(
             defaults,
@@ -150,16 +156,18 @@ final class AppModel: ObservableObject {
         logLaunch()
         AppModel.shared = self
         refreshSavedFolders()
-        let pending = AppDelegate.setDeliver { urls in
-            let urls = urls
-            Task { @MainActor in
-                AppModel.shared?.importURLs(urls)
+        if let deliverFiles {
+            let pending = deliverFiles { urls in
+                let urls = urls
+                Task { @MainActor in
+                    AppModel.shared?.importURLs(urls)
+                }
+            }
+            if !pending.isEmpty {
+                importURLs(pending)
             }
         }
-        if !pending.isEmpty {
-            importURLs(pending)
-        }
-        if AppDelegate.isFinishedLaunching {
+        if logInstalledToolsIfReady {
             logInstalledTools()
         }
         applyUITestingLaunch()
@@ -199,7 +207,7 @@ final class AppModel: ObservableObject {
 
     /// Drops on the window, Add Files, the Dock icon, and Finder's Open With all end up here.
     /// Nothing starts until Extract Subtitles. The folder walk and the probe stay off the main thread.
-    func importURLs(_ urls: [URL]) {
+    public func importURLs(_ urls: [URL]) {
         let paths = urls.map(\.path)
         // A drop during a finished or stopped bar clears that summary immediately.
         // A drop during a run joins the run when the walk finishes.
@@ -661,7 +669,7 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func cancelAll() {
+    public func cancelAll() {
         stopExtraction()
     }
 
@@ -997,7 +1005,7 @@ final class AppModel: ObservableObject {
     }
 
     private func logSettings() {
-        DebugLog.shared.record(.lifecycle, "Settings \(SettingsSummary.current())")
+        DebugLog.shared.record(.lifecycle, "Settings \(SettingsSummary.current(defaults))")
     }
 
     private func refreshSavedFolders() {
@@ -1089,8 +1097,8 @@ final class AppModel: ObservableObject {
     // MARK: Debug log
 
     /// Help menu. The file lands on the Desktop, with a save panel if that fails.
-    func exportDebugLog() {
-        let settings = SettingsSummary.current()
+    public func exportDebugLog() {
+        let settings = SettingsSummary.current(defaults)
         Task {
             let environment = await Task.detached(priority: .userInitiated) {
                 DebugMachine.environment(settings: settings)
@@ -1242,7 +1250,7 @@ final class AppModel: ObservableObject {
     private func logLaunch() {
         let system = ProcessInfo.processInfo.operatingSystemVersionString
         DebugLog.shared.record(.lifecycle, "Launched \(AppVersion.marketing) (\(AppVersion.build)), \(system)")
-        DebugLog.shared.record(.lifecycle, "Settings \(SettingsSummary.current())")
+        DebugLog.shared.record(.lifecycle, "Settings \(SettingsSummary.current(defaults))")
     }
 
     private var didLogTools = false
@@ -1250,7 +1258,7 @@ final class AppModel: ObservableObject {
     /// Launch log. Uses the same `ExternalTool.describe` result shape as the
     /// exported header (`ToolDetection`), and runs only after AppKit has finished
     /// launching. Safe to call from both sides of that race; it records once.
-    func logInstalledTools() {
+    public func logInstalledTools() {
         guard !didLogTools else { return }
         didLogTools = true
         let spec = ExternalToolSpec.primary

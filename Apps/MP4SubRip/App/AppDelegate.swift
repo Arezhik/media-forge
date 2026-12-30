@@ -1,7 +1,7 @@
 import AppKit
 import MediaCore
 import MediaUI
-import MP4SubRipCore
+import MP4SubRipUI
 import Quartz
 
 /// Receives files opened from the Dock or from Finder's Open With.
@@ -114,26 +114,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Installs the handler and returns files that arrived before the window existed.
     static func setDeliver(_ deliver: @escaping ([URL]) -> Void) -> [URL] {
         inbox.setDeliver(deliver)
-    }
-}
-
-/// The queue window, as opposed to Settings. Dock and Open With drops keep one of these.
-enum QueueWindow {
-    static let marker = NSUserInterfaceItemIdentifier("com.arezhik.MP4SubRip.queue")
-
-    @MainActor
-    static func keepOne() {
-        let windows = NSApp.windows
-            .filter { $0.identifier == marker && ($0.isVisible || $0.isMiniaturized) }
-            .sorted { $0.windowNumber < $1.windowNumber }
-        guard let keeper = windows.first else { return }
-        for extra in windows.dropFirst() {
-            extra.close()
-        }
-        if keeper.isMiniaturized {
-            keeper.deminiaturize(nil)
-        }
-        keeper.makeKeyAndOrderFront(nil)
-        NSApp.activate()
     }
 }

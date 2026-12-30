@@ -50,7 +50,10 @@ enum SettingsSummary {
 }
 
 /// Opened from the app menu, ⌘, and the toolbar's SettingsLink.
-struct SettingsView: View {
+/// `@MainActor` so the initial `@State` values can read `UITestingLaunch.defaults`.
+@MainActor
+public struct SettingsView: View {
+    public init() {}
     @EnvironmentObject private var model: AppModel
     @State private var placement = UITestingLaunch.defaults.string(forKey: SettingsKey.placement) ?? SettingsKey.placementNextToSource
     @AppStorage(SettingsKey.existingFile) private var existingFile = ExistingFileChoice.skip.rawValue
@@ -66,7 +69,7 @@ struct SettingsView: View {
     @State private var lookedUpAutomatic = false
     @State private var customMissing = false
 
-    var body: some View {
+    public var body: some View {
         Form {
             Section {
                 Picker("Save the output", selection: $placement) {
@@ -240,7 +243,7 @@ struct SettingsView: View {
 
     /// Settings changes go to the debug log so a tester's log shows what was set.
     private func logChange() {
-        DebugLog.shared.record(.lifecycle, "Settings \(SettingsSummary.current())")
+        DebugLog.shared.record(.lifecycle, "Settings \(SettingsSummary.current(model.settingsDefaults))")
     }
 
     private func refreshFFmpegStatus() async {

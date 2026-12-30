@@ -7,31 +7,36 @@ import MP4SubRipCore
 /// every launch, and optional `UITEST_*` directories are applied as if the
 /// person had opened or chosen them. The real `UserDefaults.standard` domain
 /// is never read or written in this mode.
-enum UITestingLaunch {
-    static let argument = UITestLaunch.argument
-    static let suiteName = "com.arezhik.MP4SubRip.uitesting"
-    static let mainWindowID = "com.arezhik.MP4SubRip.queue"
-    static let inputKey = UITestLaunch.Key.inputDirectory
-    static let outputKey = UITestLaunch.Key.outputDirectory
+public enum UITestingLaunch {
+    public static let argument = UITestLaunch.argument
+    public static let suiteName = "com.arezhik.MP4SubRip.uitesting"
+    public static let mainWindowID = "com.arezhik.MP4SubRip.queue"
+    public static let inputKey = UITestLaunch.Key.inputDirectory
+    public static let outputKey = UITestLaunch.Key.outputDirectory
 
-    static var isActive: Bool {
+    public static var isActive: Bool {
         UITestLaunch.isActive
     }
 
     /// Isolated suite while testing, otherwise the ordinary app defaults.
     /// Also points `FFmpegSettings.defaultsStore` at the same store so Core
     /// ffmpeg lookups do not read `UserDefaults.standard` during a UI test.
-    static let defaults: UserDefaults = {
+    /// `@MainActor` because `UserDefaults` is not `Sendable`. Callers are the
+    /// app and `AppModel`, which already run on the main actor.
+    @MainActor
+    public static let defaults: UserDefaults = {
         let store = makeDefaults()
         FFmpegSettings.defaultsStore = store
         return store
     }()
 
-    static func prepare() {
+    /// Reads `defaults`, so it stays on the main actor with that store.
+    @MainActor
+    public static func prepare() {
         _ = defaults
     }
 
-    static func inputDirectory(
+    public static func inputDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         directoryExists: (String) -> Bool = directoryExists
     ) -> URL? {
@@ -43,7 +48,7 @@ enum UITestingLaunch {
         )
     }
 
-    static func outputDirectory(
+    public static func outputDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         directoryExists: (String) -> Bool = directoryExists
     ) -> URL? {
@@ -55,7 +60,7 @@ enum UITestingLaunch {
         )
     }
 
-    static func directoryExists(_ path: String) -> Bool {
+    public static func directoryExists(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }

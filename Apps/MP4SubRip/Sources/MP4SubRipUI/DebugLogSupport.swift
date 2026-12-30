@@ -9,10 +9,10 @@ import MP4SubRipCore
 // Copied from PGS2SRT (App/DebugLogSupport.swift, PR #26) and generalized.
 
 /// `os.Logger` categories for Console.app. Lines are already redacted.
-enum AppLog {
+public enum AppLog {
     private static let subsystem = "com.arezhik.MP4SubRip"
 
-    static func write(_ line: DebugLogLine) {
+    public static func write(_ line: DebugLogLine) {
         let logger = Logger(subsystem: subsystem, category: line.category.rawValue)
         let message = line.message
         if line.isError {
@@ -25,19 +25,19 @@ enum AppLog {
     }
 }
 
-enum AppVersion {
-    static var marketing: String {
+public enum AppVersion {
+    public static var marketing: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
     }
 
-    static var build: String {
+    public static var build: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
     }
 }
 
 /// Machine facts for the exported header. This stays in the app so the core package has no AppKit.
-enum DebugMachine {
-    static func environment(settings: String) -> DebugEnvironment {
+public enum DebugMachine {
+    public static func environment(settings: String) -> DebugEnvironment {
         let architecture = processArchitecture
         let rosetta = runningUnderRosetta
         let spec = ExternalToolSpec.primary
@@ -95,8 +95,8 @@ enum DebugMachine {
 
 /// Writes the debug log to the Desktop, then confirms. A save panel is the fallback.
 @MainActor
-enum DebugLogExporter {
-    static func write(text: String, fileName: String) {
+public enum DebugLogExporter {
+    public static func write(text: String, fileName: String) {
         let desktop = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
             .appendingPathComponent("Desktop", isDirectory: true)
         let destination = desktop.appendingPathComponent(fileName)
