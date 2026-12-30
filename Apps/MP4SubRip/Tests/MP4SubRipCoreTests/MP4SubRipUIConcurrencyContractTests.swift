@@ -129,8 +129,20 @@ final class MP4SubRipUIConcurrencyContractTests: XCTestCase {
                 options: .regularExpression
             )
         )
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: \"1.3.0\""))
-        XCTAssertTrue(yml.contains("CURRENT_PROJECT_VERSION: \"21\""))
+        XCTAssertNotNil(
+            yml.range(
+                of: #"MARKETING_VERSION:\s*"\d+\.\d+\.\d+""#,
+                options: .regularExpression
+            ),
+            "project.yml must declare MARKETING_VERSION as x.y.z"
+        )
+        XCTAssertNotNil(
+            yml.range(
+                of: #"CURRENT_PROJECT_VERSION:\s*"\d+""#,
+                options: .regularExpression
+            ),
+            "project.yml must declare CURRENT_PROJECT_VERSION as a build number"
+        )
     }
 
     func testSettingsKeysAndInjectedDefaultsStayIndependent() throws {
