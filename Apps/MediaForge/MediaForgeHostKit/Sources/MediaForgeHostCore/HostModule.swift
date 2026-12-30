@@ -71,16 +71,11 @@ public enum MKVToolsChrome {
     public static let windowMinWidth: Double = 1100
     public static let windowMinHeight: Double = 640
     public static let selectorSegmentWidth: Double = 128
-    public static let toolbarIconPointSize: Double = 16
     public static let headerIconPointSize: Double = 22
-    public static let toolbarIconCornerRadius: Double = 3.5
     public static let headerIconCornerRadius: Double = 5
-    public static let toolbarIconTitleGap: Double = 6
     public static let headerIconTitleGap: Double = 8
     public static let headerTitlePointSize: Double = 15
-    public static let mkvForgeToolbarIcon = "MKVForgeSectionIcon16"
     public static let mkvForgeHeaderIcon = "MKVForgeSectionIcon22"
-    public static let cueFluxToolbarIcon = "CueFluxSectionIcon16"
     public static let cueFluxHeaderIcon = "CueFluxSectionIcon22"
 }
 
@@ -106,37 +101,22 @@ public enum HostMenuShortcutPolicy {
     }
 }
 
-/// One toolbar segment: a single icon and a single title, in sub-mode order.
+/// One toolbar segment: the sub-mode title, in case order. No image.
 public struct MKVToolsSelectorSegment: Equatable, Sendable {
     public var mode: MKVToolsSubmode
     public var title: String
-    public var iconName: String
 
-    public init(mode: MKVToolsSubmode, title: String, iconName: String) {
+    public init(mode: MKVToolsSubmode, title: String) {
         self.mode = mode
         self.title = title
-        self.iconName = iconName
     }
 }
 
-/// Segment content for the MKV Tools toolbar picker.
+/// Segment titles for the MKV Tools toolbar picker.
 public enum MKVToolsSelectorSpec {
     public static var segments: [MKVToolsSelectorSegment] {
         MKVToolsSubmode.allCases.map { mode in
-            MKVToolsSelectorSegment(
-                mode: mode,
-                title: mode.title,
-                iconName: iconName(for: mode)
-            )
-        }
-    }
-
-    public static func iconName(for mode: MKVToolsSubmode) -> String {
-        switch mode {
-        case .mkvForge:
-            MKVToolsChrome.mkvForgeToolbarIcon
-        case .cueFlux:
-            MKVToolsChrome.cueFluxToolbarIcon
+            MKVToolsSelectorSegment(mode: mode, title: mode.title)
         }
     }
 }

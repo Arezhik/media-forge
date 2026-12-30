@@ -27,16 +27,11 @@ struct HostModuleTests {
         #expect(MKVToolsChrome.windowMinWidth == 1100)
         #expect(MKVToolsChrome.windowMinHeight == 640)
         #expect(MKVToolsChrome.selectorSegmentWidth == 128)
-        #expect(MKVToolsChrome.toolbarIconPointSize == 16)
         #expect(MKVToolsChrome.headerIconPointSize == 22)
-        #expect(MKVToolsChrome.toolbarIconCornerRadius == 3.5)
         #expect(MKVToolsChrome.headerIconCornerRadius == 5)
-        #expect(MKVToolsChrome.toolbarIconTitleGap == 6)
         #expect(MKVToolsChrome.headerIconTitleGap == 8)
         #expect(MKVToolsChrome.headerTitlePointSize == 15)
-        #expect(MKVToolsChrome.mkvForgeToolbarIcon == "MKVForgeSectionIcon16")
         #expect(MKVToolsChrome.mkvForgeHeaderIcon == "MKVForgeSectionIcon22")
-        #expect(MKVToolsChrome.cueFluxToolbarIcon == "CueFluxSectionIcon16")
         #expect(MKVToolsChrome.cueFluxHeaderIcon == "CueFluxSectionIcon22")
     }
 

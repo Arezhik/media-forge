@@ -92,35 +92,21 @@ struct MKVToolsDetailView: View {
     }
 }
 
-/// Window-toolbar selector. Each segment is one label: a rounded icon and the app name.
+/// Window-toolbar selector. Each segment is the app name.
 struct MKVToolsSelector: View {
     @Binding var selection: MKVToolsSubmode
 
     var body: some View {
         Picker("MKV Tools", selection: $selection) {
             ForEach(MKVToolsSubmode.allCases) { mode in
-                Label {
-                    Text(mode.title)
-                } icon: {
-                    Image(nsImage: toolbarIcon(for: mode))
-                        .accessibilityHidden(true)
-                }
-                .labelStyle(.titleAndIcon)
-                .tag(mode)
+                Text(mode.title)
+                    .tag(mode)
             }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
         .accessibilityLabel("MKV Tools")
         .frame(width: MKVToolsChrome.selectorSegmentWidth * 2)
-    }
-
-    private func toolbarIcon(for mode: MKVToolsSubmode) -> NSImage {
-        MKVToolsToolbarIcon.roundedImage(
-            named: MKVToolsSelectorSpec.iconName(for: mode),
-            pointSize: MKVToolsChrome.toolbarIconPointSize,
-            cornerRadius: MKVToolsChrome.toolbarIconCornerRadius
-        )
     }
 }
 

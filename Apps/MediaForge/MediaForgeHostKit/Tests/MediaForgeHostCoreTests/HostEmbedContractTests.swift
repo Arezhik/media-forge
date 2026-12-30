@@ -1,9 +1,6 @@
 import Foundation
 import MediaForgeHostCore
 import Testing
-#if canImport(AppKit)
-import AppKit
-#endif
 
 /// Source contract for embedding MKVForge and CueFlux in the MediaForge host.
 /// Reads the app project, assets, workflow, and host Swift files. No AppKit.
@@ -118,64 +115,78 @@ struct HostEmbedContractTests {
         #expect(missing.isEmpty)
     }
 
-    @Test func selectorSegmentSpecsAreOneIconAndOneTitleInOrder() {
+    /// Two segments, MKVForge then CueFlux. Each value is a title and carries no image.
+    @Test func selectorSegmentSpecsAreTitlesOnlyInOrder() {
         let segments = MKVToolsSelectorSpec.segments
-        #expect(segments.count == MKVToolsSubmode.allCases.count)
-        #expect(segments.map(\.mode) == Array(MKVToolsSubmode.allCases))
-        #expect(segments.map(\.title) == MKVToolsSubmode.allCases.map(\.title))
-        #expect(segments.map(\.iconName) == [
-            MKVToolsChrome.mkvForgeToolbarIcon,
-            MKVToolsChrome.cueFluxToolbarIcon,
-        ])
+        #expect(segments.count == 2)
+        #expect(MKVToolsSubmode.allCases.count == 2)
+        #expect(segments.map(\.mode) == [.mkvForge, .cueFlux])
+        #expect(segments.map(\.title) == ["MKVForge", "CueFlux"])
         var seenTitles: Set<String> = []
-        var seenIcons: Set<String> = []
         for segment in segments {
             #expect(segment.title.isEmpty == false)
-            #expect(segment.iconName.isEmpty == false)
             #expect(seenTitles.insert(segment.title).inserted)
-            #expect(seenIcons.insert(segment.iconName).inserted)
+            let labels = Mirror(reflecting: segment).children.compactMap(\.label)
+            if labels != ["mode", "title"] {
+                Issue.record(
+                    "MKVToolsSelectorSegment stored properties are \(labels). Expected mode and title, with no image."
+                )
+            }
+            #expect(labels == ["mode", "title"])
         }
     }
 
-    /// Segmented controls flatten an HStack of icon plus title into extra segments.
-    /// Each mode must be one Label: one image, one title, tagged with that mode.
-    @Test func mkvToolsSelectorUsesOneLabelPerSegment() throws {
+    /// The toolbar picker is text only: one Text and one tag per mode, with no icon view.
+    @Test func mkvToolsSelectorIsPlainText() throws {
         let source = try text("Apps/MediaForge/App/MKVToolsDetailView.swift")
         let selector = try Self.typeBody(named: "MKVToolsSelector", in: source)
-
-        if selector.contains("HStack") || selector.contains("SectionIcon") {
+        // `.accessibilityLabel` contains the letters Label. Match Label and Image as views.
+        let banned = [
+            "SectionIcon",
+            "MKVToolsToolbarIcon",
+            "labelStyle",
+            "nsImage",
+            "HStack",
+        ]
+        var present: [String] = []
+        for token in banned where selector.contains(token) {
+            present.append(token)
+        }
+        let viewPattern = try NSRegularExpression(pattern: #"\b(Label|Image)\b"#)
+        let selectorRange = NSRange(selector.startIndex..<selector.endIndex, in: selector)
+        for match in viewPattern.matches(in: selector, range: selectorRange) {
+            guard let range = Range(match.range(at: 1), in: selector) else {
+                continue
+            }
+            let name = String(selector[range])
+            if present.contains(name) == false {
+                present.append(name)
+            }
+        }
+        if present.isEmpty == false {
             Issue.record(
-                "MKVToolsSelector still builds a segment from separate icon and title views. macOS shows those as extra segments."
+                "MKVToolsSelector still includes icon or label views: \(present.joined(separator: ", "))"
             )
         }
-        #expect(selector.contains("HStack") == false)
-        #expect(selector.contains("SectionIcon") == false)
+        #expect(present.isEmpty)
+        #expect(selector.contains("Picker("))
         #expect(selector.contains("ForEach(MKVToolsSubmode.allCases)"))
-        #expect(selector.contains("Label {"))
         #expect(selector.contains("Text(mode.title)"))
-        #expect(selector.contains("Image(nsImage:"))
-        #expect(selector.contains("MKVToolsToolbarIcon"))
-        #expect(selector.contains("MKVToolsSelectorSpec"))
         #expect(selector.contains(".tag(mode)"))
         #expect(selector.contains(".pickerStyle(.segmented)"))
         #expect(selector.contains(".labelsHidden()"))
         #expect(selector.contains(".accessibilityLabel(\"MKV Tools\")"))
         #expect(selector.contains(".frame(width: MKVToolsChrome.selectorSegmentWidth * 2)"))
 
-        guard let labelRange = selector.range(of: "Label {"),
-              let imageRange = selector.range(of: "Image(nsImage:"),
-              let titleRange = selector.range(of: "Text(mode.title)"),
+        guard let titleRange = selector.range(of: "Text(mode.title)"),
               let tagRange = selector.range(of: ".tag(mode)") else {
-            Issue.record("MKVToolsSelector is missing a single Label, its image, its title, or .tag(mode)")
+            Issue.record("MKVToolsSelector is missing Text(mode.title) or .tag(mode)")
             #expect(Bool(false))
             return
         }
-        #expect(labelRange.lowerBound < titleRange.lowerBound)
-        #expect(titleRange.lowerBound < imageRange.lowerBound)
-        #expect(imageRange.lowerBound < tagRange.lowerBound)
-        #expect(selector.components(separatedBy: "Label {").count - 1 == 1)
-        #expect(selector.components(separatedBy: "Image(nsImage:").count - 1 == 1)
+        #expect(titleRange.lowerBound < tagRange.lowerBound)
         #expect(selector.components(separatedBy: "Text(mode.title)").count - 1 == 1)
+        #expect(selector.components(separatedBy: ".tag(mode)").count - 1 == 1)
 
         let detail = try Self.typeBody(named: "MKVToolsDetailView", in: source)
         #expect(detail.contains("SectionIcon("))
@@ -193,82 +204,23 @@ struct HostEmbedContractTests {
         #expect(host.contains("struct MKVToolsSelectorSegment"))
         #expect(host.contains("enum MKVToolsSelectorSpec"))
         #expect(host.contains("static var segments: [MKVToolsSelectorSegment]"))
-        #expect(host.contains("func iconName(for mode: MKVToolsSubmode) -> String"))
-        #expect(host.contains("MKVToolsChrome.mkvForgeToolbarIcon"))
-        #expect(host.contains("MKVToolsChrome.cueFluxToolbarIcon"))
-        #expect(host.contains("#if canImport(AppKit)"))
-        #expect(host.contains("enum MKVToolsToolbarIcon"))
-        #expect(host.contains("NSImage(size:"))
-        #expect(host.contains("isTemplate = false"))
+        let segment = try Self.typeBody(named: "MKVToolsSelectorSegment", in: host)
+        if segment.contains("icon") || segment.contains("Icon") || segment.contains("Image") {
+            Issue.record("MKVToolsSelectorSegment still declares an image")
+        }
+        #expect(segment.contains("icon") == false)
+        #expect(segment.contains("Icon") == false)
+        #expect(segment.contains("Image") == false)
+        #expect(host.contains("func iconName(for mode: MKVToolsSubmode)") == false)
+        #expect(host.contains("MKVToolsToolbarIcon") == false)
+        #expect(host.contains("toolbarIcon") == false)
+        #expect(host.contains("ToolbarIcon") == false)
+        #expect(host.contains("#if canImport(AppKit)") == false)
+
+        let manifest = try text("Apps/MediaForge/MediaForgeHostKit/Package.swift")
+        #expect(manifest.contains("canImport(AppKit)") == false)
+        #expect(manifest.contains("No AppKit, SwiftUI, or XCTest"))
     }
-
-    /// A toolbar Label defaults to icon-only. The segment Label or the Picker must request title and icon.
-    @Test func mkvToolsSelectorShowsTitleAndIcon() throws {
-        let source = try text("Apps/MediaForge/App/MKVToolsDetailView.swift")
-        let selector = try Self.typeBody(named: "MKVToolsSelector", in: source)
-        let style = ".labelStyle(.titleAndIcon)"
-        if selector.contains(style) == false {
-            Issue.record(
-                "MKVToolsSelector does not apply .labelStyle(.titleAndIcon). macOS shows a toolbar Label as icon-only."
-            )
-        }
-        #expect(selector.contains(style))
-        #expect(selector.contains("Label {"))
-        #expect(selector.contains("Picker("))
-        #expect(selector.contains("Text(mode.title)"))
-        #expect(selector.components(separatedBy: style).count - 1 == 1)
-
-        guard let styleRange = selector.range(of: style) else {
-            #expect(Bool(false))
-            return
-        }
-        let labelBeforeStyle = selector.range(of: "Label {").map { $0.lowerBound < styleRange.lowerBound } ?? false
-        let pickerBeforeStyle = selector.range(of: "Picker(").map { $0.lowerBound < styleRange.lowerBound } ?? false
-        #expect(labelBeforeStyle || pickerBeforeStyle)
-    }
-
-#if canImport(AppKit)
-    /// Rounded toolbar art is a bitmap at the requested point size, not a template.
-    @Test
-    @MainActor
-    func roundedToolbarIconUsesRequestedPointSize() {
-        let source = NSImage(size: NSSize(width: 64, height: 40), flipped: false) { rect in
-            NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).setFill()
-            rect.fill()
-            return true
-        }
-        let rendered = MKVToolsToolbarIcon.roundedImage(
-            source,
-            pointSize: MKVToolsChrome.toolbarIconPointSize,
-            cornerRadius: MKVToolsChrome.toolbarIconCornerRadius
-        )
-        #expect(Double(rendered.size.width) == MKVToolsChrome.toolbarIconPointSize)
-        #expect(Double(rendered.size.height) == MKVToolsChrome.toolbarIconPointSize)
-        #expect(rendered.isTemplate == false)
-
-        guard let tiff = rendered.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff) else {
-            Issue.record("Rounded toolbar icon did not draw a bitmap")
-            return
-        }
-        let width = rep.pixelsWide
-        let height = rep.pixelsHigh
-        #expect(width > 0)
-        #expect(height > 0)
-        let center = rep.colorAt(x: width / 2, y: height / 2)?.usingColorSpace(.sRGB)
-        let corner = rep.colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB)
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-        center?.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        #expect(Double(red) > 0.9)
-        #expect(Double(alpha) > 0.9)
-        var cornerAlpha: CGFloat = 1
-        corner?.getRed(nil, green: nil, blue: nil, alpha: &cornerAlpha)
-        #expect(Double(cornerAlpha) < 0.1)
-    }
-#endif
 
     /// Names of computed properties written as `var name {` with no `: Type` before `{`.
     private static func untypedComputedPropertyNames(in source: String) throws -> [String] {
