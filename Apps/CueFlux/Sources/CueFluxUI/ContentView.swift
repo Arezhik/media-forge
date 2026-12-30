@@ -8,11 +8,16 @@ import SwiftUI
 public struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @State private var selection: Set<ScanRow.ID> = []
+    private let isEmbedded: Bool
 
-    public init() {}
+    /// `isEmbedded` is false in the standalone app, which keeps its title and toolbar.
+    /// The MediaForge host passes true and draws the 52 pt tool header itself.
+    public init(isEmbedded: Bool = false) {
+        self.isEmbedded = isEmbedded
+    }
 
     public var body: some View {
-        ScanScreen(model: model, selection: $selection)
+        ScanScreen(model: model, selection: $selection, isEmbedded: isEmbedded)
     }
 }
 
@@ -20,6 +25,7 @@ public struct ContentView: View {
 private struct ScanScreen: View {
     @ObservedObject var model: AppModel
     @Binding var selection: Set<ScanRow.ID>
+    var isEmbedded: Bool
 
     var body: some View {
         observing
@@ -49,14 +55,24 @@ private struct ScanScreen: View {
             .uiTestWindowID(UITestingLaunch.mainWindowID)
     }
 
+    @ViewBuilder
     private var titled: some View {
-        tooled
-            .navigationTitle(model.windowTitle)
+        if isEmbedded {
+            tooled
+        } else {
+            tooled
+                .navigationTitle(model.windowTitle)
+        }
     }
 
+    @ViewBuilder
     private var tooled: some View {
-        inset
-            .toolbar { ScanToolbar(model: model) }
+        if isEmbedded {
+            inset
+        } else {
+            inset
+                .toolbar { ScanToolbar(model: model) }
+        }
     }
 
     private var inset: some View {
@@ -113,6 +129,27 @@ private struct ScanToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
+            ChooseFolderButton(model: model)
+            ScanStopButton(model: model)
+            ToolbarGap()
+            OptimizableToggle(model: model)
+            ToolbarGap()
+            OptimizeStopButton(model: model)
+        }
+    }
+}
+
+/// Trailing tool buttons for the standalone toolbar and the host's 52 pt header.
+/// The 10 pt gaps match the standalone toolbar.
+public struct CueFluxToolbarActions: View {
+    @ObservedObject var model: AppModel
+
+    public init(model: AppModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        HStack(spacing: 0) {
             ChooseFolderButton(model: model)
             ScanStopButton(model: model)
             ToolbarGap()

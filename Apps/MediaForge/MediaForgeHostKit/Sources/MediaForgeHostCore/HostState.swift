@@ -11,11 +11,13 @@ public final class SubtitlesModuleStore {
     public init() {}
 }
 
-/// Placeholder store for the MKV Tools module.
+/// Store for the MKV Tools module. The selected tool survives sidebar changes.
+/// Embedded app models stay in the host app target so this package stays Linux-safe.
 @MainActor
 @Observable
 public final class MKVToolsModuleStore {
     public var note: String = ""
+    public var selectedSubmode: MKVToolsSubmode = .mkvForge
 
     public init() {}
 }

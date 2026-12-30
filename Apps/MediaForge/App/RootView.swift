@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @Bindable var host: HostState
+    var embed: MKVToolsEmbedStore
 
     private var moduleSelection: Binding<HostModule?> {
         Binding(
@@ -25,8 +26,32 @@ struct RootView: View {
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 216, max: 280)
         } detail: {
-            PlaceholderDetailView(module: host.selectedModule)
+            detail
                 .navigationTitle(host.selectedModule.title)
+                .toolbar {
+                    if host.selectedModule == .mkvTools {
+                        ToolbarItem(placement: .principal) {
+                            MKVToolsSelector(selection: submodeSelection)
+                        }
+                    }
+                }
         }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        switch host.selectedModule {
+        case .mkvTools:
+            MKVToolsDetailView(host: host, embed: embed)
+        case .subtitles, .rename:
+            PlaceholderDetailView(module: host.selectedModule)
+        }
+    }
+
+    private var submodeSelection: Binding<MKVToolsSubmode> {
+        Binding(
+            get: { host.mkvTools.selectedSubmode },
+            set: { host.mkvTools.selectedSubmode = $0 }
+        )
     }
 }

@@ -12,9 +12,8 @@ let package = Package(
         .library(name: "MediaForgeHostCore", targets: ["MediaForgeHostCore"])
     ],
     targets: [
-        // Foundation and Observation only: no AppKit, SwiftUI, or XCTest,
-        // so `swift test` runs on Linux. The app target links MediaCore
-        // and MediaUI itself.
+        // Foundation and Observation on Linux. No AppKit, SwiftUI, or XCTest.
+        // The app target links MediaCore and MediaUI itself.
         .target(name: "MediaForgeHostCore"),
         .testTarget(
             name: "MediaForgeHostCoreTests",

@@ -8,25 +8,171 @@
 
 /* Begin PBXBuildFile section */
 		0507AED7F9EE5E06098FAE80 /* MediaForgeHostCore in Frameworks */ = {isa = PBXBuildFile; productRef = BEE01B0DC2E665F8239CB567 /* MediaForgeHostCore */; };
+		0523194B1732F3DA8D241947 /* ebmlnumber.c in Sources */ = {isa = PBXBuildFile; fileRef = 939A9737C7D594B059B1849F /* ebmlnumber.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
+		099CE2391670D38CB0681C2E /* ebmlelement.c in Sources */ = {isa = PBXBuildFile; fileRef = 019041D22651EA963FDAC8AB /* ebmlelement.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
+		0CD775778A232E30A886B3D2 /* uncompr.c in Sources */ = {isa = PBXBuildFile; fileRef = 934F729B021428FB1F338732 /* uncompr.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		14F168CB955D99075807EEBA /* str.c in Sources */ = {isa = PBXBuildFile; fileRef = 060365F5ED64397A79144DDA /* str.c */; };
+		18000842128711E62C3BA201 /* ebmldate.c in Sources */ = {isa = PBXBuildFile; fileRef = E3B6FF5028627C82E5D6D133 /* ebmldate.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
 		1CEBACCB8E0D72CCF32E2DC8 /* MediaUI in Frameworks */ = {isa = PBXBuildFile; productRef = EB2490FB8BEBF6E0EF78C27A /* MediaUI */; };
+		1D81A7BF21F2BC3F1A4E4E48 /* ebmlcrc.c in Sources */ = {isa = PBXBuildFile; fileRef = 48E14972173893A0EF6096FF /* ebmlcrc.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
+		2205EE7BE22C3CCE50DD8069 /* huffman.c in Sources */ = {isa = PBXBuildFile; fileRef = 19C3F1D03227D6CD3B193D4C /* huffman.c */; };
+		22C3F869929129F771BFE8F6 /* CueFluxCore in Frameworks */ = {isa = PBXBuildFile; productRef = 705FC277D7472C9AF38A1CFF /* CueFluxCore */; };
+		255E89AAC880AA38E1E6CFD4 /* MKVForgeUI in Frameworks */ = {isa = PBXBuildFile; productRef = 84D27F0E2F868CE9E3F04581 /* MKVForgeUI */; };
+		280E937B63EB46F70F1D5D7F /* crc32.c in Sources */ = {isa = PBXBuildFile; fileRef = 6158FED3B1FA0FE8A8341BD7 /* crc32.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		2B90908216D96C75837D8142 /* compress.c in Sources */ = {isa = PBXBuildFile; fileRef = 71116DFD40E0644962ED22B5 /* compress.c */; };
+		2DE5B6BA9EE3DBB17A2DB4A9 /* ebmlvoid.c in Sources */ = {isa = PBXBuildFile; fileRef = 3856F8925F813BFEF9EE09E8 /* ebmlvoid.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
+		33762A5028B5CBEE76D0CCB2 /* array.c in Sources */ = {isa = PBXBuildFile; fileRef = 22C89F01DD11F57B97A194CE /* array.c */; };
+		3419278852CE952FED396C79 /* charconvert_osx.c in Sources */ = {isa = PBXBuildFile; fileRef = 840A37671737438F9972B99D /* charconvert_osx.c */; };
+		3A6840FA88C5486BD8F82D5F /* ebmlmaster.c in Sources */ = {isa = PBXBuildFile; fileRef = EE475D3EAC529477636FA411 /* ebmlmaster.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
+		4214FA3FB1BC80B02C07243E /* compress.c in Sources */ = {isa = PBXBuildFile; fileRef = D8B8A3FF454D8FA03DB3AA06 /* compress.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		43FFF94D39E965C0575C43D1 /* hotkey.c in Sources */ = {isa = PBXBuildFile; fileRef = 0BA708FB7826003BE5A394AB /* hotkey.c */; };
+		45815371A21A30DCE256451D /* trees.c in Sources */ = {isa = PBXBuildFile; fileRef = D70F23B2FC3E39950D9C7AB2 /* trees.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		53DD686DD165C7BD4E66549C /* ebmlbinary.c in Sources */ = {isa = PBXBuildFile; fileRef = 5DA33DC1F48318BBFE6895AE /* ebmlbinary.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
+		55CE7948472E7AF2582D2DAF /* stream_stdio.c in Sources */ = {isa = PBXBuildFile; fileRef = 88FAC8B940FE578D0D8AAD32 /* stream_stdio.c */; };
+		565D907AF7E1F0735C219136 /* mkclean in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 9BE67C2CEEB35D609F9E4105 /* mkclean */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		5774FAC0C90EFC9ECE1C0D19 /* MediaForgeAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D61576369463D0E90619134 /* MediaForgeAppDelegate.swift */; };
+		58B779F5C988AAC8DF33A468 /* inftrees.c in Sources */ = {isa = PBXBuildFile; fileRef = 10AFC23A1D768B7EDD4206DA /* inftrees.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		5A939F5CE672C6FCEA0E5EA6 /* parser2.c in Sources */ = {isa = PBXBuildFile; fileRef = AA8A38C5FA91F23612AF2527 /* parser2.c */; };
+		65C72EAA7B4CB2BAA113BA52 /* buffer.c in Sources */ = {isa = PBXBuildFile; fileRef = 272C3812567FD4BA96DA1F76 /* buffer.c */; };
+		6CBA9D65B72041B340215902 /* MKVToolsDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE202148E5891678DDA51C1B /* MKVToolsDetailView.swift */; };
+		7126998B938EF2A167FAE2C5 /* matroskablock.c in Sources */ = {isa = PBXBuildFile; fileRef = 296C804C57F6CA55DB1A8A73 /* matroskablock.c */; };
 		73C1951D7937E59A7E874FE0 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2001D1C1A4B4E7E7A9125290 /* RootView.swift */; };
+		7F83C599F96D454FC631A91A /* zutil.c in Sources */ = {isa = PBXBuildFile; fileRef = 23D11507415154F7E98D0F15 /* zutil.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		7FA358E3D318D3FF7DBC788D /* MKVForgeCore in Frameworks */ = {isa = PBXBuildFile; productRef = 34D2DCD876410476565F7ACE /* MKVForgeCore */; };
+		81C634353CA14A0869897EBE /* matroskamain.c in Sources */ = {isa = PBXBuildFile; fileRef = EB6E580B5FA0AFEEEBBA8EAF /* matroskamain.c */; };
+		82E8DA3AF51F6F68E9929466 /* strtypes.c in Sources */ = {isa = PBXBuildFile; fileRef = 40C9EC699A8D0F3D87CEFD60 /* strtypes.c */; };
+		836A2B80E754C589A984B229 /* strtab.c in Sources */ = {isa = PBXBuildFile; fileRef = 9773450189E2165FDC706B7D /* strtab.c */; };
 		85A651CE72AE976224449AAD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 03730552D589E1C94F7E71D3 /* Assets.xcassets */; };
+		8E7D221EF294CA3A5A71D7EE /* urlpart.c in Sources */ = {isa = PBXBuildFile; fileRef = 15262F8E01976B731D4C0FF2 /* urlpart.c */; };
 		911FA4DFEFD7C7DCA617FDB0 /* MediaCore in Frameworks */ = {isa = PBXBuildFile; productRef = 37F914A90CE54858E7DEE045 /* MediaCore */; };
+		9737E67B605C73DBD9B13573 /* mkclean.c in Sources */ = {isa = PBXBuildFile; fileRef = BA848806A66001A57361F1BC /* mkclean.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
+		974609CFCB21577AEBD075DE /* str_osx.c in Sources */ = {isa = PBXBuildFile; fileRef = F65DF34A78A7FD8051C18FEA /* str_osx.c */; };
+		985324BAA4FA27B3D6DCF4FA /* ebmlstring.c in Sources */ = {isa = PBXBuildFile; fileRef = E54E849FAAF162D877AE9202 /* ebmlstring.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
+		9854B49D8041EA0538A319D2 /* node.c in Sources */ = {isa = PBXBuildFile; fileRef = 72AABDF088CC16B84041A820 /* node.c */; };
+		98F52FE15A86B4EDB70D7585 /* nodelookup.c in Sources */ = {isa = PBXBuildFile; fileRef = 9EAC0A76E789AF75854DAC25 /* nodelookup.c */; };
+		9B8E080570C46C02ED7151FF /* blocksort.c in Sources */ = {isa = PBXBuildFile; fileRef = B144DD3FA95E58EEA1DE3B8B /* blocksort.c */; };
+		9DE918D44E3019996B6FE699 /* bzlib.c in Sources */ = {isa = PBXBuildFile; fileRef = EA2420BFB786210AD9936072 /* bzlib.c */; };
+		A0513089CCA63FFA67F09AEB /* dataheap.c in Sources */ = {isa = PBXBuildFile; fileRef = C0F785C67E33BB8BCB915CA0 /* dataheap.c */; };
+		A1F48D7F2D42B8442A999FC4 /* ebmlmain.c in Sources */ = {isa = PBXBuildFile; fileRef = F1F29E3CF3DD6EF76A62FC8D /* ebmlmain.c */; settings = {COMPILER_FLAGS = "-DEBML2_UGLY_HACKS_API"; }; };
 		AA85931F28D2DC8EA0AD498F /* PlaceholderDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9415175D56C5D10530E3737C /* PlaceholderDetailView.swift */; };
+		AB928F1314811A8ADBF4BC09 /* md5.c in Sources */ = {isa = PBXBuildFile; fileRef = CB13954F1177ADD19B5325D4 /* md5.c */; };
+		B231D2B4D440BEA9993B5ECA /* memstream.c in Sources */ = {isa = PBXBuildFile; fileRef = 657EFF7AF1F251DB8DE9D7DC /* memstream.c */; };
+		B38D0E584F6F016275812F68 /* ThirdPartyNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = 10C261826BC0DCD30259E04F /* ThirdPartyNotices.txt */; };
+		B6373BF3FE9008C7422541D7 /* tools.c in Sources */ = {isa = PBXBuildFile; fileRef = E518CA316B810C0660DE01F4 /* tools.c */; };
+		B9FFA96C8D132791582E55FB /* inflate.c in Sources */ = {isa = PBXBuildFile; fileRef = FCE909F295938F24CCAFE191 /* inflate.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		BABB3A378F593E66F2EA0198 /* CueFluxUI in Frameworks */ = {isa = PBXBuildFile; productRef = 4705E195D0DAB9E1B2FD9373 /* CueFluxUI */; };
+		BCDFD49270CC4A3D6680270D /* adler32.c in Sources */ = {isa = PBXBuildFile; fileRef = FA91E2AFB7CA4E61B00BA224 /* adler32.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		C24E7F764AD65FC2C04F9C97 /* deflate.c in Sources */ = {isa = PBXBuildFile; fileRef = 369AD12A6ACA3AB831BCC507 /* deflate.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		C5FFCDB062B113BA9B69A771 /* crctable.c in Sources */ = {isa = PBXBuildFile; fileRef = C924430E32A90D334D79B3E0 /* crctable.c */; };
+		C9557ED43A8433933BF66D1B /* file_libc.c in Sources */ = {isa = PBXBuildFile; fileRef = 578CDE04847371CD966C4960 /* file_libc.c */; };
+		D4660E448AF585E59D05971A /* decompress.c in Sources */ = {isa = PBXBuildFile; fileRef = 97DB48F13F5458F1050116BB /* decompress.c */; };
 		D5C12B7FE11C63DDC8C9791A /* MediaForgeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F03F66C4BD4C350E04AEA4E /* MediaForgeApp.swift */; };
+		D9698336C2F38E72CCB54D51 /* ccsystem_posix.c in Sources */ = {isa = PBXBuildFile; fileRef = EDF13AB184B40F4DB99797D7 /* ccsystem_posix.c */; };
 		DEDCF8C6D05F4885081B5D7D /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 542CE55B2CB31F08D5C0EA1B /* SettingsView.swift */; };
+		DFEAF8E18E29415A53C5B3AC /* bufstream.c in Sources */ = {isa = PBXBuildFile; fileRef = B52994454AFE42E5C67D794E /* bufstream.c */; };
+		E05FACE9F792BFD201C93BE6 /* matroska_sem.c in Sources */ = {isa = PBXBuildFile; fileRef = FFD0870241F210E0DCD93379 /* matroska_sem.c */; };
+		E3D180C551BF0EBBC37871FD /* MediaForgeCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D65FF79F45F05A17750367 /* MediaForgeCommands.swift */; };
+		EBB6AF9A81B2B6B652FF1224 /* date_libc.c in Sources */ = {isa = PBXBuildFile; fileRef = 88286E5E29B60703FEA9610D /* date_libc.c */; };
+		ECB17F55B82B4AEF513F0CE3 /* inffast.c in Sources */ = {isa = PBXBuildFile; fileRef = 015282022582B8FA2F947FBC /* inffast.c */; settings = {COMPILER_FLAGS = "-DFASTEST -DNO_ERRNO_H"; }; };
+		F0A6FDB48EA1C076C7EFEB1E /* randtable.c in Sources */ = {isa = PBXBuildFile; fileRef = 9AF67D2F7D92C5A6C97A9C6A /* randtable.c */; };
+		F5E4BC656391F3E7C14B6698 /* nodetree.c in Sources */ = {isa = PBXBuildFile; fileRef = 996BBCFEA5A77877639FB804 /* nodetree.c */; };
+		F63ABA5CC5CB3D5E3ABE0C4F /* streams.c in Sources */ = {isa = PBXBuildFile; fileRef = D513391DF97D1484F203054F /* streams.c */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		B343912BABAF0CA1ADC66E57 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F6117631260F7BE0FF8FB1A3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C82AE34F128D3AAC1E697BBD;
+			remoteInfo = mkclean;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		6679369633AB345D9F0C89AC /* Embed Dependencies */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = ../Helpers;
+			dstSubfolderSpec = 6;
+			files = (
+				565D907AF7E1F0735C219136 /* mkclean in Embed Dependencies */,
+			);
+			name = "Embed Dependencies";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		015282022582B8FA2F947FBC /* inffast.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = inffast.c; sourceTree = "<group>"; };
+		019041D22651EA963FDAC8AB /* ebmlelement.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ebmlelement.c; sourceTree = "<group>"; };
 		03730552D589E1C94F7E71D3 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		060365F5ED64397A79144DDA /* str.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = str.c; sourceTree = "<group>"; };
+		0BA708FB7826003BE5A394AB /* hotkey.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = hotkey.c; sourceTree = "<group>"; };
+		10AFC23A1D768B7EDD4206DA /* inftrees.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = inftrees.c; sourceTree = "<group>"; };
+		10C261826BC0DCD30259E04F /* ThirdPartyNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = "<group>"; };
+		15262F8E01976B731D4C0FF2 /* urlpart.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = urlpart.c; sourceTree = "<group>"; };
+		19C3F1D03227D6CD3B193D4C /* huffman.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = huffman.c; sourceTree = "<group>"; };
 		2001D1C1A4B4E7E7A9125290 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		22290244DB1E3F53D7FB54A9 /* MKVForge */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MKVForge; path = ../../MKVForge; sourceTree = SOURCE_ROOT; };
+		22C89F01DD11F57B97A194CE /* array.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = array.c; sourceTree = "<group>"; };
+		23D11507415154F7E98D0F15 /* zutil.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = zutil.c; sourceTree = "<group>"; };
+		272C3812567FD4BA96DA1F76 /* buffer.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = buffer.c; sourceTree = "<group>"; };
+		296C804C57F6CA55DB1A8A73 /* matroskablock.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = matroskablock.c; sourceTree = "<group>"; };
+		2D61576369463D0E90619134 /* MediaForgeAppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaForgeAppDelegate.swift; sourceTree = "<group>"; };
 		2F03F66C4BD4C350E04AEA4E /* MediaForgeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaForgeApp.swift; sourceTree = "<group>"; };
 		325F2000342DA67091374C12 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		369AD12A6ACA3AB831BCC507 /* deflate.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = deflate.c; sourceTree = "<group>"; };
+		3856F8925F813BFEF9EE09E8 /* ebmlvoid.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ebmlvoid.c; sourceTree = "<group>"; };
+		40C9EC699A8D0F3D87CEFD60 /* strtypes.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = strtypes.c; sourceTree = "<group>"; };
+		47D65FF79F45F05A17750367 /* MediaForgeCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaForgeCommands.swift; sourceTree = "<group>"; };
+		48E14972173893A0EF6096FF /* ebmlcrc.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ebmlcrc.c; sourceTree = "<group>"; };
 		542CE55B2CB31F08D5C0EA1B /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		578CDE04847371CD966C4960 /* file_libc.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = file_libc.c; sourceTree = "<group>"; };
+		5DA33DC1F48318BBFE6895AE /* ebmlbinary.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ebmlbinary.c; sourceTree = "<group>"; };
+		6158FED3B1FA0FE8A8341BD7 /* crc32.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = crc32.c; sourceTree = "<group>"; };
+		657EFF7AF1F251DB8DE9D7DC /* memstream.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = memstream.c; sourceTree = "<group>"; };
+		6587006628642DBA1645D795 /* CueFlux */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CueFlux; path = ../../CueFlux; sourceTree = SOURCE_ROOT; };
+		71116DFD40E0644962ED22B5 /* compress.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = compress.c; sourceTree = "<group>"; };
+		72AABDF088CC16B84041A820 /* node.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = node.c; sourceTree = "<group>"; };
+		840A37671737438F9972B99D /* charconvert_osx.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = charconvert_osx.c; sourceTree = "<group>"; };
+		88286E5E29B60703FEA9610D /* date_libc.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = date_libc.c; sourceTree = "<group>"; };
+		88FAC8B940FE578D0D8AAD32 /* stream_stdio.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = stream_stdio.c; sourceTree = "<group>"; };
+		934F729B021428FB1F338732 /* uncompr.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = uncompr.c; sourceTree = "<group>"; };
+		939A9737C7D594B059B1849F /* ebmlnumber.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ebmlnumber.c; sourceTree = "<group>"; };
 		9415175D56C5D10530E3737C /* PlaceholderDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderDetailView.swift; sourceTree = "<group>"; };
+		9773450189E2165FDC706B7D /* strtab.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = strtab.c; sourceTree = "<group>"; };
+		97DB48F13F5458F1050116BB /* decompress.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = decompress.c; sourceTree = "<group>"; };
 		98455C15854E8EB61E15FC08 /* MediaForge */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaForge; path = ../../../Packages/MediaForge; sourceTree = SOURCE_ROOT; };
+		996BBCFEA5A77877639FB804 /* nodetree.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = nodetree.c; sourceTree = "<group>"; };
+		9AF67D2F7D92C5A6C97A9C6A /* randtable.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = randtable.c; sourceTree = "<group>"; };
 		9B4C9E9D8AEDA8C92EFFF4C8 /* MediaForge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MediaForge.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9BE67C2CEEB35D609F9E4105 /* mkclean */ = {isa = PBXFileReference; includeInIndex = 0; path = mkclean; sourceTree = BUILT_PRODUCTS_DIR; };
+		9EAC0A76E789AF75854DAC25 /* nodelookup.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = nodelookup.c; sourceTree = "<group>"; };
+		AA8A38C5FA91F23612AF2527 /* parser2.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = parser2.c; sourceTree = "<group>"; };
+		B144DD3FA95E58EEA1DE3B8B /* blocksort.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = blocksort.c; sourceTree = "<group>"; };
+		B52994454AFE42E5C67D794E /* bufstream.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bufstream.c; sourceTree = "<group>"; };
+		BA848806A66001A57361F1BC /* mkclean.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = mkclean.c; sourceTree = "<group>"; };
+		C0F785C67E33BB8BCB915CA0 /* dataheap.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = dataheap.c; sourceTree = "<group>"; };
+		C924430E32A90D334D79B3E0 /* crctable.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = crctable.c; sourceTree = "<group>"; };
+		CB13954F1177ADD19B5325D4 /* md5.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = md5.c; sourceTree = "<group>"; };
+		D513391DF97D1484F203054F /* streams.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = streams.c; sourceTree = "<group>"; };
+		D70F23B2FC3E39950D9C7AB2 /* trees.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = trees.c; sourceTree = "<group>"; };
+		D8B8A3FF454D8FA03DB3AA06 /* compress.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = compress.c; sourceTree = "<group>"; };
+		DE202148E5891678DDA51C1B /* MKVToolsDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MKVToolsDetailView.swift; sourceTree = "<group>"; };
+		E3B6FF5028627C82E5D6D133 /* ebmldate.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ebmldate.c; sourceTree = "<group>"; };
+		E518CA316B810C0660DE01F4 /* tools.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = tools.c; sourceTree = "<group>"; };
+		E54E849FAAF162D877AE9202 /* ebmlstring.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ebmlstring.c; sourceTree = "<group>"; };
+		EA2420BFB786210AD9936072 /* bzlib.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = bzlib.c; sourceTree = "<group>"; };
+		EB6E580B5FA0AFEEEBBA8EAF /* matroskamain.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = matroskamain.c; sourceTree = "<group>"; };
+		EDF13AB184B40F4DB99797D7 /* ccsystem_posix.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ccsystem_posix.c; sourceTree = "<group>"; };
+		EE475D3EAC529477636FA411 /* ebmlmaster.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ebmlmaster.c; sourceTree = "<group>"; };
 		F035DD8DE10416B169D7352E /* MediaForgeHostKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MediaForgeHostKit; path = ../MediaForgeHostKit; sourceTree = SOURCE_ROOT; };
+		F1F29E3CF3DD6EF76A62FC8D /* ebmlmain.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = ebmlmain.c; sourceTree = "<group>"; };
+		F65DF34A78A7FD8051C18FEA /* str_osx.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = str_osx.c; sourceTree = "<group>"; };
+		FA91E2AFB7CA4E61B00BA224 /* adler32.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = adler32.c; sourceTree = "<group>"; };
+		FCE909F295938F24CCAFE191 /* inflate.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = inflate.c; sourceTree = "<group>"; };
+		FFD0870241F210E0DCD93379 /* matroska_sem.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = matroska_sem.c; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -37,17 +183,57 @@
 				0507AED7F9EE5E06098FAE80 /* MediaForgeHostCore in Frameworks */,
 				911FA4DFEFD7C7DCA617FDB0 /* MediaCore in Frameworks */,
 				1CEBACCB8E0D72CCF32E2DC8 /* MediaUI in Frameworks */,
+				255E89AAC880AA38E1E6CFD4 /* MKVForgeUI in Frameworks */,
+				7FA358E3D318D3FF7DBC788D /* MKVForgeCore in Frameworks */,
+				BABB3A378F593E66F2EA0198 /* CueFluxUI in Frameworks */,
+				22C3F869929129F771BFE8F6 /* CueFluxCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		0F76B9E82871E1FF43C1E2FF /* bzip2 */ = {
+			isa = PBXGroup;
+			children = (
+				B144DD3FA95E58EEA1DE3B8B /* blocksort.c */,
+				EA2420BFB786210AD9936072 /* bzlib.c */,
+				71116DFD40E0644962ED22B5 /* compress.c */,
+				C924430E32A90D334D79B3E0 /* crctable.c */,
+				97DB48F13F5458F1050116BB /* decompress.c */,
+				19C3F1D03227D6CD3B193D4C /* huffman.c */,
+				9AF67D2F7D92C5A6C97A9C6A /* randtable.c */,
+			);
+			name = bzip2;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/libmatroska2/bzip2";
+			sourceTree = "<group>";
+		};
+		14C201B844FD4AC797D9ED16 /* date */ = {
+			isa = PBXGroup;
+			children = (
+				88286E5E29B60703FEA9610D /* date_libc.c */,
+			);
+			name = date;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers/date";
+			sourceTree = "<group>";
+		};
+		1D0CCCFCF75568E384418F32 /* array */ = {
+			isa = PBXGroup;
+			children = (
+				22C89F01DD11F57B97A194CE /* array.c */,
+			);
+			name = array;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/array";
+			sourceTree = "<group>";
+		};
 		26532834A04208DACE84C6FF /* App */ = {
 			isa = PBXGroup;
 			children = (
 				325F2000342DA67091374C12 /* Info.plist */,
 				2F03F66C4BD4C350E04AEA4E /* MediaForgeApp.swift */,
+				2D61576369463D0E90619134 /* MediaForgeAppDelegate.swift */,
+				47D65FF79F45F05A17750367 /* MediaForgeCommands.swift */,
+				DE202148E5891678DDA51C1B /* MKVToolsDetailView.swift */,
 				9415175D56C5D10530E3737C /* PlaceholderDetailView.swift */,
 				2001D1C1A4B4E7E7A9125290 /* RootView.swift */,
 				542CE55B2CB31F08D5C0EA1B /* SettingsView.swift */,
@@ -56,36 +242,212 @@
 			path = .;
 			sourceTree = "<group>";
 		};
+		31D801838560B9147F20BFE0 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				10C261826BC0DCD30259E04F /* ThirdPartyNotices.txt */,
+			);
+			name = App;
+			path = ../../CueFlux/App;
+			sourceTree = "<group>";
+		};
 		31F720C85F85DDDD25445ADD = {
 			isa = PBXGroup;
 			children = (
 				03730552D589E1C94F7E71D3 /* Assets.xcassets */,
 				26532834A04208DACE84C6FF /* App */,
+				31D801838560B9147F20BFE0 /* App */,
+				1D0CCCFCF75568E384418F32 /* array */,
+				0F76B9E82871E1FF43C1E2FF /* bzip2 */,
+				A7FF814344DFC0A71156595D /* charconvert */,
+				14C201B844FD4AC797D9ED16 /* date */,
+				C93867B867A88D714723D275 /* file */,
+				F4E6774FD83B4883DBAB7F04 /* libebml2 */,
+				764835FACB479AFBFD7BF7ED /* libmatroska2 */,
+				5B84B668BE19E3E4FC128AB1 /* md5 */,
+				AFC1AF36D508399EC0DF0A8F /* mkclean */,
+				9DE0127FC9D1CE69A8DFFF87 /* node */,
 				83373263CF079A6685134F64 /* Packages */,
+				D1C6BA00FCA844CD7CE1633E /* parser */,
+				4F0BEBA8C15B3B4CB5DBCE66 /* str */,
+				658CBC7B33195E40A6284500 /* system */,
+				CC4E71D8FD26A8C03733C52B /* zlib */,
 				6D826A3632E3C4F7D9532193 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		4F0BEBA8C15B3B4CB5DBCE66 /* str */ = {
+			isa = PBXGroup;
+			children = (
+				F65DF34A78A7FD8051C18FEA /* str_osx.c */,
+				060365F5ED64397A79144DDA /* str.c */,
+			);
+			name = str;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/str";
+			sourceTree = "<group>";
+		};
+		5B84B668BE19E3E4FC128AB1 /* md5 */ = {
+			isa = PBXGroup;
+			children = (
+				CB13954F1177ADD19B5325D4 /* md5.c */,
+			);
+			name = md5;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers/md5";
+			sourceTree = "<group>";
+		};
+		658CBC7B33195E40A6284500 /* system */ = {
+			isa = PBXGroup;
+			children = (
+				EDF13AB184B40F4DB99797D7 /* ccsystem_posix.c */,
+			);
+			name = system;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers/system";
 			sourceTree = "<group>";
 		};
 		6D826A3632E3C4F7D9532193 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				9B4C9E9D8AEDA8C92EFFF4C8 /* MediaForge.app */,
+				9BE67C2CEEB35D609F9E4105 /* mkclean */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		764835FACB479AFBFD7BF7ED /* libmatroska2 */ = {
+			isa = PBXGroup;
+			children = (
+				FFD0870241F210E0DCD93379 /* matroska_sem.c */,
+				296C804C57F6CA55DB1A8A73 /* matroskablock.c */,
+				EB6E580B5FA0AFEEEBBA8EAF /* matroskamain.c */,
+			);
+			name = libmatroska2;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/libmatroska2";
 			sourceTree = "<group>";
 		};
 		83373263CF079A6685134F64 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
+				6587006628642DBA1645D795 /* CueFlux */,
 				98455C15854E8EB61E15FC08 /* MediaForge */,
 				F035DD8DE10416B169D7352E /* MediaForgeHostKit */,
+				22290244DB1E3F53D7FB54A9 /* MKVForge */,
 			);
 			name = Packages;
+			sourceTree = "<group>";
+		};
+		9DE0127FC9D1CE69A8DFFF87 /* node */ = {
+			isa = PBXGroup;
+			children = (
+				72AABDF088CC16B84041A820 /* node.c */,
+				996BBCFEA5A77877639FB804 /* nodetree.c */,
+			);
+			name = node;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/node";
+			sourceTree = "<group>";
+		};
+		A7FF814344DFC0A71156595D /* charconvert */ = {
+			isa = PBXGroup;
+			children = (
+				840A37671737438F9972B99D /* charconvert_osx.c */,
+			);
+			name = charconvert;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers/charconvert";
+			sourceTree = "<group>";
+		};
+		AFC1AF36D508399EC0DF0A8F /* mkclean */ = {
+			isa = PBXGroup;
+			children = (
+				BA848806A66001A57361F1BC /* mkclean.c */,
+			);
+			name = mkclean;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/mkclean";
+			sourceTree = "<group>";
+		};
+		C93867B867A88D714723D275 /* file */ = {
+			isa = PBXGroup;
+			children = (
+				B52994454AFE42E5C67D794E /* bufstream.c */,
+				578CDE04847371CD966C4960 /* file_libc.c */,
+				657EFF7AF1F251DB8DE9D7DC /* memstream.c */,
+				88FAC8B940FE578D0D8AAD32 /* stream_stdio.c */,
+				D513391DF97D1484F203054F /* streams.c */,
+				E518CA316B810C0660DE01F4 /* tools.c */,
+			);
+			name = file;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers/file";
+			sourceTree = "<group>";
+		};
+		CC4E71D8FD26A8C03733C52B /* zlib */ = {
+			isa = PBXGroup;
+			children = (
+				FA91E2AFB7CA4E61B00BA224 /* adler32.c */,
+				D8B8A3FF454D8FA03DB3AA06 /* compress.c */,
+				6158FED3B1FA0FE8A8341BD7 /* crc32.c */,
+				369AD12A6ACA3AB831BCC507 /* deflate.c */,
+				015282022582B8FA2F947FBC /* inffast.c */,
+				FCE909F295938F24CCAFE191 /* inflate.c */,
+				10AFC23A1D768B7EDD4206DA /* inftrees.c */,
+				D70F23B2FC3E39950D9C7AB2 /* trees.c */,
+				934F729B021428FB1F338732 /* uncompr.c */,
+				23D11507415154F7E98D0F15 /* zutil.c */,
+			);
+			name = zlib;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers/zlib";
+			sourceTree = "<group>";
+		};
+		D1C6BA00FCA844CD7CE1633E /* parser */ = {
+			isa = PBXGroup;
+			children = (
+				272C3812567FD4BA96DA1F76 /* buffer.c */,
+				C0F785C67E33BB8BCB915CA0 /* dataheap.c */,
+				0BA708FB7826003BE5A394AB /* hotkey.c */,
+				9EAC0A76E789AF75854DAC25 /* nodelookup.c */,
+				AA8A38C5FA91F23612AF2527 /* parser2.c */,
+				9773450189E2165FDC706B7D /* strtab.c */,
+				40C9EC699A8D0F3D87CEFD60 /* strtypes.c */,
+				15262F8E01976B731D4C0FF2 /* urlpart.c */,
+			);
+			name = parser;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers/parser";
+			sourceTree = "<group>";
+		};
+		F4E6774FD83B4883DBAB7F04 /* libebml2 */ = {
+			isa = PBXGroup;
+			children = (
+				5DA33DC1F48318BBFE6895AE /* ebmlbinary.c */,
+				48E14972173893A0EF6096FF /* ebmlcrc.c */,
+				E3B6FF5028627C82E5D6D133 /* ebmldate.c */,
+				019041D22651EA963FDAC8AB /* ebmlelement.c */,
+				F1F29E3CF3DD6EF76A62FC8D /* ebmlmain.c */,
+				EE475D3EAC529477636FA411 /* ebmlmaster.c */,
+				939A9737C7D594B059B1849F /* ebmlnumber.c */,
+				E54E849FAAF162D877AE9202 /* ebmlstring.c */,
+				3856F8925F813BFEF9EE09E8 /* ebmlvoid.c */,
+			);
+			name = libebml2;
+			path = "../../CueFlux/Vendor/mkclean-0.9.0/libebml2";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		C82AE34F128D3AAC1E697BBD /* mkclean */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 69662B4ED073D4FEEFD87C66 /* Build configuration list for PBXNativeTarget "mkclean" */;
+			buildPhases = (
+				CE4ACC509CFB675EF8A67FA2 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = mkclean;
+			packageProductDependencies = (
+			);
+			productName = mkclean;
+			productReference = 9BE67C2CEEB35D609F9E4105 /* mkclean */;
+			productType = "com.apple.product-type.tool";
+		};
 		D1F72A62E73977AC5ACC8914 /* MediaForge */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 2AB544F0FBAA00BE8AB5B74D /* Build configuration list for PBXNativeTarget "MediaForge" */;
@@ -93,16 +455,22 @@
 				B1DAE218B3440FC2F09FC80A /* Sources */,
 				6FF99E4B447DA8D91C28FA17 /* Resources */,
 				84F8FD5660B2F9AA73B4333A /* Frameworks */,
+				6679369633AB345D9F0C89AC /* Embed Dependencies */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B3C91A504548217250DE4587 /* PBXTargetDependency */,
 			);
 			name = MediaForge;
 			packageProductDependencies = (
 				BEE01B0DC2E665F8239CB567 /* MediaForgeHostCore */,
 				37F914A90CE54858E7DEE045 /* MediaCore */,
 				EB2490FB8BEBF6E0EF78C27A /* MediaUI */,
+				84D27F0E2F868CE9E3F04581 /* MKVForgeUI */,
+				34D2DCD876410476565F7ACE /* MKVForgeCore */,
+				4705E195D0DAB9E1B2FD9373 /* CueFluxUI */,
+				705FC277D7472C9AF38A1CFF /* CueFluxCore */,
 			);
 			productName = MediaForge;
 			productReference = 9B4C9E9D8AEDA8C92EFFF4C8 /* MediaForge.app */;
@@ -117,6 +485,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					C82AE34F128D3AAC1E697BBD = {
+						ProvisioningStyle = Manual;
+					};
 					D1F72A62E73977AC5ACC8914 = {
 						ProvisioningStyle = Manual;
 					};
@@ -133,6 +504,8 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				D5206DDFAC8C3FE8C8539D04 /* XCLocalSwiftPackageReference "../MediaForgeHostKit" */,
+				B04552F2429FB60315A3AF1B /* XCLocalSwiftPackageReference "../../CueFlux" */,
+				E797E003F33330195EFDB545 /* XCLocalSwiftPackageReference "../../MKVForge" */,
 				12E28B5AB93F0C543C8FE3F6 /* XCLocalSwiftPackageReference "../../../Packages/MediaForge" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -141,6 +514,7 @@
 			projectRoot = "";
 			targets = (
 				D1F72A62E73977AC5ACC8914 /* MediaForge */,
+				C82AE34F128D3AAC1E697BBD /* mkclean */,
 			);
 		};
 /* End PBXProject section */
@@ -151,6 +525,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				85A651CE72AE976224449AAD /* Assets.xcassets in Resources */,
+				B38D0E584F6F016275812F68 /* ThirdPartyNotices.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -161,16 +536,138 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6CBA9D65B72041B340215902 /* MKVToolsDetailView.swift in Sources */,
 				D5C12B7FE11C63DDC8C9791A /* MediaForgeApp.swift in Sources */,
+				5774FAC0C90EFC9ECE1C0D19 /* MediaForgeAppDelegate.swift in Sources */,
+				E3D180C551BF0EBBC37871FD /* MediaForgeCommands.swift in Sources */,
 				AA85931F28D2DC8EA0AD498F /* PlaceholderDetailView.swift in Sources */,
 				73C1951D7937E59A7E874FE0 /* RootView.swift in Sources */,
 				DEDCF8C6D05F4885081B5D7D /* SettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CE4ACC509CFB675EF8A67FA2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BCDFD49270CC4A3D6680270D /* adler32.c in Sources */,
+				33762A5028B5CBEE76D0CCB2 /* array.c in Sources */,
+				9B8E080570C46C02ED7151FF /* blocksort.c in Sources */,
+				65C72EAA7B4CB2BAA113BA52 /* buffer.c in Sources */,
+				DFEAF8E18E29415A53C5B3AC /* bufstream.c in Sources */,
+				9DE918D44E3019996B6FE699 /* bzlib.c in Sources */,
+				D9698336C2F38E72CCB54D51 /* ccsystem_posix.c in Sources */,
+				3419278852CE952FED396C79 /* charconvert_osx.c in Sources */,
+				4214FA3FB1BC80B02C07243E /* compress.c in Sources */,
+				2B90908216D96C75837D8142 /* compress.c in Sources */,
+				280E937B63EB46F70F1D5D7F /* crc32.c in Sources */,
+				C5FFCDB062B113BA9B69A771 /* crctable.c in Sources */,
+				A0513089CCA63FFA67F09AEB /* dataheap.c in Sources */,
+				EBB6AF9A81B2B6B652FF1224 /* date_libc.c in Sources */,
+				D4660E448AF585E59D05971A /* decompress.c in Sources */,
+				C24E7F764AD65FC2C04F9C97 /* deflate.c in Sources */,
+				53DD686DD165C7BD4E66549C /* ebmlbinary.c in Sources */,
+				1D81A7BF21F2BC3F1A4E4E48 /* ebmlcrc.c in Sources */,
+				18000842128711E62C3BA201 /* ebmldate.c in Sources */,
+				099CE2391670D38CB0681C2E /* ebmlelement.c in Sources */,
+				A1F48D7F2D42B8442A999FC4 /* ebmlmain.c in Sources */,
+				3A6840FA88C5486BD8F82D5F /* ebmlmaster.c in Sources */,
+				0523194B1732F3DA8D241947 /* ebmlnumber.c in Sources */,
+				985324BAA4FA27B3D6DCF4FA /* ebmlstring.c in Sources */,
+				2DE5B6BA9EE3DBB17A2DB4A9 /* ebmlvoid.c in Sources */,
+				C9557ED43A8433933BF66D1B /* file_libc.c in Sources */,
+				43FFF94D39E965C0575C43D1 /* hotkey.c in Sources */,
+				2205EE7BE22C3CCE50DD8069 /* huffman.c in Sources */,
+				ECB17F55B82B4AEF513F0CE3 /* inffast.c in Sources */,
+				B9FFA96C8D132791582E55FB /* inflate.c in Sources */,
+				58B779F5C988AAC8DF33A468 /* inftrees.c in Sources */,
+				E05FACE9F792BFD201C93BE6 /* matroska_sem.c in Sources */,
+				7126998B938EF2A167FAE2C5 /* matroskablock.c in Sources */,
+				81C634353CA14A0869897EBE /* matroskamain.c in Sources */,
+				AB928F1314811A8ADBF4BC09 /* md5.c in Sources */,
+				B231D2B4D440BEA9993B5ECA /* memstream.c in Sources */,
+				9737E67B605C73DBD9B13573 /* mkclean.c in Sources */,
+				9854B49D8041EA0538A319D2 /* node.c in Sources */,
+				98F52FE15A86B4EDB70D7585 /* nodelookup.c in Sources */,
+				F5E4BC656391F3E7C14B6698 /* nodetree.c in Sources */,
+				5A939F5CE672C6FCEA0E5EA6 /* parser2.c in Sources */,
+				F0A6FDB48EA1C076C7EFEB1E /* randtable.c in Sources */,
+				14F168CB955D99075807EEBA /* str.c in Sources */,
+				974609CFCB21577AEBD075DE /* str_osx.c in Sources */,
+				55CE7948472E7AF2582D2DAF /* stream_stdio.c in Sources */,
+				F63ABA5CC5CB3D5E3ABE0C4F /* streams.c in Sources */,
+				836A2B80E754C589A984B229 /* strtab.c in Sources */,
+				82E8DA3AF51F6F68E9929466 /* strtypes.c in Sources */,
+				B6373BF3FE9008C7422541D7 /* tools.c in Sources */,
+				45815371A21A30DCE256451D /* trees.c in Sources */,
+				0CD775778A232E30A886B3D2 /* uncompr.c in Sources */,
+				8E7D221EF294CA3A5A71D7EE /* urlpart.c in Sources */,
+				7F83C599F96D454FC631A91A /* zutil.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		B3C91A504548217250DE4587 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C82AE34F128D3AAC1E697BBD /* mkclean */;
+			targetProxy = B343912BABAF0CA1ADC66E57 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		006E9456BC8F525E78DAC990 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					HAS_EBML2,
+					"NDEBUG=1",
+				);
+				GCC_TREAT_WARNINGS_AS_ERRORS = NO;
+				GCC_WARN_INHIBIT_ALL_WARNINGS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/corec",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/corec/corec",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers/zlib",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/libebml2",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/libebml2/ebml2",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/libmatroska2",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/libmatroska2/matroska2",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/libmatroska2/bzip2",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/mkclean",
+				);
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = YES;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-w",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework CoreFoundation",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.MediaForge.mkclean;
+				PRODUCT_NAME = mkclean;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				WARNING_CFLAGS = "-w";
+			};
+			name = Debug;
+		};
 		0CBF5767C71B97F255BB3D19 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -232,6 +729,61 @@
 			};
 			name = Release;
 		};
+		4186CFC5E6A4B0B9610583DD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = (
+					arm64,
+					x86_64,
+				);
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					HAS_EBML2,
+					"NDEBUG=1",
+				);
+				GCC_TREAT_WARNINGS_AS_ERRORS = NO;
+				GCC_WARN_INHIBIT_ALL_WARNINGS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/corec",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/corec/corec",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/corec/corec/helpers/zlib",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/libebml2",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/libebml2/ebml2",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/libmatroska2",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/libmatroska2/matroska2",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/libmatroska2/bzip2",
+					"$(SRCROOT)/../../CueFlux/Vendor/mkclean-0.9.0/mkclean",
+				);
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				ONLY_ACTIVE_ARCH = NO;
+				OTHER_CFLAGS = (
+					"$(inherited)",
+					"-w",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework CoreFoundation",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.MediaForge.mkclean;
+				PRODUCT_NAME = mkclean;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				WARNING_CFLAGS = "-w";
+			};
+			name = Release;
+		};
 		5505A7273CB3FCEBBDB6CF09 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -241,7 +793,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -255,7 +807,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.MediaForge;
 				PRODUCT_NAME = MediaForge;
@@ -277,7 +829,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
@@ -291,7 +843,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.arezhik.MediaForge;
 				PRODUCT_NAME = MediaForge;
@@ -388,6 +940,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		69662B4ED073D4FEEFD87C66 /* Build configuration list for PBXNativeTarget "mkclean" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				006E9456BC8F525E78DAC990 /* Debug */,
+				4186CFC5E6A4B0B9610583DD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -395,16 +956,40 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../../../Packages/MediaForge;
 		};
+		B04552F2429FB60315A3AF1B /* XCLocalSwiftPackageReference "../../CueFlux" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../CueFlux;
+		};
 		D5206DDFAC8C3FE8C8539D04 /* XCLocalSwiftPackageReference "../MediaForgeHostKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../MediaForgeHostKit;
 		};
+		E797E003F33330195EFDB545 /* XCLocalSwiftPackageReference "../../MKVForge" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../MKVForge;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		34D2DCD876410476565F7ACE /* MKVForgeCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MKVForgeCore;
+		};
 		37F914A90CE54858E7DEE045 /* MediaCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MediaCore;
+		};
+		4705E195D0DAB9E1B2FD9373 /* CueFluxUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CueFluxUI;
+		};
+		705FC277D7472C9AF38A1CFF /* CueFluxCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CueFluxCore;
+		};
+		84D27F0E2F868CE9E3F04581 /* MKVForgeUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MKVForgeUI;
 		};
 		BEE01B0DC2E665F8239CB567 /* MediaForgeHostCore */ = {
 			isa = XCSwiftPackageProductDependency;
