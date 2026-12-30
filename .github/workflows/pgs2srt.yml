@@ -95,6 +95,9 @@ jobs:
       - name: Test
         run: swift test -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
 
+      - name: Build PGS2SRTUI
+        run: swift build --target PGS2SRTUI -Xswiftc -strict-concurrency=complete -Xswiftc -warnings-as-errors
+
   macos:
     name: PGS2SRT macOS universal app
     # Xcode 27 matches the Mac where Debug failed. The hosted macOS 27 image

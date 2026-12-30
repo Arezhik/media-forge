@@ -4,12 +4,14 @@ import UserNotifications
 import PGSCore
 
 /// General, Recognition, Notifications, and Experimental. The last pane is restored next time.
-struct SettingsView: View {
+public struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(SettingsPane.storageKey) private var pane = SettingsPane.general.rawValue
     @State private var notificationsOff = false
 
-    var body: some View {
+    public init() {}
+
+    public var body: some View {
         TabView(selection: $pane) {
             GeneralSettings()
                 .settingsPane()
@@ -36,18 +38,15 @@ struct SettingsView: View {
     }
 
     private func refreshNotificationAccess() {
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
-            let off: Bool
+        Task { @MainActor in
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
             switch settings.authorizationStatus {
             case .denied:
-                off = true
+                notificationsOff = true
             case .authorized, .provisional:
-                off = settings.alertSetting == .disabled
+                notificationsOff = settings.alertSetting == .disabled
             default:
-                off = false
-            }
-            Task { @MainActor in
-                notificationsOff = off
+                notificationsOff = false
             }
         }
     }
@@ -147,11 +146,11 @@ private struct GeneralSettings: View {
         .formStyle(.grouped)
         .navigationTitle("General")
         .onAppear { push() }
-        .onChange(of: placement) { _ in push() }
-        .onChange(of: outputFolder) { _ in push() }
-        .onChange(of: existingFile) { _ in push() }
-        .onChange(of: saveTiming) { _ in push() }
-        .onChange(of: chooseMKVTrack) { _ in push() }
+        .onChange(of: placement) { push() }
+        .onChange(of: outputFolder) { push() }
+        .onChange(of: existingFile) { push() }
+        .onChange(of: saveTiming) { push() }
+        .onChange(of: chooseMKVTrack) { push() }
     }
 
     private func chooseFolder() {
@@ -259,11 +258,11 @@ private struct RecognitionSettings: View {
         .formStyle(.grouped)
         .navigationTitle("Recognition")
         .onAppear { push() }
-        .onChange(of: language) { _ in push() }
-        .onChange(of: concurrency) { _ in push() }
-        .onChange(of: experimentalItalics) { _ in push() }
-        .onChange(of: retryIfNoText) { _ in push() }
-        .onChange(of: flagLowConfidence) { _ in push() }
+        .onChange(of: language) { push() }
+        .onChange(of: concurrency) { push() }
+        .onChange(of: experimentalItalics) { push() }
+        .onChange(of: retryIfNoText) { push() }
+        .onChange(of: flagLowConfidence) { push() }
     }
 
     private var languageOptions: [(label: String, tag: String)] {
@@ -387,13 +386,13 @@ private struct ExperimentalSettings: View {
         .formStyle(.grouped)
         .navigationTitle("Experimental")
         .onAppear { push() }
-        .onChange(of: metalGPU) { _ in push() }
-        .onChange(of: parallelCues) { _ in push() }
-        .onChange(of: parallelCuesMode) { _ in push() }
-        .onChange(of: parallelCuesCount) { _ in push() }
-        .onChange(of: parallelFiles) { _ in push() }
-        .onChange(of: parallelFilesMode) { _ in push() }
-        .onChange(of: parallelFilesCount) { _ in push() }
+        .onChange(of: metalGPU) { push() }
+        .onChange(of: parallelCues) { push() }
+        .onChange(of: parallelCuesMode) { push() }
+        .onChange(of: parallelCuesCount) { push() }
+        .onChange(of: parallelFiles) { push() }
+        .onChange(of: parallelFilesMode) { push() }
+        .onChange(of: parallelFilesCount) { push() }
     }
 
     private func push() {
@@ -461,7 +460,7 @@ private struct NotificationsSettings: View {
         .formStyle(.grouped)
         .navigationTitle("Notifications")
         .onAppear { push() }
-        .onChange(of: batchNotification) { _ in push() }
+        .onChange(of: batchNotification) { push() }
     }
 
     private func push() {
@@ -496,6 +495,7 @@ private struct SettingsWindowChrome: NSViewRepresentable {
     }
 }
 
+@MainActor
 private final class SettingsChromeView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

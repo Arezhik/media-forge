@@ -47,11 +47,6 @@ targets:
         includes:
           - "*.swift"
           - Info.plist
-          - "PGS2SRT-Bridging-Header.h"
-      - path: ReviewDelegateProxy
-        includes:
-          - "*.m"
-          - "include/*.h"
       - path: Assets.xcassets
     # App Sandbox stays off. User-selected file access does not let the app
     # create a new .srt next to a dropped .sup, and ad-hoc "Sign to Run Locally"
@@ -61,6 +56,8 @@ targets:
         product: PGSCore
       - package: PGSCorePackage
         product: VisionOCR
+      - package: PGSCorePackage
+        product: PGS2SRTUI
       - package: MediaForge
         product: MediaCore
       - package: MediaForge
@@ -72,8 +69,8 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         # Document types (Blu-ray .sup, folders, and .mkv) live in Info.plist.
         INFOPLIST_FILE: Info.plist
-        MARKETING_VERSION: "1.6.0"
-        CURRENT_PROJECT_VERSION: "19"
+        MARKETING_VERSION: "1.6.1"
+        CURRENT_PROJECT_VERSION: "20"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGNING_REQUIRED: NO
@@ -85,10 +82,6 @@ targets:
           - "$(inherited)"
           - "@executable_path/../Frameworks"
         SWIFT_EMIT_LOC_STRINGS: YES
-        SWIFT_OBJC_BRIDGING_HEADER: PGS2SRT-Bridging-Header.h
-        HEADER_SEARCH_PATHS:
-          - "$(inherited)"
-          - "$(SRCROOT)/ReviewDelegateProxy/include"
         ENABLE_PREVIEWS: YES
         MACOSX_DEPLOYMENT_TARGET: "15.0"
       configs:
@@ -114,8 +107,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.pgs2srt.pgs2srt
         PRODUCT_NAME: pgs2srt
         GENERATE_INFOPLIST_FILE: YES
-        MARKETING_VERSION: "1.6.0"
-        CURRENT_PROJECT_VERSION: "19"
+        MARKETING_VERSION: "1.6.1"
+        CURRENT_PROJECT_VERSION: "20"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGNING_REQUIRED: NO

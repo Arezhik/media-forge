@@ -12,10 +12,10 @@ import PGSCore
 ///
 /// Set `PGS2SRT_DIAGNOSTICS=0` to force the trace off. Lines go to the debug
 /// log under the `diagnostic` category and do not include subtitle text.
-enum IssueDiagnosticLog {
-    static let enabled = DiagnosticSwitch.isOn(
+public enum IssueDiagnosticLog {
+    public static let enabled = DiagnosticSwitch.isOn(
         environmentValue: ProcessInfo.processInfo.environment["PGS2SRT_DIAGNOSTICS"],
-        defaultsFlag: UITestingLaunch.defaults.bool(forKey: "PGS2SRTDiagnostics")
+        defaultsFlag: diagnosticsFlag()
     )
     static let stableCommands = DiagnosticSwitch.stableCommandsEnabled(
         environmentValue: ProcessInfo.processInfo.environment["PGS2SRT_STABLE_COMMANDS"]
@@ -23,12 +23,13 @@ enum IssueDiagnosticLog {
 
     private static let stateLock = NSLock()
     private static let coalescer = DiagnosticCoalescer()
-    private static var started = false
-    private static let menuRelay = MenuTraceRelay()
-    private static var menuToken = "closed"
-    private static var textEditing = false
-    private static var timeField: DiagnosticTimeField?
+    @MainActor private static var started = false
+    @MainActor private static let menuRelay = MenuTraceRelay()
+    @MainActor private static var menuToken = "closed"
+    @MainActor private static var textEditing = false
+    @MainActor private static var timeField: DiagnosticTimeField?
 
+    @MainActor
     static func start(version: String, build: String) {
         stateLock.lock()
         if started {
@@ -55,19 +56,22 @@ enum IssueDiagnosticLog {
         }
     }
 
+    @MainActor
     static var currentEditPhase: DiagnosticEditPhase {
         stateLock.lock()
         defer { stateLock.unlock() }
         return DiagnosticEditPhase.combine(text: textEditing, time: timeField != nil)
     }
 
+    @MainActor
     static func recordModelRefresh(items: [ConversionItem], hasReviewsNeedingSave: Bool) {
         guard enabled else { return }
         let snapshot = QueueCommandSnapshot.observe(items: items, hasReviewsNeedingSave: hasReviewsNeedingSave)
         write(DiagnosticFormatting.modelRefresh(snapshot, menu: menu))
     }
 
-    static func recordCommands(
+    @MainActor
+    public static func recordCommands(
         hasCancellableWork: Bool,
         canClearFinished: Bool,
         hasReviewsNeedingSave: Bool,
@@ -85,6 +89,7 @@ enum IssueDiagnosticLog {
         ))
     }
 
+    @MainActor
     static func recordQueueFocus(candidate: Bool, inputs: QueueActionInputs) {
         guard enabled else { return }
         write(DiagnosticFormatting.queueFocus(
@@ -97,11 +102,13 @@ enum IssueDiagnosticLog {
         ))
     }
 
+    @MainActor
     static func recordReviewFocus(_ snapshot: ReviewCommandFocusSnapshot) {
         guard enabled else { return }
         write(DiagnosticFormatting.reviewFocus(snapshot, menu: menu))
     }
 
+    @MainActor
     static func recordWindowMarker(hadWindow: Bool, identifierChanged: Bool) {
         guard enabled else { return }
         write(DiagnosticFormatting.windowMarker(
@@ -111,6 +118,7 @@ enum IssueDiagnosticLog {
         ))
     }
 
+    @MainActor
     static func recordScopeIntent(
         source: DiagnosticScopeSource,
         from: ReviewScope,
@@ -129,6 +137,7 @@ enum IssueDiagnosticLog {
         ))
     }
 
+    @MainActor
     static func recordScopeBoundary(
         phase: String,
         source: DiagnosticScopeSource,
@@ -153,6 +162,7 @@ enum IssueDiagnosticLog {
         ))
     }
 
+    @MainActor
     static func noteTextEditing(_ active: Bool) {
         guard enabled else { return }
         stateLock.lock()
@@ -163,6 +173,7 @@ enum IssueDiagnosticLog {
         write(DiagnosticFormatting.editPhase(phase, field: field))
     }
 
+    @MainActor
     static func noteTimeField(_ field: DiagnosticTimeField, focused: Bool) {
         guard enabled else { return }
         stateLock.lock()
@@ -213,6 +224,7 @@ enum IssueDiagnosticLog {
         write(DiagnosticFormatting.save(phase: phase, result: result, dirty: dirty))
     }
 
+    @MainActor
     private static var menu: String {
         stateLock.lock()
         defer { stateLock.unlock() }
@@ -225,6 +237,21 @@ enum IssueDiagnosticLog {
         }
     }
 
+    /// Same suite choice as `UITestingLaunch.defaults`, without holding that
+    /// main-actor store in a nonisolated static.
+    private static func diagnosticsFlag() -> Bool {
+        let store: UserDefaults
+        if UITestingLaunch.isActive {
+            let name = UITestingLaunch.suiteName
+            UserDefaults(suiteName: name)?.removePersistentDomain(forName: name)
+            store = UserDefaults(suiteName: name) ?? .standard
+        } else {
+            store = .standard
+        }
+        return store.bool(forKey: "PGS2SRTDiagnostics")
+    }
+
+    @MainActor
     private static func installMenuObservers() {
         let center = NotificationCenter.default
         center.addObserver(
@@ -243,6 +270,7 @@ enum IssueDiagnosticLog {
 
     /// Posted on the main thread while a menu is tracking. Reads titles and enabled
     /// flags only. It does not enable, disable, or rebuild items.
+    @MainActor
     fileprivate static func noteMenu(_ notification: Notification, phase: String) {
         let menu = notification.object as? NSMenu
         let name = DiagnosticMenuName.classify(title: menu?.title)
@@ -265,6 +293,7 @@ enum IssueDiagnosticLog {
         ))
     }
 
+    @MainActor
     private static func enabledFlag(_ menu: NSMenu, title: String) -> String {
         guard let item = menu.items.first(where: { $0.title == title }) else { return "missing" }
         return item.isEnabled ? "on" : "off"
@@ -272,6 +301,8 @@ enum IssueDiagnosticLog {
 }
 
 /// Holds the menu-tracking observers for the life of the process.
+/// Menu tracking notifications arrive on the main thread, same as the trace state.
+@MainActor
 private final class MenuTraceRelay: NSObject {
     @objc func menuBegan(_ notification: Notification) {
         IssueDiagnosticLog.noteMenu(notification, phase: "begin")

@@ -54,6 +54,7 @@ final class DockProgressController {
 }
 
 /// The app icon with a capsule bar along the bottom. The system badge stays at the top.
+@MainActor
 final class DockProgressView: NSView {
     var fraction: CGFloat = 0
 

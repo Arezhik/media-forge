@@ -4,14 +4,16 @@ import UniformTypeIdentifiers
 import PGSCore
 import MediaUI
 
-struct ContentView: View {
+public struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var targeted = false
 
-    var body: some View {
+    public init() {}
+
+    public var body: some View {
         let inputs = QueueActionInputs(
             canReview: canReviewSelected,
             canCancel: model.hasCancellableWork,
@@ -74,7 +76,7 @@ struct ContentView: View {
             }
         }
         .uiTestWindowID(QueueWindow.marker.rawValue, onClaim: recordQueueWindowClaim)
-        .onChange(of: model.reviewOpenRequest) { request in
+        .onChange(of: model.reviewOpenRequest) { _, request in
             guard let request else { return }
             openWindow(id: "review", value: request)
             model.reviewOpenRequest = nil
@@ -133,7 +135,7 @@ struct ContentView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
         .animation(reduceMotion ? nil : .default, value: model.skippedDropBanner)
-        .onChange(of: model.skippedDropBanner) { banner in
+        .onChange(of: model.skippedDropBanner) { _, banner in
             guard let banner else { return }
             postSkippedDropAnnouncement(banner)
         }
@@ -336,11 +338,11 @@ private struct SettingsToolbarButton: View {
 /// availability are unchanged. Cue ticks do not rebuild the focused actions.
 /// `PGS2SRT_STABLE_COMMANDS=0` keeps the direct focused value instead.
 private struct QueueCommandFocus: View, Equatable {
-    var inputs: QueueActionInputs
+    nonisolated var inputs: QueueActionInputs
     var review: () -> Void
     var reviewNewWindow: () -> Void
 
-    static func == (lhs: QueueCommandFocus, rhs: QueueCommandFocus) -> Bool {
+    nonisolated static func == (lhs: QueueCommandFocus, rhs: QueueCommandFocus) -> Bool {
         !StableCommandFocus.shouldApply(previous: lhs.inputs, next: rhs.inputs)
     }
 
@@ -359,10 +361,14 @@ private struct QueueCommandFocus: View, Equatable {
 
 /// File-level so the window claim can call it off the view's actor.
 private func recordQueueWindowClaim(_ claim: UITestWindowClaim) {
-    IssueDiagnosticLog.recordWindowMarker(
-        hadWindow: claim.hadWindow,
-        identifierChanged: claim.identifierChanged
-    )
+    let hadWindow = claim.hadWindow
+    let identifierChanged = claim.identifierChanged
+    Task { @MainActor in
+        IssueDiagnosticLog.recordWindowMarker(
+            hadWindow: hadWindow,
+            identifierChanged: identifierChanged
+        )
+    }
 }
 
 private struct QueueRow: View {
@@ -482,7 +488,7 @@ private struct QueueRow: View {
                 onSelection: { onTrackSelection(Array($0)) }
             )
         }
-        .onChange(of: showTracks) { shown in
+        .onChange(of: showTracks) { _, shown in
             if !shown {
                 onTrackPickerDismiss()
             }
@@ -595,12 +601,15 @@ private struct QueueRow: View {
 
     /// The MKVToolNix download address is a link. Other status text stays plain.
     private var linkedDetail: AttributedString {
-        var text = AttributedString(detail)
-        if let range = text.range(of: MKVCopy.downloadURL), let url = URL(string: MKVCopy.downloadURL) {
-            text[range].link = url
-            text[range].underlineStyle = .single
+        let mutable = NSMutableAttributedString(string: detail)
+        let nsRange = (detail as NSString).range(of: MKVCopy.downloadURL)
+        if nsRange.location != NSNotFound, let url = URL(string: MKVCopy.downloadURL) {
+            mutable.addAttributes([
+                .link: url,
+                .underlineStyle: NSUnderlineStyle.single.rawValue,
+            ], range: nsRange)
         }
-        return text
+        return AttributedString(mutable)
     }
 
     private var detail: String {
@@ -908,6 +917,7 @@ private struct RowHover: NSViewRepresentable {
     }
 }
 
+@MainActor
 private final class RowHoverView: NSView {
     var setHovered: (Bool) -> Void = { _ in }
     private var inside = false

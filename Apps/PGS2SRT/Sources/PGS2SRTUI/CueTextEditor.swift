@@ -84,6 +84,7 @@ struct CueTextEditor: NSViewRepresentable {
         }
     }
 
+    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: CueTextEditor
         var cueID: UUID?
@@ -111,6 +112,7 @@ struct CueTextEditor: NSViewRepresentable {
     }
 }
 
+@MainActor
 final class CueNSTextView: NSTextView {
     weak var coordinator: CueTextEditor.Coordinator?
 

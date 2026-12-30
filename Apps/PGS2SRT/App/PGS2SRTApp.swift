@@ -1,16 +1,19 @@
 import MediaUI
+import PGS2SRTUI
 import SwiftUI
 
 @main
 struct PGS2SRTApp: App {
-    @StateObject private var model = AppModel()
+    @StateObject private var model = AppModel(
+        installDeliver: { AppDelegate.setDeliver($0) }
+    )
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
         WindowGroup(id: "queue") {
             ContentView()
                 .environmentObject(model)
-                .defaultAppStorage(UITestingLaunch.defaults)
+                .defaultAppStorage(model.defaults)
                 // An open queue window takes the file, instead of a new window.
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         }
@@ -27,14 +30,14 @@ struct PGS2SRTApp: App {
         WindowGroup(id: "review", for: UUID.self) { windowID in
             ReviewRoot(windowID: windowID.wrappedValue)
                 .environmentObject(model)
-                .defaultAppStorage(UITestingLaunch.defaults)
+                .defaultAppStorage(model.defaults)
         }
         .defaultSize(width: 1080, height: 720)
 
         Settings {
             SettingsView()
                 .environmentObject(model)
-                .defaultAppStorage(UITestingLaunch.defaults)
+                .defaultAppStorage(model.defaults)
                 .background {
                     UITestOpenWindowCapture(sceneID: "queue")
                 }
@@ -62,7 +65,7 @@ struct AppCommands: Commands {
             Button("Save All Reviewed") {
                 Task { await model.saveAllReviewed() }
             }
-            .disabled(!model.hasReviewsNeedingSave)
+            .disabled(!model.hasReviewsNeedingSave())
             Divider()
             Button("Review") {
                 queue?.review()
@@ -173,7 +176,7 @@ struct AppCommands: Commands {
         IssueDiagnosticLog.recordCommands(
             hasCancellableWork: model.hasCancellableWork,
             canClearFinished: model.canClearFinished,
-            hasReviewsNeedingSave: model.hasReviewsNeedingSave,
+            hasReviewsNeedingSave: model.hasReviewsNeedingSave(),
             reviewFocused: review != nil,
             queueCanReview: queue?.canReview == true
         )
