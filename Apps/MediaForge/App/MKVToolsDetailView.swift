@@ -105,6 +105,7 @@ struct MKVToolsSelector: View {
                     Image(nsImage: toolbarIcon(for: mode))
                         .accessibilityHidden(true)
                 }
+                .labelStyle(.titleAndIcon)
                 .tag(mode)
             }
         }

@@ -202,6 +202,31 @@ struct HostEmbedContractTests {
         #expect(host.contains("isTemplate = false"))
     }
 
+    /// A toolbar Label defaults to icon-only. The segment Label or the Picker must request title and icon.
+    @Test func mkvToolsSelectorShowsTitleAndIcon() throws {
+        let source = try text("Apps/MediaForge/App/MKVToolsDetailView.swift")
+        let selector = try Self.typeBody(named: "MKVToolsSelector", in: source)
+        let style = ".labelStyle(.titleAndIcon)"
+        if selector.contains(style) == false {
+            Issue.record(
+                "MKVToolsSelector does not apply .labelStyle(.titleAndIcon). macOS shows a toolbar Label as icon-only."
+            )
+        }
+        #expect(selector.contains(style))
+        #expect(selector.contains("Label {"))
+        #expect(selector.contains("Picker("))
+        #expect(selector.contains("Text(mode.title)"))
+        #expect(selector.components(separatedBy: style).count - 1 == 1)
+
+        guard let styleRange = selector.range(of: style) else {
+            #expect(Bool(false))
+            return
+        }
+        let labelBeforeStyle = selector.range(of: "Label {").map { $0.lowerBound < styleRange.lowerBound } ?? false
+        let pickerBeforeStyle = selector.range(of: "Picker(").map { $0.lowerBound < styleRange.lowerBound } ?? false
+        #expect(labelBeforeStyle || pickerBeforeStyle)
+    }
+
 #if canImport(AppKit)
     /// Rounded toolbar art is a bitmap at the requested point size, not a template.
     @Test
