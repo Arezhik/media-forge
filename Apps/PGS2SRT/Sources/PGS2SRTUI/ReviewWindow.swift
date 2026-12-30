@@ -4,6 +4,8 @@ import MediaUI
 import SwiftUI
 import PGSCore
 
+import ReviewDelegateProxy
+
 struct ReviewRowSummary: Equatable {
     var statusText: String
     var badge: ReviewProblemBadge?
@@ -385,39 +387,101 @@ final class ReviewFileModel: ObservableObject {
     }
 }
 
-struct ReviewActions {
-    var save: () -> Void
-    var saveAs: () -> Void
-    var saveAll: () -> Void
-    var canSaveAll: Bool
-    var undo: () -> Void
-    var redo: () -> Void
-    var canUndo: Bool
-    var canRedo: Bool
-    var merge: () -> Void
-    var canMerge: Bool
-    var deleteCues: () -> Void
-    var canDelete: Bool
-    var previousCue: () -> Void
-    var nextCue: () -> Void
-    var nextProblem: () -> Void
-    var previousProblem: () -> Void
-    var canStepProblem: Bool
-    var nextFile: () -> Void
-    var canNextFile: Bool
-    var showAll: () -> Void
-    var showProblems: () -> Void
-    var showEdited: () -> Void
-    var togglePictures: () -> Void
-    var showPictures: Bool
-    var findNext: () -> Void
-    var findPrevious: () -> Void
+public struct ReviewActions {
+    public var save: () -> Void
+    public var saveAs: () -> Void
+    public var saveAll: () -> Void
+    public var canSaveAll: Bool
+    public var undo: () -> Void
+    public var redo: () -> Void
+    public var canUndo: Bool
+    public var canRedo: Bool
+    public var merge: () -> Void
+    public var canMerge: Bool
+    public var deleteCues: () -> Void
+    public var canDelete: Bool
+    public var previousCue: () -> Void
+    public var nextCue: () -> Void
+    public var nextProblem: () -> Void
+    public var previousProblem: () -> Void
+    public var canStepProblem: Bool
+    public var nextFile: () -> Void
+    public var canNextFile: Bool
+    public var showAll: () -> Void
+    public var showProblems: () -> Void
+    public var showEdited: () -> Void
+    public var togglePictures: () -> Void
+    public var showPictures: Bool
+    public var findNext: () -> Void
+    public var findPrevious: () -> Void
+
+    public init(
+        save: @escaping () -> Void,
+        saveAs: @escaping () -> Void,
+        saveAll: @escaping () -> Void,
+        canSaveAll: Bool,
+        undo: @escaping () -> Void,
+        redo: @escaping () -> Void,
+        canUndo: Bool,
+        canRedo: Bool,
+        merge: @escaping () -> Void,
+        canMerge: Bool,
+        deleteCues: @escaping () -> Void,
+        canDelete: Bool,
+        previousCue: @escaping () -> Void,
+        nextCue: @escaping () -> Void,
+        nextProblem: @escaping () -> Void,
+        previousProblem: @escaping () -> Void,
+        canStepProblem: Bool,
+        nextFile: @escaping () -> Void,
+        canNextFile: Bool,
+        showAll: @escaping () -> Void,
+        showProblems: @escaping () -> Void,
+        showEdited: @escaping () -> Void,
+        togglePictures: @escaping () -> Void,
+        showPictures: Bool,
+        findNext: @escaping () -> Void,
+        findPrevious: @escaping () -> Void
+    ) {
+        self.save = save
+        self.saveAs = saveAs
+        self.saveAll = saveAll
+        self.canSaveAll = canSaveAll
+        self.undo = undo
+        self.redo = redo
+        self.canUndo = canUndo
+        self.canRedo = canRedo
+        self.merge = merge
+        self.canMerge = canMerge
+        self.deleteCues = deleteCues
+        self.canDelete = canDelete
+        self.previousCue = previousCue
+        self.nextCue = nextCue
+        self.nextProblem = nextProblem
+        self.previousProblem = previousProblem
+        self.canStepProblem = canStepProblem
+        self.nextFile = nextFile
+        self.canNextFile = canNextFile
+        self.showAll = showAll
+        self.showProblems = showProblems
+        self.showEdited = showEdited
+        self.togglePictures = togglePictures
+        self.showPictures = showPictures
+        self.findNext = findNext
+        self.findPrevious = findPrevious
+    }
 }
 
-struct QueueActions {
-    var review: () -> Void
-    var reviewNewWindow: () -> Void
-    var canReview: Bool
+public struct QueueActions {
+    public var review: () -> Void
+    public var reviewNewWindow: () -> Void
+    public var canReview: Bool
+
+    public init(review: @escaping () -> Void, reviewNewWindow: @escaping () -> Void, canReview: Bool) {
+        self.review = review
+        self.reviewNewWindow = reviewNewWindow
+        self.canReview = canReview
+    }
 }
 
 private struct ReviewActionsKey: FocusedValueKey {
@@ -428,7 +492,7 @@ private struct QueueActionsKey: FocusedValueKey {
     typealias Value = QueueActions
 }
 
-extension FocusedValues {
+public extension FocusedValues {
     var reviewActions: ReviewActions? {
         get { self[ReviewActionsKey.self] }
         set { self[ReviewActionsKey.self] = newValue }
@@ -440,11 +504,15 @@ extension FocusedValues {
     }
 }
 
-struct ReviewRoot: View {
-    var windowID: UUID?
+public struct ReviewRoot: View {
+    public var windowID: UUID?
     @EnvironmentObject private var model: AppModel
 
-    var body: some View {
+    public init(windowID: UUID?) {
+        self.windowID = windowID
+    }
+
+    public var body: some View {
         if let windowID, let state = model.reviewWindows.first(where: { $0.id == windowID }) {
             ReviewScreen(state: state)
         } else {
@@ -528,7 +596,7 @@ private struct ReviewEditor: View {
             GeometryReader { proxy in
                 Color.clear
                     .onAppear { windowWidth = proxy.size.width }
-                    .onChange(of: proxy.size.width) { newValue in
+                    .onChange(of: proxy.size.width) { _, newValue in
                         windowWidth = newValue
                     }
             }
@@ -545,7 +613,7 @@ private struct ReviewEditor: View {
                 file.selectInitialIfNeeded()
             }
         }
-        .onChange(of: scope) { newValue in
+        .onChange(of: scope) { _, newValue in
             let echoing = newValue == file.scope
             if IssueDiagnosticLog.enabled {
                 IssueDiagnosticLog.recordScopeIntent(
@@ -560,12 +628,12 @@ private struct ReviewEditor: View {
                 file.setScope(newValue, source: echoing ? .echo : .pickerApply)
             }
         }
-        .onChange(of: file.scope) { newValue in
+        .onChange(of: file.scope) { _, newValue in
             Task { @MainActor in
                 if scope != newValue { scope = newValue }
             }
         }
-        .onChange(of: selection) { newValue in
+        .onChange(of: selection) { _, newValue in
             IssueDiagnosticLog.recordSelection(phase: "intent", count: newValue.count)
             Task { @MainActor in
                 guard file.selection != newValue else { return }
@@ -575,12 +643,12 @@ private struct ReviewEditor: View {
                 IssueDiagnosticLog.recordSelection(phase: "after", count: newValue.count)
             }
         }
-        .onChange(of: file.selection) { newValue in
+        .onChange(of: file.selection) { _, newValue in
             Task { @MainActor in
                 if selection != newValue { selection = newValue }
             }
         }
-        .onChange(of: searchText) { newValue in
+        .onChange(of: searchText) { _, newValue in
             Task { @MainActor in
                 if file.searchText != newValue { file.searchText = newValue }
             }
@@ -591,7 +659,7 @@ private struct ReviewEditor: View {
         let document = file.document
         if IssueDiagnosticLog.enabled {
             IssueDiagnosticLog.recordReviewFocus(ReviewCommandFocusSnapshot(
-                canSaveAll: model.hasReviewsNeedingSave,
+                canSaveAll: model.hasReviewsNeedingSave(),
                 canUndo: document.canUndo,
                 canRedo: document.canRedo,
                 canMerge: file.canMerge,
@@ -605,7 +673,7 @@ private struct ReviewEditor: View {
             save: { Task { await model.saveReview(itemID: file.itemID, host: NSApp.keyWindow) } },
             saveAs: { Task { await model.saveReviewAs(itemID: file.itemID, host: NSApp.keyWindow) } },
             saveAll: { Task { await model.saveAllReviewed() } },
-            canSaveAll: model.hasReviewsNeedingSave,
+            canSaveAll: model.hasReviewsNeedingSave(),
             undo: { file.undo() },
             redo: { file.redo() },
             canUndo: document.canUndo,
@@ -753,7 +821,7 @@ private struct ReviewEditor: View {
                 }
                 .listStyle(.inset)
                 .padding(.top, 6)
-                .onChange(of: file.orderedSelection.first?.id) { id in
+                .onChange(of: file.orderedSelection.first?.id) { _, id in
                     guard let id else { return }
                     proxy.scrollTo(id, anchor: .center)
                 }
@@ -1397,10 +1465,10 @@ private struct CueTimeField: View {
         }
         .accessibilityElement(children: .contain)
         .onAppear { draft = SRTWriter.timestamp(pts: pts) }
-        .onChange(of: pts) { newValue in
+        .onChange(of: pts) { _, newValue in
             if !focused { draft = SRTWriter.timestamp(pts: newValue) }
         }
-        .onChange(of: focused) { isFocused in
+        .onChange(of: focused) { _, isFocused in
             IssueDiagnosticLog.noteTimeField(field, focused: isFocused)
             guard !isFocused else { return }
             guard let next = Self.parsed(draft) else {
@@ -1456,10 +1524,10 @@ private struct CueDurationField: View {
             }
         }
         .onAppear { draft = Self.label(duration) }
-        .onChange(of: duration) { newValue in
+        .onChange(of: duration) { _, newValue in
             if !focused { draft = Self.label(newValue) }
         }
-        .onChange(of: focused) { isFocused in
+        .onChange(of: focused) { _, isFocused in
             IssueDiagnosticLog.noteTimeField(.duration, focused: isFocused)
             guard !isFocused else { return }
             guard let next = Self.parse(draft) else {
@@ -1561,6 +1629,7 @@ private struct ReturnToEditCatcher: NSViewRepresentable {
     }
 }
 
+@MainActor
 private final class ReturnCatcherView: NSView {
     var onReturn: () -> Void = {}
     var isEnabled = true
@@ -1588,7 +1657,7 @@ private final class ReturnCatcherView: NSView {
         }
     }
 
-    deinit {
+    isolated deinit {
         if let monitor {
             NSEvent.removeMonitor(monitor)
         }
@@ -1637,6 +1706,7 @@ private struct ReviewWindowInstaller: NSViewRepresentable {
     }
 }
 
+@MainActor
 private final class ReviewWindowAnchor: NSView {
     var isDirty: () -> Bool = { false }
     var onKey: () -> Void = {}
@@ -1679,7 +1749,7 @@ private final class ReviewWindowAnchor: NSView {
         proxy.attach(to: window)
     }
 
-    deinit {
+    isolated deinit {
         proxy.detach()
     }
 }

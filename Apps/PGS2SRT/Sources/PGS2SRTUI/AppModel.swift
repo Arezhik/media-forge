@@ -11,7 +11,7 @@ import VisionOCR
 /// Owns the queue, the open panel, and notifications. The window watches this object.
 /// Conversion itself goes through `TranscriptionPipeline`, on a background task.
 @MainActor
-final class AppModel: ObservableObject {
+public final class AppModel: ObservableObject {
     @Published private(set) var items: [ConversionItem] = []
     @Published private(set) var banners: [String] = []
     /// Unsupported files in the latest drop. Stays until Dismiss or Clear Finished.
@@ -27,10 +27,15 @@ final class AppModel: ObservableObject {
     private var focusedReviewWindowID: UUID?
 
     private let queue: ConversionQueue
-    private let defaults: UserDefaults
-    static weak var shared: AppModel?
+    public let defaults: UserDefaults
+    public static weak var shared: AppModel?
 
-    init(defaults: UserDefaults = UITestingLaunch.defaults) {
+    /// `installDeliver` wires Finder and Dock opens. The default handler keeps early files empty.
+    public init(
+        defaults: UserDefaults? = nil,
+        installDeliver: @escaping @MainActor (@escaping ([URL]) -> Void) -> [URL] = { _ in [] }
+    ) {
+        let defaults = defaults ?? UITestingLaunch.defaults
         self.defaults = defaults
         DebugLog.shared.configure(
             appName: AppIdentity.name,
@@ -71,7 +76,7 @@ final class AppModel: ObservableObject {
         IssueDiagnosticLog.start(version: AppVersion.marketing, build: AppVersion.build)
         BatchNotifier.install()
         AppModel.shared = self
-        let pending = AppDelegate.setDeliver { urls in
+        let pending = installDeliver { urls in
             let urls = urls
             Task { @MainActor in
                 AppModel.shared?.importURLs(urls)
@@ -85,7 +90,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Help menu and the corner button. The file lands on the Desktop, with a save panel if that fails.
-    func exportDebugLog() {
+    public func exportDebugLog() {
         let settings = preferences.logDescription
         Task {
             let environment = await Task.detached(priority: .userInitiated) {
@@ -114,26 +119,30 @@ final class AppModel: ObservableObject {
     }
 
     private func logToolDetection() {
-        Task.detached {
-            let tools = MKVToolNix.locate()
-            if let tools {
+        Task { @MainActor in
+            let found = await Task.detached(priority: .utility) { () -> String? in
+                guard let tools = MKVToolNix.locate() else { return nil }
                 let version = MKVToolNix.version(of: tools.mkvmerge) ?? "unknown"
-                DebugLog.shared.record(
-                    .mkv,
-                    "MKVToolNix found mkvmerge \(tools.mkvmerge), mkvextract \(tools.mkvextract), version \(version)"
-                )
+                return "MKVToolNix found mkvmerge \(tools.mkvmerge), mkvextract \(tools.mkvextract), version \(version)"
+            }.value
+            if let found {
+                DebugLog.shared.record(.mkv, found)
             } else {
                 DebugLog.shared.record(.mkv, "MKVToolNix not found", isError: true)
             }
         }
     }
 
-    var hasCancellableWork: Bool {
+    public var hasCancellableWork: Bool {
         items.contains(where: \.status.isActive)
     }
 
+    public var isJobRunning: Bool {
+        hasCancellableWork
+    }
+
     /// Done, failed, skipped, and cancelled rows can leave the list.
-    var canClearFinished: Bool {
+    public var canClearFinished: Bool {
         items.contains(where: \.status.isRemovable)
     }
 
@@ -164,7 +173,7 @@ final class AppModel: ObservableObject {
         queue.cancel(id: id)
     }
 
-    func cancelAll() {
+    public func cancelAll() {
         queue.cancelAll()
     }
 
@@ -172,7 +181,7 @@ final class AppModel: ObservableObject {
         queue.remove(id: id)
     }
 
-    func clearFinished() {
+    public func clearFinished() {
         queue.clearFinished()
     }
 
@@ -198,8 +207,8 @@ final class AppModel: ObservableObject {
         switch RevealFollowUp.plan(
             outputPath: path,
             sourcePath: sourcePath,
-            fileExists: Self.regularFileExists,
-            directoryExists: Self.directoryExists
+            fileExists: { Self.regularFileExists($0) },
+            directoryExists: { Self.directoryExists($0) },
         ) {
         case let .showFile(path):
             let url = URL(fileURLWithPath: path)
@@ -237,17 +246,17 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private static func regularFileExists(_ path: String) -> Bool {
+    nonisolated private static func regularFileExists(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && !isDirectory.boolValue
     }
 
-    private static func directoryExists(_ path: String) -> Bool {
+    nonisolated private static func directoryExists(_ path: String) -> Bool {
         var isDirectory: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
-    func showOpenPanel() {
+    public func showOpenPanel() {
         guard let urls = FilePanels.chooseFiles(
             title: "Open Subtitles",
             message: "Choose .sup files, .mkv files, or a folder.",
@@ -316,7 +325,7 @@ final class AppModel: ObservableObject {
             self.selectedItemID = nil
         }
         if IssueDiagnosticLog.enabled {
-            IssueDiagnosticLog.recordModelRefresh(items: items, hasReviewsNeedingSave: hasReviewsNeedingSave)
+            IssueDiagnosticLog.recordModelRefresh(items: items, hasReviewsNeedingSave: hasReviewsNeedingSave())
         }
     }
 
@@ -405,7 +414,7 @@ final class AppModel: ObservableObject {
         reviewFiles.keys.filter { owns($0) }.count
     }
 
-    var hasReviewsNeedingSave: Bool {
+    public func hasReviewsNeedingSave() -> Bool {
         reviewFiles.values.contains { $0.document.needsWriting }
     }
 
@@ -436,7 +445,7 @@ final class AppModel: ObservableObject {
         ReviewBatchOrder.position(of: id, in: batchEntries())
     }
 
-    func discardAllUnsavedEdits() {
+    public func discardAllUnsavedEdits() {
         for file in reviewFiles.values {
             file.discardUnsavedEdits()
         }
@@ -470,7 +479,7 @@ final class AppModel: ObservableObject {
         return await writeReview(file, to: path, host: host)
     }
 
-    func saveAllReviewed() async {
+    public func saveAllReviewed() async {
         let host = NSApp.keyWindow
         for entry in batchEntries() where reviewFiles[entry.id]?.document.needsWriting == true {
             let saved = await saveReview(itemID: entry.id, host: host)
@@ -582,11 +591,8 @@ final class AppModel: ObservableObject {
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 try text.write(to: url, atomically: true, encoding: .utf8)
             },
-            fileExists: { FileManager.default.fileExists(atPath: $0) },
-            directoryExists: { path in
-                var isDirectory: ObjCBool = false
-                return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
-            },
+            fileExists: { Self.regularFileExists($0) },
+            directoryExists: { Self.directoryExists($0) },
             listing: .live,
             convert: { work in
                 try await TranscriptionPipeline.run(
@@ -610,113 +616,12 @@ final class AppModel: ObservableObject {
     }
 }
 
-/// Receives files opened from the Dock or from Finder's Open With.
-@MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// Files that arrive before the window exists, plus the handler that takes later ones.
-    /// The lock is why this shared state is safe to touch from the Dock callback.
-    private final class Inbox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var deliver: (([URL]) -> Void)?
-        private var pending: [URL] = []
-
-        func accept(_ urls: [URL]) {
-            lock.lock()
-            let deliver = self.deliver
-            if deliver == nil {
-                pending.append(contentsOf: urls)
-            }
-            lock.unlock()
-            deliver?(urls)
-        }
-
-        func setDeliver(_ deliver: @escaping ([URL]) -> Void) -> [URL] {
-            lock.lock()
-            self.deliver = deliver
-            let urls = pending
-            pending = []
-            lock.unlock()
-            return urls
-        }
-    }
-
-    private static let inbox = Inbox()
-
-    func applicationWillFinishLaunching(_ notification: Notification) {
-        UITestingWindowPresenter.prepareForLaunch()
-    }
-
-    /// Reports secure-coding support only. It does not turn window restoration on or off.
-    /// Under `--uitesting` the queue scene uses `restorationBehavior(.disabled)`.
-    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
-        !UITestingLaunch.isActive
-    }
-
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        UITestingWindowPresenter.start(
-            mainWindowID: UITestingLaunch.mainWindowID,
-            defaultSize: CGSize(width: 720, height: 560),
-            openMainWindow: { UITestingWindowPresenter.openRememberedMainWindow() }
-        )
-    }
-
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        UITestingWindowPresenter.applicationShouldHandleReopen(hasVisibleWindows: flag)
-    }
-
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let model = AppModel.shared, model.hasReviewsNeedingSave else { return .terminateNow }
-        let alert = NSAlert()
-        alert.messageText = "Do you want to save the subtitles that are not saved yet?"
-        alert.informativeText = "Save writes each .srt file. Don't Save leaves them unsaved."
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Don't Save")
-        alert.addButton(withTitle: "Cancel")
-        if alert.buttons.count > 2 {
-            alert.buttons[2].keyEquivalent = "\u{1b}"
-        }
-        switch alert.runModal() {
-        case .alertSecondButtonReturn:
-            model.discardAllUnsavedEdits()
-            return .terminateNow
-        case .alertFirstButtonReturn:
-            Task { @MainActor in
-                await model.saveAllReviewed()
-                NSApp.reply(toApplicationShouldTerminate: !model.hasReviewsNeedingSave)
-            }
-            return .terminateLater
-        default:
-            return .terminateCancel
-        }
-    }
-
-    func applicationWillTerminate(_ notification: Notification) {
-        DebugLog.shared.record(.lifecycle, "Quit")
-    }
-
-    func application(_ application: NSApplication, open urls: [URL]) {
-        AppDelegate.inbox.accept(urls)
-        // The open event can also create a window. Drop the extra one after
-        // SwiftUI has had a turn to show it, and again once its view exists.
-        Task { @MainActor in
-            QueueWindow.keepOne()
-            await Task.yield()
-            QueueWindow.keepOne()
-        }
-    }
-
-    /// Installs the handler and returns files that arrived before the window existed.
-    static func setDeliver(_ deliver: @escaping ([URL]) -> Void) -> [URL] {
-        inbox.setDeliver(deliver)
-    }
-}
-
 /// The queue window, as opposed to Settings. Dock and Open With drops keep one of these.
-enum QueueWindow {
-    static let marker = NSUserInterfaceItemIdentifier("pgs2srt.queue")
+public enum QueueWindow {
+    public static let marker = NSUserInterfaceItemIdentifier("pgs2srt.queue")
 
     @MainActor
-    static func keepOne() {
+    public static func keepOne() {
         let windows = NSApp.windows
             .filter { $0.identifier == marker && ($0.isVisible || $0.isMiniaturized) }
             .sorted { $0.windowNumber < $1.windowNumber }
@@ -732,7 +637,7 @@ enum QueueWindow {
     }
 
     @MainActor
-    static func frontmost() -> NSWindow? {
+    public static func frontmost() -> NSWindow? {
         let windows = NSApp.windows.filter { $0.identifier == marker && ($0.isVisible || $0.isMiniaturized) }
         return windows.first { $0.isKeyWindow } ?? windows.first
     }
@@ -931,6 +836,7 @@ enum LanguageChoices {
 }
 
 /// Asks the first time a batch starts, and stays quiet when the person says no.
+@MainActor
 enum BatchNotifier {
     static let center = NotificationClickCenter()
 
@@ -939,9 +845,10 @@ enum BatchNotifier {
     }
 
     static func requestPermissionIfNeeded() {
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
+        Task { @MainActor in
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
             guard settings.authorizationStatus == .notDetermined else { return }
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         }
     }
 
@@ -956,7 +863,9 @@ enum BatchNotifier {
         }
         guard !NSApp.isActive else { return }
         guard !summary.isEmpty else { return }
-        UNUserNotificationCenter.current().getNotificationSettings { settings in
+        let body = summary
+        Task { @MainActor in
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
             switch settings.authorizationStatus {
             case .authorized, .provisional:
                 break
@@ -965,21 +874,23 @@ enum BatchNotifier {
             }
             let content = UNMutableNotificationContent()
             content.title = "Batch finished"
-            content.body = summary
+            content.body = body
             content.sound = .default
             let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-            UNUserNotificationCenter.current().add(request) { _ in }
+            try? await UNUserNotificationCenter.current().add(request)
         }
     }
 }
 
-/// Clicking the finish notification brings the queue window forward.
+/// Clicking the finish banner brings the queue window forward.
+/// The delegate method stays nonisolated so the conformance does not cross the main actor.
 final class NotificationClickCenter: NSObject, UNUserNotificationCenterDelegate {
-    func userNotificationCenter(
+    nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
+        completionHandler()
         Task { @MainActor in
             NSApp.activate(ignoringOtherApps: true)
             if let window = NSApp.windows.first(where: { $0.identifier == QueueWindow.marker }) {
@@ -987,7 +898,6 @@ final class NotificationClickCenter: NSObject, UNUserNotificationCenterDelegate 
             } else {
                 NSApp.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
             }
-            completionHandler()
         }
     }
 }

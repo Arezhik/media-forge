@@ -2,8 +2,12 @@
 import PackageDescription
 
 #if os(macOS)
-// AppKit forwarding tests. Linux CI never builds this target.
-let reviewDelegateProxyTargets: [Target] = [
+// AppKit UI and the review-window proxy. Linux CI never builds these targets.
+let macOSOnlyProducts: [Product] = [
+    .library(name: "PGS2SRTUI", targets: ["PGS2SRTUI"]),
+    .library(name: "ReviewDelegateProxy", targets: ["ReviewDelegateProxy"]),
+]
+let macOSOnlyTargets: [Target] = [
     .target(
         name: "ReviewDelegateProxy",
         path: "App/ReviewDelegateProxy",
@@ -12,14 +16,26 @@ let reviewDelegateProxyTargets: [Target] = [
             .linkedFramework("AppKit")
         ]
     ),
+    .target(
+        name: "PGS2SRTUI",
+        dependencies: [
+            "PGSCore",
+            "VisionOCR",
+            "ReviewDelegateProxy",
+            .product(name: "MediaCore", package: "MediaForge"),
+            .product(name: "MediaUI", package: "MediaForge"),
+        ],
+        path: "Sources/PGS2SRTUI"
+    ),
     .testTarget(
         name: "ReviewDelegateProxyTests",
         dependencies: ["ReviewDelegateProxy"],
         path: "App/ReviewDelegateProxyTests"
-    )
+    ),
 ]
 #else
-let reviewDelegateProxyTargets: [Target] = []
+let macOSOnlyProducts: [Product] = []
+let macOSOnlyTargets: [Target] = []
 #endif
 
 let package = Package(
@@ -36,7 +52,7 @@ let package = Package(
         .executable(name: "pgsdump", targets: ["pgsdump"]),
         .executable(name: "pgs2srt", targets: ["pgs2srt"]),
         .executable(name: "pgsgen", targets: ["pgsgenCLI"])
-    ],
+    ] + macOSOnlyProducts,
     dependencies: [
         .package(path: "../../Packages/MediaForge")
     ],
@@ -97,5 +113,5 @@ let package = Package(
                 "VisionOCR"
             ]
         )
-    ] + reviewDelegateProxyTargets
+    ] + macOSOnlyTargets
 )

@@ -8,7 +8,8 @@
 - Every long loop checks `Task.checkCancellation()`, including reading, decoding, OCR, and external tools. Cancel deletes partial `.srt` output and MKV temp `.sup` files.
 - Never write `@Published` or observed state during a view update. Controls keep local `@State` and write the model on the next run-loop turn (`DispatchQueue.main.async` or `Task { @MainActor in }`). Open issue #30 covers remaining review-scope warnings — don't "fix" them by writing the model from the view body.
 - Throttle progress to about 10 updates a second. Menu commands and toolbar enablement follow flags that publish only when they change (avoids menu flicker; see IssueDiagnosticLog / #35).
-- Don't replace a window's delegate with a plain Swift object. Prefer observing `NSWindow` notifications. The review window uses `ReviewWindowDelegateProxy` (ObjC, bridging header). If you extend it, list every selector you implement, keep unknown delegate messages from crashing, and cover new forwarding with `ReviewDelegateProxyTests`.
+- Don't replace a window's delegate with a plain Swift object. Prefer observing `NSWindow` notifications. The review window uses `ReviewWindowDelegateProxy` from the macOS-only `ReviewDelegateProxy` package target. If you extend it, list every selector you implement, keep unknown delegate messages from crashing, and cover new forwarding with `ReviewDelegateProxyTests`.
+- `PGS2SRTUI` (macOS-only) holds the UI, and `ReviewDelegateProxy` is a macOS-only package target. The standalone app target keeps `@main` and `AppDelegate`.
 - Don't set window properties from `layout()`.
 - Reveal in Finder checks the file exists first, uses `activateFileViewerSelecting` so Finder selects the file in the normal window (not a huge single-file window), and logs the call.
 - Every toolbar item is also in the menu bar. Settings opens with `SettingsLink` or `openSettings`. Don't use APIs that only work on older macOS for the Settings button.
